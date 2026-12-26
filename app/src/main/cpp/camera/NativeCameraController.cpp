@@ -1036,9 +1036,25 @@ struct NativeCameraController::Impl final : CameraEventSink {
         auto metering = meteringRequestLocked();
         const auto trigger = metering.trigger;
         metering.trigger = CameraFocusTrigger::Idle;
-        const bool submitted = requests.submit(deviceSession.session(), deviceSession.request(), control, metering);
+        // V2514 has a separate full-size capture stream. Keep the AE solution
+        // for that shot, but spend spare ISO headroom on preview cadence.
+        std::optional<CameraControlState> preview;
+        constexpr int64_t targetNs = 30'000'000;
+        if (deviceModel == "V2514" && deviceSession.stillGate() == "vivoFullSize" &&
+            deviceSession.hasCaptureStream() && !control.videoMode && control.recordingFps <= 0 &&
+            control.exposureMode == ExposureControlMode::Auto && control.rawrAeActive &&
+            control.rawrAeExposureTimeNs > targetNs && control.rawrAeSensitivity > 0 &&
+            control.capabilities.sensitivityMax > control.rawrAeSensitivity) {
+            const double product = double(control.rawrAeExposureTimeNs) * control.rawrAeSensitivity;
+            preview.emplace(control);
+            preview->rawrAeExposureTimeNs = std::max<int64_t>(targetNs,
+                int64_t(std::ceil(product / control.capabilities.sensitivityMax)));
+            preview->rawrAeSensitivity = int32_t(std::llround(product / preview->rawrAeExposureTimeNs));
+        }
+        const auto& repeating = preview ? *preview : control;
+        const bool submitted = requests.submit(deviceSession.session(), deviceSession.request(), repeating, metering);
         if (submitted && trigger != CameraFocusTrigger::Idle) {
-            if (requests.captureAfTrigger(deviceSession.session(), deviceSession.request(), control, trigger))
+            if (requests.captureAfTrigger(deviceSession.session(), deviceSession.request(), repeating, trigger))
                 focusControls.finishTrigger();
             else
                 diag(std::string("CAMERA_AF_TRIGGER_FAILED trigger=") +

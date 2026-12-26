@@ -13,6 +13,8 @@ internal fun SettingsValues.toRenderProfileQuickState(): RenderProfileQuickState
     val agx = AgxPreset.entries.map { RenderProfileQuickOption(RenderProfileSelection.Agx(it), it.label) }
     val savedAgx = agxLooks.map { RenderProfileQuickOption(RenderProfileSelection.SavedAgx(it.id), it.name) }
     return RenderProfileQuickState(
+        lutStrength = selectedLutProfile()?.strength ?: 1f,
+        screenLuts = usable.filter { it.isScreenLut() }.map { it.id }.toSet(),
         options = listOf(RenderProfileQuickOption(RenderProfileSelection.BuiltIn(builtIns[0]), builtIns[0].label)) + agx + savedAgx +
             builtIns.drop(1).map { RenderProfileQuickOption(RenderProfileSelection.BuiltIn(it), it.label) } +
             usable.map { RenderProfileQuickOption(RenderProfileSelection.Imported(it.id), it.name) },

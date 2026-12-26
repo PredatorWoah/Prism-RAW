@@ -62,6 +62,8 @@ data class SetLocalTone(val mode: PhotoToneMapping? = null, val shadowsEv: Float
 data class SetControlSurfaceStyle(val style: ControlSurfaceStyle) : SettingsApplicationAction
 
 
+data class SetZebra(val enabled: Boolean) : SettingsApplicationAction
+
 data class SetGridMode(val value: GridMode) : SettingsApplicationAction
 
 data class SetViewfinderDivisor(val divisor: Int) : SettingsApplicationAction

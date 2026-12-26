@@ -11,6 +11,21 @@ import kotlin.test.assertEquals
 
 class LutProfileCodecTest {
     @Test
+    fun strengthSurvivesBackupsAndLegacyRecordsDefaultToFull() {
+        val profile = ImportedLutProfile(id = "cube", name = "Film", stages = emptyList())
+        val legacy = LutProfileCodec.encode(listOf(profile))
+        assertEquals(9, legacy.split('|').size)
+        assertEquals(1f, LutProfileCodec.decodeBackup(legacy).single().strength)
+        for (mix in listOf(0f, .45f, 1f)) {
+            val mixed = listOf(profile.copy(strength = mix))
+            assertEquals(mixed, LutProfileCodec.decodeBackup(LutProfileCodec.encode(mixed)))
+        }
+        for (value in listOf("NaN", "1.2", "-1", "bad")) {
+            kotlin.test.assertFailsWith<IllegalArgumentException> { LutProfileCodec.decodeBackup("$legacy|$value") }
+        }
+    }
+
+    @Test
     fun fLog2CProfileKeepsStableNativeIdsAndRoundTrips() {
         assertEquals(7, LutGamut.FujifilmFGamutC.nativeId)
         assertEquals(9, LutTransfer.FLog2C.nativeId)

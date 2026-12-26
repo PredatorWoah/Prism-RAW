@@ -25,7 +25,7 @@ internal object LutProfileCodec {
             p.afterLut.name,
             stages,
             encodeTone(p.tone)
-        ).joinToString("|")
+        ).joinToString("|") + if (p.strength == 1f) "" else "|" + p.strength
     }
 
     fun decode(raw: String?): List<ImportedLutProfile> = raw
@@ -36,8 +36,8 @@ internal object LutProfileCodec {
             runCatching {
                 // v23 adds a 9th pipe field carrying the per-profile tone.
                 // 8-field lines are pre-per-profile-tone payloads → neutral tone.
-                val a = line.split('|', limit = 9)
-                require(a.size == 8 || a.size == 9)
+                val a = line.split('|', limit = 10)
+                require(a.size in 8..10)
                 val stages =
                     if (a[7].isBlank()) {
                         emptyList()
@@ -57,7 +57,8 @@ internal object LutProfileCodec {
                     LutGamut.valueOf(a[4]),
                     LutTransfer.valueOf(a[5]),
                     AfterLutAction.valueOf(a[6]),
-                    if (a.size == 9) decodeTone(a[8]) else ProfileTone.Neutral
+                    if (a.size >= 9) decodeTone(a[8]) else ProfileTone.Neutral,
+                    a.getOrNull(9)?.toFloatOrNull()?.takeIf { it in 0f..1f } ?: 1f
                 )
             }.getOrNull()
         }.toList()
@@ -69,8 +70,11 @@ internal object LutProfileCodec {
         require(profiles.size == lines.size) { "Backup contains malformed LUT profiles" }
         require(profiles.map { it.id }.distinct().size == profiles.size) { "Backup contains duplicate LUT profiles" }
         lines.forEach { line ->
-            val fields = line.split('|', limit = 9)
-            if (fields.size == 9) {
+            val fields = line.split('|', limit = 10)
+            if (fields.size == 10) require(fields[9].toFloatOrNull()?.let { it in 0f..1f } == true) {
+                "Invalid LUT strength"
+            }
+            if (fields.size >= 9) {
                 val tone = fields[8].split(',').map { it.toFloatOrNull() }
                 require(tone.size == 9 && tone.withIndex().all { (index, value) ->
                     value != null && value.isFinite() &&

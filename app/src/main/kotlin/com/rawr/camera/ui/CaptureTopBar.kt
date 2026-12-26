@@ -47,6 +47,7 @@ internal fun CaptureTopBar(
     videoLocked: Boolean = false,
     onOpenMonitoring: () -> Unit,
     onOpenAspect: () -> Unit,
+    returnToGlass: (() -> Unit)? = null,
     controlsEnabled: Boolean = true
 ) {
     val haptics = LocalCaptureHaptics.current
@@ -58,6 +59,9 @@ internal fun CaptureTopBar(
             .height(CaptureDimens.TopBarHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (returnToGlass != null) IconButton(onClick = returnToGlass, modifier = Modifier.width(28.dp).testTag("obsidian_return")) {
+            Text("‹", fontSize = 26.sp, color = CaptureColors.Accent, modifier = Modifier.semantics { contentDescription = "Back to camera" })
+        }
         if (state.captureMode == CaptureMode.Video) {
             TopBarSlot {
                 TextButton(
@@ -223,7 +227,7 @@ private fun SelfTimerTopBarChoice(
  * out. Video has only the torch, so a tap or a long press switches it.
  */
 @Composable
-private fun FlashTopBarButton(
+internal fun FlashTopBarButton(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     enabled: Boolean,

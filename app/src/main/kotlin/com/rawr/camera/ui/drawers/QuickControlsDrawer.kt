@@ -1,5 +1,8 @@
 package com.rawr.camera.ui.drawers
 
+import com.rawr.camera.ui.glass
+import com.rawr.camera.ui.LocalGlass
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
 import com.rawr.camera.model.ControlSlot
@@ -78,7 +81,7 @@ internal fun PanelShell(
     val bottom = if (edge == DrawerEdge.Bottom) 0.dp else 14.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Column(
-        modifier.testTag(tag).background(PanelColor, shape)
+        modifier.testTag(tag).glass(shape, LocalGlass.current)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -514,7 +517,7 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
     val highlight = quick.highlight
     val tuning = highlight.mode == HighlightQuickMode.Opposed
     // The tuning sliders sit inside the Highlights card, so it is clear what they belong to.
-    Column(Modifier.fillMaxWidth().background(TileColor, TileShape)) {
+    Column(Modifier.fillMaxWidth().glass(TileShape)) {
         SegmentedRow(
             "highlights", "Highlights", listOf("Off", "Prop", "Opposed"), highlight.mode.ordinal, !quick.locked,
             contained = true

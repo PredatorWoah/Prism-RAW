@@ -41,12 +41,16 @@ fun CaptureScreen(
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit = {}
+    onToggleVideoRecording: () -> Unit = {},
+    startInFullControls: Boolean = false
 ) {
     val haptics = rememberCaptureHaptics()
-    val accent = Color(quick.arrangement.glow.argb)
+    val accent = if (quick.arrangement.glow == com.rawr.camera.model.GlowColor.Ember) Sun
+        else Color(quick.arrangement.glow.argb)
+    val reflection = androidx.compose.runtime.remember { GlassCamera() }
     CaptureScaleProvider {
     CompositionLocalProvider(
+        LocalGlass provides if (state.captureMode == com.rawr.camera.model.CaptureMode.Photo) reflection else null,
         LocalControlSurfaceStyle provides state.controlSurfaceStyle,
         LocalCaptureHaptics provides haptics,
         LocalCaptureAccent provides accent,
@@ -57,6 +61,7 @@ fun CaptureScreen(
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = CaptureColors.AccentSoft)) {
         Surface(modifier.fillMaxSize(), color = Color.Black) {
             PhysicalCaptureLayout(
+                    startInFullControls = startInFullControls,
                 state = state,
                 dispatch = dispatch,
                 preview = preview,

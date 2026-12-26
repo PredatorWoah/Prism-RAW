@@ -1,5 +1,7 @@
 package com.rawr.camera.renderer
 
+import com.rawr.camera.ui.glass
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -280,8 +282,8 @@ private fun AccessCard(access: MediaAccess, onRequest: () -> Unit) {
 private fun JobRow(job: RenderJob, enabled: Boolean, onEdit: () -> Unit, onRenderOriginal: () -> Unit, onRemove: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().testTag("renderer_job_${job.id}")
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp)).testTag("renderer_job_${job.id}")
     ) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -332,8 +334,8 @@ private fun LibraryRow(
     }
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().testTag("library_${entry.id}")
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), selected = selected).testTag("library_${entry.id}")
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(enabled = enabled || selecting, onClick = onClick, onLongClick = onLongClick)
     ) {
@@ -467,7 +469,7 @@ private fun ConvertBar(
 ) {
     val reference = selection.maxByOrNull { it.megapixels }
     val convertible = selection.count { it.convertible }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
+    Surface(modifier = Modifier.glass(), color = androidx.compose.ui.graphics.Color.Transparent) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

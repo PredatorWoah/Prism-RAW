@@ -1,5 +1,7 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.ui.glass
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,7 +50,7 @@ internal fun RextoneScopeCard(scope: RextoneScopeUi, picture: Bitmap?, modifier:
         scope.expanded -> Modifier.size(width = 340.dp, height = 255.dp)
         else -> Modifier.size(CaptureDimens.ScopeCompactWidth, CaptureDimens.ScopeCompactHeight)
     }
-    Box(modifier.then(box).clip(shape).background(CaptureColors.Panel.copy(alpha = .94f))
+    Box(modifier.then(box).glass(shape)
         .border(1.dp, Color.White.copy(alpha = .10f), shape).clickable(onClick = scope.toggleExpanded)
         .testTag("settings_row_Rextone_scope_card")) {
         picture?.let { Image(it.asImageBitmap(), "Scope", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High) }

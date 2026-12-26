@@ -49,6 +49,7 @@ struct ProfileMetadata {
     float toneMidtones = 0.0f;
     float toneHighlights = 0.0f;
     float toneWhites = 0.0f;
+    float strength = 1.0f;
     float toneSaturation = 0.0f;
     float toneVibrance = 0.0f;
     std::vector<std::string> stages;
@@ -85,6 +86,8 @@ ProfileMetadata parseMetadata(std::istream& stream) {
             metadata.outputGamut = std::stoi(value);
         else if (key == "output_transfer")
             metadata.outputTransfer = std::stoi(value);
+        else if (key == "strength")
+            metadata.strength = parseToneFloat(value, 1.0f);
         else if (key == "after_lut")
             metadata.afterLut = std::stoi(value);
         else if (key == "tone_render_exposure")
@@ -169,7 +172,7 @@ tonemap::lut::LutChain loadImportedChain(const std::string& filesDir, const std:
 
     tonemap::lut::LutChain chain{};
     chain.placement = tonemap::lut::LutPlacement::RenderTransform;
-    chain.intensity = 1.0f;
+    chain.intensity = inToneRange(metadata.strength, 0.0f, 1.0f) ? metadata.strength : 1.0f;
     chain.inputSpace = {
         static_cast<tonemap::color::Gamut>(metadata.inputGamut),
         static_cast<tonemap::color::TransferFunction>(metadata.inputTransfer),

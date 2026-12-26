@@ -1,5 +1,7 @@
 package com.rawr.camera.renderer
 
+import com.rawr.camera.ui.glass
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
@@ -503,7 +505,7 @@ private fun editorDisplayName(name: String): String =
 @Composable
 internal fun EditorDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().background(CaptureColors.Panel, RoundedCornerShape(12.dp))
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp))
             .border(1.dp, CaptureColors.StrongLine, RoundedCornerShape(12.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(title.uppercase(java.util.Locale.ROOT), style = EditorHeadingStyle, color = CaptureColors.AccentSoft)

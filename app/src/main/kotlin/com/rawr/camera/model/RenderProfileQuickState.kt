@@ -6,6 +6,7 @@ import com.rawr.camera.settings.model.VideoLogProfile
 
 sealed interface RenderProfileSelection {
     data class BuiltIn(val profile: ColorRenderProfile) : RenderProfileSelection
+    data class Mix(val profileId: String, val amount: Float) : RenderProfileSelection
     data class Imported(val profileId: String) : RenderProfileSelection
     data class Log(val profile: VideoLogProfile) : RenderProfileSelection
     /** Each AgX preset is its own picker entry on the AgX render profile. */
@@ -27,6 +28,7 @@ sealed interface RenderProfileSelection {
             ColorRenderProfile.RawrBase -> "base"
             else -> "builtin_${profile.name}"
         }
+        is Mix -> "mix_$profileId"
         is Imported -> profileId
         is Log -> "log_${profile.name}"
         is Agx -> "agx_${preset.name}"
@@ -56,6 +58,8 @@ data class RenderProfileQuickState(
     val options: List<RenderProfileQuickOption> = listOf(
         RenderProfileQuickOption(RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase), "RAWR NTRL")),
     val selectedId: RenderProfileSelection = RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase),
+    val lutStrength: Float = 1f,
+    val screenLuts: Set<String> = emptySet(),
     val log: Boolean = false,
     val locked: Boolean = false,
     val agx: AgxQuickState? = null,

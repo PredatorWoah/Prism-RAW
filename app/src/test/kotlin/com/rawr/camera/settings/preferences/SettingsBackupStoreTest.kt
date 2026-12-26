@@ -628,7 +628,7 @@ class SettingsBackupStoreTest {
         var replacements = 0
         assertFailsWith<IllegalStateException> {
             replaceLutMetadata(root, linkedMapOf("one.rawrprofile" to "changed", "two.rawrprofile" to "new")) { source, target ->
-                check(source.renameTo(target))
+                java.nio.file.Files.move(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 if (++replacements == 2) error("injected replacement failure")
             }
         }

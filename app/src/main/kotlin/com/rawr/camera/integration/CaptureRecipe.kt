@@ -27,7 +27,7 @@ internal object CaptureRecipe {
         return v.copy(selectedUserLutProfileId = frozen.id, userLutProfiles = v.userLutProfiles + frozen)
     }
 
-    fun encode(v: SettingsValues, filesDir: java.io.File? = null): String = JSONObject().apply {
+    fun encode(v: SettingsValues, filesDir: java.io.File? = null, editing: Boolean = false): String = JSONObject().apply {
         put("schema", "com.rawrcam.processing-recipe")
         put("version", 1)
         put("applicationVersion", BuildConfig.VERSION_NAME)
@@ -116,7 +116,7 @@ internal object CaptureRecipe {
         put("tone", JSONObject().apply {
             val value = v.activeImageTone()
             TonemapCatalog.all.forEach { put(it.jsonKey, value.valueFor(it)) }
-            put("colorRenderingStrength", value.colorRenderingStrength)
+            put("colorRenderingStrength", if (editing) value.colorRenderingStrength else v.selectedLutProfile()?.strength ?: value.colorRenderingStrength)
             put("wbTemperature", value.wbTemperature)
             put("wbTint", value.wbTint)
             put("outputColorSpaceId", value.outputColorSpaceId)

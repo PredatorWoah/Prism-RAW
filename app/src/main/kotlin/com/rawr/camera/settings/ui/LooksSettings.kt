@@ -68,7 +68,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                     ReorderableItem {
                         Surface(
                             color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            else androidx.compose.ui.graphics.Color.Transparent,
                             shadowElevation = if (isDragging) 6.dp else 0.dp
                         ) {
                             Column {

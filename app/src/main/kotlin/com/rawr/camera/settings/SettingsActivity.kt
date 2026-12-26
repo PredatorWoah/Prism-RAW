@@ -130,6 +130,7 @@ class SettingsActivity : ComponentActivity() {
             runCatching { SettingsSection.valueOf(intent.getStringExtra(EXTRA_SECTION) ?: "") }
                 .getOrNull()
                 ?.let { viewModel.controller.dispatch(OpenSection(it)) }
+            if (intent.getBooleanExtra("import_cube", false)) pickLut(null)
             // A lens editor opens over its section, so back returns to the lens list.
             intent.getStringExtra(EXTRA_LENS)?.takeIf { it.isNotBlank() }?.let { lens ->
                 viewModel.controller.dispatch(OpenSection(SettingsSection.Lens))

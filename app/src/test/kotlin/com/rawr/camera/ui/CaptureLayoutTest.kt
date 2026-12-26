@@ -97,7 +97,7 @@ class CaptureLayoutTest {
         )
     )
 
-    private fun showCapture() {
+    private fun showCapture(glass: Boolean = false) {
         compose.setContent {
           androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
@@ -108,6 +108,7 @@ class CaptureLayoutTest {
             CaptureTheme {
                 CaptureScreen(
                     state, controller::dispatch,
+                    startInFullControls = !glass,
                     videoControls = videoControls,
                     renderProfiles = renderProfiles,
                     quick = quickState.copy(lensVariants = preferredVariants),
@@ -157,6 +158,16 @@ class CaptureLayoutTest {
         val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(result)
         return result.first().layoutInput.density.fontScale
+    }
+
+    @Test fun glassOpensProAndLooks() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_pro").performClick()
+        compose.onNodeWithTag("precision_wb").performClick()
+        compose.onNodeWithTag("precision_kelvin").assertExists()
+        compose.onNodeWithTag("obsidian_looks").performClick()
+        compose.onNodeWithTag("looks_tab_2").performClick()
+        compose.onNodeWithTag("looks_import").assertExists()
     }
 
     @Config(sdk = [34], qualifiers = "w320dp-h654dp-xxxhdpi")

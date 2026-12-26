@@ -479,7 +479,8 @@ data class ImportedLutProfile(
     val outputGamut: LutGamut = LutGamut.SRgbRec709,
     val outputTransfer: LutTransfer = LutTransfer.SRgb,
     val afterLut: AfterLutAction = AfterLutAction.UseDirectly,
-    val tone: ProfileTone = ProfileTone.Neutral
+    val tone: ProfileTone = ProfileTone.Neutral,
+    val strength: Float = 1f
 )
 
 enum class DemosaicAlgorithm(val label: String) {

@@ -1,5 +1,7 @@
 package com.rawr.camera.renderer
 
+import com.rawr.camera.ui.glass
+
 import androidx.compose.ui.draw.rotate
 import com.rawr.camera.ui.icons.rounded.ChevronRight
 import android.net.Uri
@@ -208,7 +210,7 @@ internal fun RendererCanvas(
 private fun RendererToolbar(pane: Int, busy: Boolean, waveform: Boolean, metadata: Boolean,
     onBack: () -> Unit, onFit: () -> Unit, onTogglePane: () -> Unit, onExport: () -> Unit,
     onWaveform: () -> Unit, onMetadata: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp).background(CaptureColors.Background),
+    Row(Modifier.fillMaxWidth().height(48.dp).glass(RoundedCornerShape(16.dp)),
         verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.weight(1f).testTag("renderer_editor_back")) { Text("BACK", style = EditorHeadingStyle) }
@@ -238,7 +240,7 @@ private fun RendererToolbar(pane: Int, busy: Boolean, waveform: Boolean, metadat
 private fun RendererControlPane(modifier: Modifier, drag: Modifier, stage: RendererStage, pane: Int, landscape: Boolean,
     onStage: (RendererStage) -> Unit, onExpand: () -> Unit, content: @Composable () -> Unit) {
     val pages = rememberSaveableStateHolder()
-    Column(modifier.clipEditorViewport().background(CaptureColors.Panel)) {
+    Column(modifier.clipEditorViewport().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF353639), androidx.compose.ui.graphics.Color(0xFF15161A), androidx.compose.ui.graphics.Color(0xFF101013))))) {
         Box(Modifier.fillMaxWidth().height(20.dp).then(drag), contentAlignment = Alignment.Center) {
             Box(Modifier.size(28.dp, 2.dp).background(CaptureColors.StrongLine, RoundedCornerShape(2.dp)))
         }

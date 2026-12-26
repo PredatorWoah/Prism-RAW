@@ -63,6 +63,11 @@ internal fun reduceCaptureSettings(
         state.withValues(state.values.copy(lensProfiles = action.lenses))
     }
 
+    is SetZebra -> {
+        val highlight = com.rawr.camera.model.OverlayMode.RawHighlights
+        val armed = state.values.armedOverlays
+        state.withValues(state.values.copy(armedOverlays = if (action.enabled) armed + highlight else armed - highlight))
+    }
     is SetGridMode -> {
         state.withValues(state.values.copy(gridMode = action.value))
     }

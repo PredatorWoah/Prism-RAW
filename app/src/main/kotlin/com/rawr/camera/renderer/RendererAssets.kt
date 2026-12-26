@@ -86,7 +86,7 @@ internal class RendererAssets(private val context: Context, private val director
             }
         }
         val snapshot = v.copy(selectedUserLutProfileId = frozen.id, userLutProfiles = v.userLutProfiles + frozen.copy(tone = selected.tone))
-        val encoded = JSONObject(CaptureRecipe.encode(snapshot, context.filesDir))
+        val encoded = JSONObject(CaptureRecipe.encode(snapshot, context.filesDir, editing = true))
         j.put("importedProfileId", frozen.id); j.put("importedProfile", encoded.getJSONObject("importedProfile"))
         return j.toString().also(::validate)
     }

@@ -59,7 +59,8 @@ internal fun LensRail(
     onPickVariant: (String) -> Unit,
     onSelectLens: (String) -> Unit,
     onOpenLensSettings: (String) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    obsidian: Boolean = false
 ) {
     val profileId = state.capabilities.cameraProfileId
     val lenses = remember(groups, state.selectedLensId, profileId, preferredVariants) {
@@ -124,7 +125,15 @@ internal fun LensRail(
                 onHold = { onOpenLensSettings(lens.id) },
                 holdLabel = "Lens settings"
             ) {
-                CaptureText(
+                if (obsidian) {
+                    val text = labels.getValue(lens.id).removePrefix("H").let { if (it == "UW") "0.6×" else it }
+                    Box(Modifier.height(32.dp).widthIn(min = 35.dp)
+                        .background(if (active) CaptureColors.Accent else Color.Transparent, androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Text(text, color = if (active) Color.Black else Color.White,
+                            fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    }
+                } else CaptureText(
                     labels.getValue(lens.id),
                     tint,
                     Orientation.Portrait,

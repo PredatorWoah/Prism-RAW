@@ -50,7 +50,7 @@ internal fun ExposureArea(state: CaptureUiState, dispatch: CaptureDispatch) {
 }
 
 @Composable
-private fun ExposureScrub(
+internal fun ExposureScrub(
     parameter: ExposureParameter,
     state: CaptureUiState,
     dispatch: CaptureDispatch,

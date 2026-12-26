@@ -1,6 +1,8 @@
 package com.rawr.camera.settings.ui
 
 import com.rawr.camera.i18n.tr
+import com.rawr.camera.ui.obsidianBackdrop
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
@@ -82,8 +84,8 @@ fun SettingsScreen(
     BackHandler(enabled = handleBack && state.presentation.pendingReset == null, onBack = navigateUp)
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxSize().obsidianBackdrop(),
+        containerColor = Color.Transparent,
         contentWindowInsets = if (embedded) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             // Rextone has its own header with back and the look's name.
@@ -108,7 +110,7 @@ fun SettingsScreen(
                 },
                 colors =
                     TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = Color.Transparent,
                         scrolledContainerColor = MaterialTheme.colorScheme.surface
                     )
             )
@@ -131,7 +133,7 @@ fun SettingsScreen(
             ) {
             when (val destination = state.presentation.destination) {
                 SettingsDestination.Home -> {
-                    SettingsHome(dispatch, searchQuery, state.values.lookEngineEnabled && state.values.isLookModified()) { searchQuery = it }
+                    SettingsHome(state, dispatch, searchQuery, state.values.lookEngineEnabled && state.values.isLookModified()) { searchQuery = it }
                 }
 
                 is SettingsDestination.Section -> {
@@ -192,48 +194,70 @@ private fun destinationTitle(destination: SettingsDestination): String = when (d
 
 @Composable
 private fun SettingsHome(
-    dispatch: SettingsDispatch, searchQuery: String, lookUnsaved: Boolean, onSearchQueryChange: (String) -> Unit
+    state: SettingsUiState, dispatch: SettingsDispatch, searchQuery: String, lookUnsaved: Boolean, onSearchQueryChange: (String) -> Unit
 ) {
-    val entries =
-        listOf(
-            SettingsHomeEntry(SettingsSection.Image, Icons.Rounded.Tune),
+    val groups = listOf(
+        "Camera" to listOf(
             SettingsHomeEntry(SettingsSection.Capture, Icons.Rounded.CameraAlt),
-            SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart),
+            SettingsHomeEntry(SettingsSection.Lens, Icons.Rounded.Tune),
+            SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart)
+        ),
+        "Color" to listOf(
+            SettingsHomeEntry(SettingsSection.Image, Icons.Rounded.Image),
+            SettingsHomeEntry(SettingsSection.ImageTone, Icons.Rounded.Tune),
+            SettingsHomeEntry(SettingsSection.Looks, Icons.Rounded.Image)
+        ),
+        "Output" to listOf(
             SettingsHomeEntry(SettingsSection.Dng, Icons.Rounded.Description),
             SettingsHomeEntry(SettingsSection.Jpeg, Icons.Rounded.Image),
             SettingsHomeEntry(SettingsSection.VideoEncoder, Icons.Rounded.Videocam),
-            SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder),
+            SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder)
+        ),
+        "Advanced" to listOf(
             SettingsHomeEntry(SettingsSection.Backup, Icons.Rounded.Download),
             SettingsHomeEntry(SettingsSection.Experimental, Icons.Rounded.Science),
             SettingsHomeEntry(SettingsSection.Language, Icons.Rounded.Language),
             SettingsHomeEntry(SettingsSection.Debug, Icons.Rounded.BugReport),
             SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info)
         )
-    // The search field sits at the bottom, above the keyboard, where the thumb is; the results grow upward from it.
+    )
     Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.CenterHorizontally)
+            .padding(horizontal = 16.dp, vertical = 4.dp)) {
+            SettingsSearchField(searchQuery, onSearchQueryChange)
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (searchQuery.isNotBlank()) {
                 SettingsSearchResults(searchQuery, dispatch)
             } else {
                 SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
-                    SettingsGroup {
-                        entries.forEachIndexed { index, entry ->
-                            SettingsRow(
-                                title = entry.section.title,
-                                leadingIcon = entry.icon,
-                                testTag = SettingsTestTags.homeEntry(entry.section.name),
-                                trailing = if (entry.section == SettingsSection.Image && lookUnsaved) ({ UnsavedMarker() }) else null,
-                                onClick = { dispatch.invoke(OpenSection(entry.section)) }
-                            )
-                            if (index != entries.lastIndex) SettingDivider()
+                    QuickTiles(state, dispatch)
+                    groups.forEach { (heading, items) ->
+                        SettingsGroup(heading) {
+                            items.forEachIndexed { index, entry ->
+                                SettingsRow(
+                                    title = if (entry.section == SettingsSection.ImageTone) "LUT library" else entry.section.title,
+                                    value = when (entry.section) {
+                                        SettingsSection.ImageTone -> state.values.activeProfileLabel()
+                                        SettingsSection.Lens -> state.values.lastLensId
+                                        SettingsSection.Capture -> when {
+                                            state.values.dngEnabled && state.values.jpegEnabled -> "RAW + JPG"
+                                            state.values.dngEnabled -> "RAW"
+                                            else -> "JPG"
+                                        }
+                                        else -> null
+                                    },
+                                    leadingIcon = entry.icon,
+                                    testTag = SettingsTestTags.homeEntry(entry.section.name),
+                                    trailing = if (entry.section == SettingsSection.Image && lookUnsaved) ({ UnsavedMarker() }) else null,
+                                    onClick = { dispatch.invoke(OpenSection(entry.section)) }
+                                )
+                                if (index != items.lastIndex) SettingDivider()
+                            }
                         }
                     }
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.CenterHorizontally)
-            .padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SettingsSearchField(searchQuery, onSearchQueryChange)
         }
     }
 }

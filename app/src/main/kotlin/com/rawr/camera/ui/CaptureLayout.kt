@@ -114,7 +114,8 @@ internal fun PhysicalCaptureLayout(
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit = {}
+    onToggleVideoRecording: () -> Unit = {},
+    startInFullControls: Boolean = false
 ) {
     val isVideo = state.captureMode == CaptureMode.Video
     // Recording, or starting/stopping it, locks whatever would bounce the session.
@@ -128,6 +129,9 @@ internal fun PhysicalCaptureLayout(
         physicalLensGroups(state.capabilities.lenses).let { if (arrangement.groupLenses) it else it.separated() }
     }
     val minimal = arrangement.minimal
+    var fullControls by rememberSaveable { mutableStateOf(startInFullControls) }
+    var pro by rememberSaveable { mutableStateOf(false) }
+    var looks by rememberSaveable { mutableStateOf(false) }
     var rulers by rememberSaveable { mutableStateOf(RulerPanel.Exposure) }
     var openEdge by remember { mutableStateOf<DrawerEdge?>(null) }
     // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
@@ -312,9 +316,18 @@ internal fun PhysicalCaptureLayout(
     val bodyShifted by remember { derivedStateOf { bodyShift() > 0 } }
 
     BoxWithConstraints(modifier) {
+        val glassMode = !minimal && !editing && !isVideo && !fullControls && maxHeight >= 570.dp && maxWidth >= 320.dp
+        val activePanel = state.focus.selectorOpen || state.whiteBalancePanelOpen || state.monitorPanelOpen || state.aspectPanelOpen
+        androidx.activity.compose.BackHandler(glassMode && looks && !panelVisible) { looks = false }
+        androidx.activity.compose.BackHandler(fullControls && !panelVisible && !activePanel && !lensPickerOpen) { fullControls = false }
+        fun chooseLens(id: String) {
+            onQuickEvent(CaptureQuickEvent.PreferLensVariant(id))
+            if (state.selectedLensId != id) dispatch(SelectLens(id))
+            lensPickerOpen = false
+        }
         val monitorHeight = if (arrangement.monitorStrip) CaptureDimens.MonitorHeight else 0.dp
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - monitorHeight -
-            controlTrayHeight(arrangement)).coerceAtLeast(1.dp)
+            (if (glassMode) 145.dp else controlTrayHeight(arrangement))).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the bottom drawer; longer pages scroll inside it.
@@ -358,10 +371,13 @@ internal fun PhysicalCaptureLayout(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Minimal keeps the bar's height so the viewfinder never moves.
             if (minimal) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
+            else if (glassMode) ObsidianBar(state, dispatch, !panelVisible, onOpenSettings,
+                { fullControls = true; looks = false }, ::chooseLens)
             else CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
                 onOpenAspect = { openAspectPanel() },
+                returnToGlass = if (fullControls && !isVideo && !editing) ({ fullControls = false }) else null,
                 controlsEnabled = !panelVisible && !editing
             )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
@@ -378,9 +394,9 @@ internal fun PhysicalCaptureLayout(
                             .then(if (rowDrag.fromViewfinder) Modifier.zIndex(5f) else Modifier),
                         slotFrame = photoFrame,
                         quick = quick,
-                        showControls = arrangement.scrubbersOnViewfinder,
+                        showControls = !glassMode && arrangement.scrubbersOnViewfinder,
                         controlsInTray = arrangement.scrubbersInTray,
-                        sliders = if (arrangement.slidersOnViewfinder) {
+                        sliders = if (!glassMode && arrangement.slidersOnViewfinder) {
                             {
                                 Box(Modifier.floatingRow(TrayRow.Controls, rowDrag, slotEditing != null, arrangement, onArrangement)) {
                                     ExposureSliders(
@@ -390,10 +406,10 @@ internal fun PhysicalCaptureLayout(
                                 }
                             }
                         } else null,
-                        lookStrip = if (arrangement.lookStrip && !minimal) {
+                        lookStrip = if (!glassMode && arrangement.lookStrip && !minimal) {
                             { LookStrip(drawers) }
                         } else null,
-                        lenses = if (arrangement.lensesOnViewfinder) {
+                        lenses = if (!glassMode && arrangement.lensesOnViewfinder) {
                             {
                                 Box(Modifier.floatingRow(TrayRow.Lenses, rowDrag, slotEditing != null, arrangement, onArrangement)) {
                                     CameraRowContent(
@@ -445,7 +461,17 @@ internal fun PhysicalCaptureLayout(
                         }
                     }
                     // Anchor to the same photo frame in all modes. Standard Video extends behind the tray.
-                    Column(Modifier.fillMaxSize()) {
+                    if (glassMode) {
+                        ObsidianDeck(
+                            state, dispatch, lensGroups, quick.lensVariants, lensPickerOpen,
+                            { lensPickerOpen = it }, ::chooseLens, onOpenLensSettings,
+                            pro, { pro = it }, looks, { looks = it }, activePanel,
+                            renderProfiles, onSelectRenderProfile, latestImageUri,
+                            onOpenLatestImage, onOpenRenderer, { fullControls = true },
+                            { openViewfinderPanel(false) }, { openAspectPanel() },
+                            Modifier.align(Alignment.BottomCenter)
+                        )
+                    } else Column(Modifier.fillMaxSize()) {
                         Spacer(Modifier.height(photoFrame.height))
                         ControlTray(
                             context = elements,

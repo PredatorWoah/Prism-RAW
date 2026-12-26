@@ -99,7 +99,8 @@ class LutProfileFileStore(private val context: Context) {
                 appendLine("output_gamut=${profile.outputGamut.nativeId}")
                 appendLine("output_transfer=${profile.outputTransfer.nativeId}")
                 appendLine("after_lut=${if (profile.afterLut == AfterLutAction.UseDirectly) 0 else 1}")
-                appendLine("tone_render_exposure=${profile.tone.renderExposure}")
+                if (profile.strength != 1f) appendLine("strength=${profile.strength}")
+            appendLine("tone_render_exposure=${profile.tone.renderExposure}")
                 appendLine("tone_blacks=${profile.tone.blacks}")
                 appendLine("tone_shadows=${profile.tone.shadows}")
                 appendLine("tone_contrast=${profile.tone.contrast}")
@@ -180,7 +181,7 @@ internal fun replaceLutMetadata(
     root: File,
     entries: Map<String, String>,
     replace: (File, File) -> Unit = { source, target ->
-        check(source.renameTo(target)) { "Unable to store LUT metadata" }
+        java.nio.file.Files.move(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 ) {
     if (entries.isEmpty()) return
@@ -210,7 +211,10 @@ internal fun replaceLutMetadata(
     } catch (failure: Throwable) {
         published.asReversed().forEach { name ->
             val target = File(root, name)
-            val restored = if (name in existing) File(transaction, "$name.old").renameTo(target)
+            val restored = if (name in existing) runCatching {
+                java.nio.file.Files.move(File(transaction, "$name.old").toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }.isSuccess
                 else !target.exists() || target.delete()
             if (!restored) {
                 rollbackFailed = true

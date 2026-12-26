@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
  * two read as one family. The photo face is light grey; the video core is a vivid red.
  */
 internal val ShutterRed = Color(0xFFFF3B30)
-internal val ShutterFace = Color(0xFFE2E5DE)
+internal val ShutterFace = Color.White
 private val RingMetal = Brush.sweepGradient(
     0f to Color(0xFFE9ECE8), .18f to Color(0xFF8C9291), .36f to Color(0xFFF4F6F2), .55f to Color(0xFF7D8483),
     .74f to Color(0xFFEDEFEA), .9f to Color(0xFF9AA09E), 1f to Color(0xFFE9ECE8)

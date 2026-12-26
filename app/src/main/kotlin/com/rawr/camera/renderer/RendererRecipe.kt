@@ -98,7 +98,7 @@ internal object RendererRecipe {
         }.toString()
     }
 
-    fun encode(v: SettingsValues): String = JSONObject(CaptureRecipe.encode(v)).apply {
+    fun encode(v: SettingsValues): String = JSONObject(CaptureRecipe.encode(v, editing = true)).apply {
         put("editorFilmPresetId", v.filmPresetId())
         put("editorProfiles", LutProfileCodec.encode(v.userLutProfiles))
         put("editorTones", JSONObject().apply {

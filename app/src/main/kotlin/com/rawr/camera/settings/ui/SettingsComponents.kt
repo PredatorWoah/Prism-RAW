@@ -1,5 +1,7 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.ui.glass
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -67,7 +69,7 @@ import kotlin.math.roundToInt
 
 internal val SettingsContentWidth = 720.dp
 internal val SettingsSectionSpacing = 8.dp
-internal val SettingsCardShape = RoundedCornerShape(12.dp)
+internal val SettingsCardShape = RoundedCornerShape(21.dp)
 
 /**
  * Single rhythm for every settings row. Every item in a card sits on the
@@ -234,8 +236,9 @@ internal fun SettingsGroup(
             )
         }
         Surface(
+            modifier = Modifier.glass(SettingsCardShape),
             shape = SettingsCardShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             tonalElevation = 0.dp
         ) {
             Column(content = content)

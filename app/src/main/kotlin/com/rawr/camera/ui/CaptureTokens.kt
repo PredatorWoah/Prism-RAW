@@ -15,12 +15,12 @@ import androidx.compose.ui.unit.dp
  * Customize ([GlowColor]); the capture screen provides it, and screens that don't get the default.
  */
 internal val LocalGlowStyle = staticCompositionLocalOf { GlowStyle.Soft }
-internal val LocalCaptureAccent = staticCompositionLocalOf { Color(GlowColor.Ember.argb) }
+internal val LocalCaptureAccent = staticCompositionLocalOf { Sun }
 
 internal object CaptureColors {
-    val Background = Color(0xFF020202)
+    val Background = Color(0xFF000000)
     val Surface = Color(0xFF080808)
-    val Panel = Color(0xFF101010)
+    val Panel = Color(0xFF171719)
     val Accent: Color
         @Composable @ReadOnlyComposable get() = LocalCaptureAccent.current
     /** A pale tint of [Accent], for accented text that must stay easy to read. */
@@ -64,7 +64,7 @@ internal object CaptureDimens {
     val ExposureIndexBottomStart = 32.dp
     val ExposureIndexBottom = 36.dp
     val ExposureDetentSpacing = 24.dp
-    val GlassControlRadius = 11.dp
+    val GlassControlRadius = 18.dp
 
     // Viewfinder param row (ISO · SS · EV · WB · AF): value above, label below.
     val ParamRowHeight = 46.dp

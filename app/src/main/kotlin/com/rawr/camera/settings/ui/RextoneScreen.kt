@@ -1,5 +1,7 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.ui.glass
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -169,7 +171,7 @@ private val HEADER_HEIGHT = 44.dp
 private fun BoxScope.RextoneGraphCard(look: LookSettings, histogram: IntArray?, exposureEv: Float, profileCurve: FloatArray?,
                                       agxControls: FloatArray?) {
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = THUMB + 20.dp)
-        .background(Color.Black.copy(alpha = .74f), RoundedCornerShape(10.dp)).padding(10.dp)) {
+        .glass(RoundedCornerShape(16.dp)).padding(10.dp)) {
         RextoneTonemapGraph(look, histogram, exposureEv, profileCurve, agxControls)
     }
 }
@@ -181,7 +183,7 @@ private fun BoxScope.RextoneLookChip(v: SettingsValues, dispatch: SettingsDispat
     val modified = v.isLookModified()
     val canSave = modified && saved?.builtIn == false
     Row(Modifier.align(Alignment.TopStart).padding(8.dp)
-        .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+        .glass(RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (activity.isNotBlank()) {
             // The viewer's progress (demosaicing, applying look) takes the chip's place while it runs.

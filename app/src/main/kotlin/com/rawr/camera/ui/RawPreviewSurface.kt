@@ -14,6 +14,7 @@ import com.rawr.camera.integration.RawPreviewCoordinator
 internal fun RawPreviewSurface(coordinator: RawPreviewCoordinator, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = remember { SurfaceView(context).apply { setZOrderOnTop(false) } }
+    LocalGlass.current?.let { GlassSource(view, it) }
     DisposableEffect(view, coordinator) {
         val callback =
             object : SurfaceHolder.Callback {

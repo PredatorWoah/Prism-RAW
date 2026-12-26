@@ -27,6 +27,13 @@ fun SettingsValues.withRenderProfile(selection: RenderProfileSelection): Setting
     is RenderProfileSelection.SaveLookAsNew -> if (lookEngineEnabled) savingLookAsNew(selection.name) else this
     RenderProfileSelection.RevertLook -> revertingLook()
     RenderProfileSelection.UndoLookDiscard -> this
+    is RenderProfileSelection.Mix -> {
+        if (selection.amount !in 0f..1f || isLogActive || lookEngineEnabled ||
+            selectedLutProfile()?.id != selection.profileId) this
+        else copy(userLutProfiles = userLutProfiles.map {
+            if (it.id == selection.profileId) it.copy(strength = selection.amount) else it
+        })
+    }
     is RenderProfileSelection.Imported -> {
         if (isLogActive || userLutProfiles.none { it.id == selection.profileId && it.stages.isNotEmpty() }) this
         else if (isVideo) copy(videoColorRenderProfile = ColorRenderProfile.UserLut, videoUserLutProfileId = selection.profileId)

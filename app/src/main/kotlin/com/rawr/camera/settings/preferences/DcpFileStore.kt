@@ -51,7 +51,7 @@ class DcpFileStore internal constructor(
             staged.writeBytes(bytes)
             val (error, profileName) = inspect(staged.absolutePath)
             require(error.isEmpty()) { "Can't use this profile: $error" }
-            check(staged.renameTo(target)) { "Unable to store the profile" }
+            java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             // A fresh import isn't referenced until the lens is saved: sync() keeps it a while.
             target.setLastModified(System.currentTimeMillis())
             val label = fileLabel?.trim()?.removeSuffix(".dcp")?.removeSuffix(".DCP")?.trim().orEmpty()

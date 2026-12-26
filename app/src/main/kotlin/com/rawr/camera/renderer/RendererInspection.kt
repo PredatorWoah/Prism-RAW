@@ -1,5 +1,7 @@
 package com.rawr.camera.renderer
 
+import com.rawr.camera.ui.glass
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,7 +30,7 @@ import java.util.Locale
 internal fun RendererWaveform(bitmap: Bitmap?, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(9.dp)
     Box(modifier.size(CaptureDimens.ScopeCompactWidth, CaptureDimens.ScopeCompactHeight)
-        .clip(shape).background(CaptureColors.Panel.copy(alpha = .94f))
+        .glass(shape)
         .border(1.dp, Color.White.copy(alpha = .10f), shape)) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), "RGB waveform", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         Text("WAVEFORM · RGB", style = EditorHeadingStyle.copy(fontSize = 8.sp, letterSpacing = 1.sp),

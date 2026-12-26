@@ -105,3 +105,50 @@ A separate per-still replay of the stock Photo sensorScenario [3, 2] and sensorS
 | `t22s3` | `SurfaceTexture` | `uiModule=16, proMode=1, ultraHr=1, real200=0, lux=240` | unset | `COVERAGE=1/16` (12.5 MP `4080x3072` binned frame in top-left corner, peak 157) |
 
 No safe combination produced genuine 200 MP RAW (`16320 x 12288`) on V2514; only 50 MP RAW (`H1x` `8192 x 6144`, `H3.5x` `8160 x 6144`) is supported and enabled.
+
+## Conclusive 200 MP RAW investigation (rawlens.probe, V2502A logs, Shot23 & HAL disassembly)
+
+### Cross-device comparison: `rawlens.probe` (v2.07) on `V2514` & `V2502A` logs
+- Both Global `V2514` (`PD2502BF_EX_A_17.1.20.8.W30`, Android 17) and Chinese `V2502A` (`PD2502`, Android 17) pass 50 MP RAW on cam 2 (`8192 x 6144`) and cam 3 (`8160 x 6144`), and both fail 200 MP RAW on cam 3 (`camera 3, 85 mm, 200 MP: nothing worked`).
+- On `V2502A`, `advance_fullsize set` (`Outputs.PREVIEW_ONLY`, `usage=0`) returned 3 frames carrying `remosaicenable=[1], sensorMode=[1], advance_fullsize=[1], ultra_highresolution=[1], remosaicOTPData=[B@...], highResolutionDngType=[1]`, yet every pixel across all 8 sampled regions remained `0` (`EMPTY`).
+- The `V2502A` `rawlens-check-logs` run also confirmed `HSELF` (front camera 1, `8160 x 6144`, 50 MP quad Bayer `colour blocks 2`), not yet integrated into the `V2514` profile.
+
+### HAL architecture & the three hard walls
+- **VCF `SessionType` enum table (`libvcf_core.so:0x27c388..0x27c978`):** `0x304` = `SCENE_BOKEH_HIGH_RES`, `0x600` = `SCENE_PROFESSION` (Pro Mode), `0x601` = `SCENE_SUPER_RAW`, `0x1100` = `SCENE_QCFA`, `0x1101` = `SCENE_HIGHRES` (200 MP High-Res).
+- **`VivoCameraManager` keys (`libvcf_platform_utils.so:0x5d770..0x5e4b8`):** key `1` (`utilGetAppType`, `1` = vivo), key `33` (`utilGetVCFAppType`, `2` = VCF active), key `40` (`utilGetUseVivoCamera` / `vivoFullSize`). All probes ran via `VendorCameraGate` with `key1=1, key33=2, key40=1` (no package/binder identity spoofing).
+- **Lighting thresholds (`/odm/etc/vas/scenedetectV2/ScenedetectTuningParams.json`, `SceneParam::pRemosaic4x4Detect` @ `libvivo.vaf.tunning.so:0xcc370..0xcc6f4`):**
+  - `real200mp_switch_on=1`: `remosaic_hex_luxIndex_threshold_normal = 200.0`, `remosaic_hex_adrcGain_threshold_normal = 2.3` (portrait: `100.0`, `2.0`).
+  - `real200mp_switch_on=0` (or `isDemoMode == 1`): `remosaic_e2e200m_totalGain_threshold = 4.0`, `remosaic_e2e200m_expoTime_threshold = 33`, `remosaic_e2e200m_adrcGain_threshold = 2.3`.
+  - `remosaic_cameraType = 2`.
+- **Wall 1 — Pro Mode (`0x600`) is hard-capped at 50 MP:**
+  - `AdvanceHighResSLController::decideSeamlessResult` (`libvcf_core.so:0x262700`) only returns `0x103` (`sensorScenario = 4`, `FULL_BAYER`, sensor mode 9 = 50 MP) or `1`/`2` — never `0x300` (`FULL_16CELL`, sensor mode 10 = 200 MP).
+  - `VASAdapterMetadataConvertVCF::getProRawCaptureControlInfo` (`libvivo.vas.adapter.vcf.so:0x1861e0`) only sets `needRemosaic = 2` (50 MP), never `4` (`QUAD_4X4 200M`).
+- **Wall 2 — 200 MP High-Res (`0x1101` / `0x304`) explicitly skips app `RAW16`:**
+  - `SeamlessDecisionRule::processCaptureBuilder` (`libvcf_core.so:0x1fcdf4..0x1fce88`) emits `seamlessMode = 0x300` (`FULL_16CELL`, mode 10 = 200 MP) only when `sessionType == 0x1101` or `0x304` and `*(uint8_t*)(algoInfo + 0x13) == 2` (`QUAD_4X4 200M`); when `== 1` (50 MP) it emits `seamlessMode = 2`.
+  - `VASAdapterMetadataConvertVCF::getNiceHex200mCaptureControlInfo` (`libvivo.vas.adapter.vcf.so:0x185120`, called from `NiceAlgoInfoInterpreter::updateCaptureControlInfo` @ `0x1dd36c`) sets `needRemosaic = 4` and hardcodes the 2-algo list `["niceHex200m", "frameselectOnly"]`.
+  - `CaptureDecisionRule::needAssignRaw16` (`libvcf_core.so:0x188050..0x188200`, called from `MixCaptureDecisionRule::process` @ `0x195e70`) explicitly returns `false` whenever `numAlgos == 2 && containsAlgo("frameselectOnly")`, preventing the HAL from ever assigning the app's `RAW_SENSOR` buffer in the 200 MP pipeline.
+- **Wall 3 — `CopyNode` (`is_ProRaw_on`), `ultraHr + advFull`, OTP & format limits:**
+  - `CopyNodeCaptureDecisionRule` (`libvcf_core.so:0x1de8d0..0x1deff4`) triggers on `vivo.control.is_ProRaw_on != 0` (tag `0xb9`) and injects `CopyNode (0xd)` expecting `RawProcess (0xf) -> 0xd -> 0x10`, deadlocking (`30 s TimeoutException`) across every tested third-party session (including the working 50 MP `advFull=1` Pro Mode path).
+  - `convertRawshotMetadataIn` (`libvivo.vas.adapter.vcf.so:0x1b74a8`) allocates `0x9580` (38,272 B) for `vivo.feedback.remosaicSensorOtpData`. `otp_static_cam3.bin` holds 832 non-zero bytes at `0x800..0xb40`, `otp_static_cam5.bin` holds 832 non-zero bytes at `0x0..0x340`, and `otp_result_50mp.bin` returned on 50 MP capture is `9,216 B` (`8,946` non-zero). Supplying static/saved/padded/sliced/zeroed 36 KB OTP via `vivo.parameter.remosaicOTPData` still times out whenever `ultra_highresolution=1` is combined with `advance_fullsize=1` or `sensorMode=1`.
+
+### Live Stock Camera 200 MP watch (Photo → 3.5x → High Resolution → 200 MP)
+- Session: `Camera ID: 3`, `Operation mode: NORMAL (0)`, `Stream[0] = 1440 x 1080` YUV (`format 35`, `usage 0x20003`, `Camera3StreamSplitter`), `Stream[1] = 16320 x 12288` JPEG (`format 33`, `max HAL buffers 10`). No RAW stream.
+- Preview (`f56`): `sensorScenario=[3, 1]`, `seamlessMode=[1, 3, 0]`, `real200mp_switch_on=[1]`, `ultra_highresolution=[1]`, `current_ui_module=[29]`, `CONTROL_MODE=USE_SCENE_MODE`, `SCENE_MODE=FACE_PRIORITY`, `enableZsl=FALSE`.
+- Still request (`f78`): added `vivo.control.sensorMode=[0]` (still-only, removed on `f79`), `enableZsl=TRUE`.
+- Still result (`f79`): returned `remosaicenable=[1]`, `sensorScenario=[3, 2]`, `seamlessMode=[2, 3, 0]`, `sensorMode=[1]`.
+
+### Compact `Shot23` live probe matrix (~55 probes on `V2514`, `16320 x 12288` `RAW_SENSOR`, `usage=0x1000000`)
+| Config group | Key tags / conditions | `seamlessMode` / `sensorScenario` | Result |
+| --- | --- | --- | --- |
+| Pro Mode (no `advFull`) | `uiModule=16, proMode=1, advFull=0` | `sensorMode=0` | `3.2 s`, `1/16` (`4080 x 3072` top-left corner) |
+| Pro Mode (`advFull=1`, cam 3 & 5) | `uiModule=16, proMode=1, aiHr=1, advFull=1, ultraHr=0` | `[259, 3, 0]` / `[3, 4]`, `remosaicenable=1`, `remosaicOTPData=9216 B` | `3.2 s`, `4/16` (`8160 x 6144` 50 MP corner; `16/16` at `8160 x 6144`) |
+| High-Res bright light + `aeComp=-30` | `uiModule=29, aiHr=0, ultraHr=1, real200=1/0, stockScene=true`; `aeLuxIndex=161.08–162.31`, ISO `50`, `1.87–1.96 ms` | `[0, 3, 0]` / `[3, 1]` | `2.1–3.2 s`, JPEG `2.03–2.04 MB`, `COVERAGE=0/16` |
+| High-Res variants (`uiModule=29`) | `sensorMode=0` still-only, `highResDng=1`, `rawCapType=1`, `ultraHr=2`, `advFull=1/ultraHr=0` (`b9_ui29_adv1_u0_r1` matched Stock preview `seamlessMode=[1,3,0]`) | `[0, 3, 0]` or `[1, 3, 0]` / `[3, 1]` | `2.1–3.3 s`, `COVERAGE=0/16` |
+| Bokeh High-Res (`0x304`) | `uiModule=31, portraitHr=1/2, ultraHr=1, real200=1` (`portrait_high_resolution` refused: `Expected native type 1, but got 0`) | `sensorMode=0`, `remosaicenable=0` | `3.2 s`, `COVERAGE=0/16` |
+| `is_ProRaw_on=1/2` | Tested across `uiModule=29`, `uiModule=31`, and `uiModule=16 + advFull=1` (`b3_iso_proraw`, `b8_sm0_jpg_raw_proraw1`, `b9_ui31_phr1_proraw1`, `b9_pro_adv1_proraw1`, `b9_ui29_u1_r1_proraw2`) | — | `30 s TimeoutException` |
+| `ultraHr=1` + (`advFull=1` or `sensorMode=1`) | Tested at `16320 x 12288`, `8160 x 6144`, JPEG-only, `ultraStillOnly=true`, and with static/saved/padded/sliced/zeroed 36 KB OTP | — | `30 s TimeoutException` (no crash; HAL RAM 243 MB → 352 MB) |
+| Stream usage & alternate RAW formats | `usage=0` | — | `Configuration rejected` |
+| | `ImageFormat.RAW10` at `16320 x 12288` | — | `cameraserver` `SIGABRT` (`__ubsan_handle_negate_overflow_minimal_abort` in `Camera3OutputStream::getBufferLockedCommon`) |
+| | `ImageFormat.RAW_PRIVATE` at `16320 x 12288` | — | `CAMERA_ERROR (3): createStreamLocked` |
+
+Temporary probe package `com.rawr.camera.x300probe` was uninstalled after testing; `com.rawr.camera`, `com.rawr.camera.debug`, and `com.matthew.rawlens.probe` remain intact, `VivoCameraManager` key 40 was restored to `0`, and `dumpsys media.camera` confirmed `Number of camera devices: 8`.

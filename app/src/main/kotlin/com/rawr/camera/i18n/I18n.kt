@@ -135,7 +135,7 @@ object I18n {
         val code = if (language == SYSTEM) systemCode() else language
         out.put("@language", if (current.isEmpty()) "" else displayName(app, language))
         out.put("@code", if (current.isEmpty()) "" else code)
-        out.put("@note", "Rawr UI translation. Keys are the English text; fill or fix the values and import the file in Settings > Language. Empty values stay English.")
+        out.put("@note", "Prism RAW UI translation. Keys are the English text; fill or fix the values and import the file in Settings > Language. Empty values stay English.")
         (keys + current.keys.filterNot { it in keys }.sorted()).forEach { key -> out.put(key, current[key] ?: "") }
         return out.toString(1)
     }

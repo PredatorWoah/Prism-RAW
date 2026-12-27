@@ -452,8 +452,8 @@ private fun QuickExposurePage(
         hintDetail = "Switch between full Auto, full Manual, Shutter Priority, or ISO Priority exposure."
     ) { onSelectExposureMode(modes[it]) }
     SegmentedRow(
-        "ae_mode", "AE mode", listOf("Rawr", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked,
-        hintDetail = "Choose Rawr's custom raw-preserving AE engine or Android's built-in hardware AE."
+        "ae_mode", "AE mode", listOf("Prism RAW", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked,
+        hintDetail = "Choose Prism RAW's custom raw-preserving AE engine or Android's built-in hardware AE."
     ) { if ((it == 0) != quick.rawrAeEnabled) onQuickEvent(CaptureQuickEvent.ToggleRawrAe) }
     // Each auto exposure shows its own settings, the same ones as Settings > Auto Exposure. The pager keeps the
     // height of the tallest state, so switching never resizes the drawer.
@@ -485,7 +485,7 @@ private fun RawrAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickE
     fun set(value: com.rawr.camera.settings.model.RawrAeSettings) = onQuickEvent(CaptureQuickEvent.SetRawrAe(value))
     SegmentedRow(
         "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), ae.metering.ordinal, enabled,
-        hintDetail = "How Rawr AE weights brightness across the frame: full scene, center bias, average, or highlight-safe."
+        hintDetail = "How Prism AE weights brightness across the frame: full scene, center bias, average, or highlight-safe."
     ) { onQuickEvent(CaptureQuickEvent.SetMetering(RawrMetering.entries[it])) }
     SegmentedRow(
         "night_look", "Night look", RawrNightLook.entries.map { it.label }, ae.nightLook.ordinal, enabled,

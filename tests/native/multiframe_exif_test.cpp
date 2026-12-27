@@ -191,7 +191,7 @@ int main() {
     assert(contains(formatOutputProjection(24.8, 31.2), "CFA projection: 31.2 ms"));
     assert(contains(formatOutputProjection(24.8, 31.2), "\nOutput projection: 56.0 ms\n- Base readback: 24.8 ms\n"));
     assert(contains(buildExifHeader(), "Multiframe GPU merge"));
-    assert(buildExifHeader().rfind("Captured with Rawr v", 0) == 0);
+    assert(buildExifHeader().rfind("Captured with Prism RAW v", 0) == 0);
 
     std::cout << "Multiframe EXIF description tests passed\n";
 }

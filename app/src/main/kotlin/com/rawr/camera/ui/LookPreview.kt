@@ -53,7 +53,7 @@ internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuic
         if (!active && last == null) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
             Text(
-                text = option.label.removePrefix("AgX ").removePrefix("RAWR ").take(3).uppercase(),
+                text = option.label.removePrefix("AgX ").removePrefix("PRISM ").take(3).uppercase(),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,

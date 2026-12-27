@@ -23,10 +23,10 @@ int main() {
     tonemap::TonemapParams tone{};
     tone.shadowLiftEV = 38.0f;
 
-    const std::string neutral = jpeg::buildPublicDescription(develop, tone, "RAWR NTRL", 98,
+    const std::string neutral = jpeg::buildPublicDescription(develop, tone, "PRISM NTRL", 98,
                                                              jpeg::ChromaSubsampling::Yuv420, false, "");
     assert(neutral.rfind(std::string(kCapturedWith) + "\nSingle frame\n\nPARAMETERS\nJPEG output parameters:\n", 0) == 0);
-    assert(contains(neutral, "Captured with Rawr v"));
+    assert(contains(neutral, "Captured with Prism RAW v"));
     assert(contains(neutral, "- Demosaic: AMaZE+VNG4\n- Dual auto contrast: 25.0%\n"));
     assert(contains(neutral, "- FCC steps: 3\n- Vignette correction (LSC): on\n"));
     assert(contains(neutral, "- Highlight reconstruction: on (Inpaint Opposed)\n"));
@@ -35,7 +35,7 @@ int main() {
         for (const auto iterations : {2u, 3u, 4u, 6u}) {
             develop.captureSharpenIterations = iterations;
             const auto description = jpeg::buildPublicDescription(
-                develop, tone, "RAWR NTRL", 98, jpeg::ChromaSubsampling::Yuv420, false, "",
+                develop, tone, "PRISM NTRL", 98, jpeg::ChromaSubsampling::Yuv420, false, "",
                 0.0f, 0.0f, 0.0f, rendererExport);
             const char* level = iterations == 2 ? "Low" : iterations == 3 ? "Medium" :
                                 iterations == 4 ? "Sharp" : "Sharpest";
@@ -46,7 +46,7 @@ int main() {
     develop.captureSharpenFineDetail = true;
     for (const auto iterations : {2u, 3u, 4u, 6u}) {
         develop.captureSharpenIterations = iterations;
-        const auto description = jpeg::buildPublicDescription(develop, tone, "RAWR NTRL", 98,
+        const auto description = jpeg::buildPublicDescription(develop, tone, "PRISM NTRL", 98,
                                                               jpeg::ChromaSubsampling::Yuv420, false, "", 0.0f, 0.0f,
                                                               0.0f, false);
         const char* expected = iterations == 2 ? "Fine detail Low (strength 0.50)" :
@@ -56,13 +56,13 @@ int main() {
     }
     develop.captureSharpenFineDetail = false;
     develop.captureSharpenIterations = 0;
-    assert(contains(neutral, "- JPEG quality: 98, 4:2:0\n- Color profile: RAWR NTRL\n"));
+    assert(contains(neutral, "- JPEG quality: 98, 4:2:0\n- Color profile: PRISM NTRL\n"));
     assert(!contains(neutral, "Chroma denoise"));
     // Same slider format as the multiframe section.
     assert(contains(neutral, "Tonemap parameters:\n- Exposure: +0.00 EV\n- Blacks: +0.0\n- Shadows: +38.0\n"));
     assert(contains(neutral, "- AE post-gain: 1.00x\n"));
     assert(!contains(neutral, "AgX parameters"));
-    assert(contains(neutral, "- Color profile: RAWR NTRL\n\nAdaptive tone:\n- Shadow lift: off\n\nTonemap parameters:\n"));
+    assert(contains(neutral, "- Color profile: PRISM NTRL\n\nAdaptive tone:\n- Shadow lift: off\n\nTonemap parameters:\n"));
     assert(!contains(neutral, "Denoise"));
 
     // AgX profiles list every control before the shared sliders; the

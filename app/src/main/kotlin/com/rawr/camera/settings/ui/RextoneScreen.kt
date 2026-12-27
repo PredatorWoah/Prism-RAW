@@ -782,7 +782,7 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                         LookTonemap.TechnicalLut -> {
                             SettingDivider()
                             if (technicalLuts.isEmpty()) {
-                                SettingsRow("Technical LUT", "None yet, rendering as RAWR NTRL", testTag = tag("technical_lut_none"))
+                                SettingsRow("Technical LUT", "None yet, rendering as PRISM NTRL", testTag = tag("technical_lut_none"))
                             } else DropdownChoiceRow("Technical LUT", look.technicalLutId ?: "", technicalLuts, { lutName(it) },
                                 testTag = tag("technical_lut")) { set(look.copy(technicalLutId = it)) }
                             luts.firstOrNull { it.id == look.technicalLutId && it.id in technicalLuts }?.let { lut -> TechnicalLutSpaces(lut, dispatch, ::tag) }

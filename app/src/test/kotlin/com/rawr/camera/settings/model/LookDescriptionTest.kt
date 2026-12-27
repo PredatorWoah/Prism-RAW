@@ -9,7 +9,7 @@ class LookDescriptionTest {
 
     @Test fun defaultLookNamesTheStagesAndOmitsDefaults() {
         val text = LookDescription.full(LookSettings(), noLuts)
-        assertTrue(text, text.contains("Tonemap: RAWR NTRL"))
+        assertTrue(text, text.contains("Tonemap: PRISM NTRL"))
         assertTrue(text, text.contains("Local tone: automatic"))
         assertTrue(text, text.contains("Dehaze: off"))
         assertTrue(text, text.contains("Colour balance rgb: default"))

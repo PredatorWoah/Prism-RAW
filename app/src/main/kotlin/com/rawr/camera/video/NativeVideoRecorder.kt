@@ -41,7 +41,7 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
             recoverInterrupted(context, { hasVideoAndAudio(context, it) }) { uri, index, start ->
                 val fd = requireNotNull(context.contentResolver.openFileDescriptor(uri, "rw")).use { it.detachFd() }
                 NativeAvEngine().nativeRecover(fd, index.path, Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty(),
-                    "RAWR ${BuildConfig.VERSION_NAME}", start.optString("renderProfile"),
+                    "PRISM ${BuildConfig.VERSION_NAME}", start.optString("renderProfile"),
                     start.optString("metadataGamut", "Rec.709 / sRGB"), start.optString("metadataTransfer", "BT.709"),
                     start.optInt("bitDepth", 10), start.optString("logProfile").let { it.isNotEmpty() && it != "null" })
             }
@@ -127,7 +127,7 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
                         val audio: VideoAudioInput = VideoAudioInput(),
                         /** 8 = HEVC Main, 10 = HEVC Main10 (default). */
                         val bitDepth: Int = 10,
-                        val renderProfile: String = "RAWR NTRL",
+                        val renderProfile: String = "PRISM NTRL",
                         val renderProfileId: Int = 0,
                         val logProfile: com.rawr.camera.settings.model.VideoLogProfile? = null,
                         val timestampPolicy: VideoTimestampPolicy = VideoTimestampPolicy.REALTIME,
@@ -198,7 +198,7 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
                 request.audioChannels, request.audioBitrate, request.audio.preset, request.audio.deviceId(context),
                 request.audio.gainDb.toFloat(), request.audio.lowCutHz, request.audioPcmBits, request.bitDepth,
                 request.timestampPolicy.nativeId, Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty(),
-                "RAWR ${BuildConfig.VERSION_NAME}", request.renderProfile,
+                "PRISM ${BuildConfig.VERSION_NAME}", request.renderProfile,
                 metadataGamut, metadataTransfer, request.logProfile != null, requireNotNull(index).path,
                 request.gps, captureTime)
             check(handle != 0L) { "Native recorder did not start" }

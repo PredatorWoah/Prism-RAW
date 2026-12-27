@@ -367,7 +367,7 @@ enum class AutoKeyExposure(val label: String, val summary: String, val nativeId:
 
 /** [nativeId] matches tonemap_integration::ColorRenderProfile; ids 4-8 are the LOG profiles. */
 enum class ColorRenderProfile(val label: String, val nativeId: Int) {
-    RawrBase("RAWR NTRL", 0),
+    RawrBase("PRISM NTRL", 0),
     UserLut("Imported LUT", 1),
     SRgb("sRGB", 2),
     Rec709("Rec.709", 3),

@@ -1,4 +1,4 @@
-name: Debug build
+name: Prism RAW Debug build
 
 on:
   push:
@@ -70,7 +70,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rawr-debug-${{ github.sha }}
+          name: prism-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
@@ -81,11 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk rawr-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk prism-debug.apk
           gh release delete debug --cleanup-tag --yes || true
-          gh release create debug rawr-debug.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Debug build" \
-            --notes "Debug build of ${GITHUB_SHA::8}. Installs alongside release as Rawr Debug."
+          gh release create debug prism-debug.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Prism RAW Debug build" \
+            --notes "Prism RAW Debug build of ${GITHUB_SHA::8}. Separate test build. For stable updates use the signed Prism RAW APK. Based on https://github.com/adityawarmanfw/rawr by adityawarmanfw."
 
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -82,7 +82,7 @@ internal object LookBundle {
                     var written = 0L
                     val cube = if (entry.name.startsWith(LUT_DIR)) entry.name.removePrefix(LUT_DIR) else null
                     if (cube != null) {
-                        require(cube.matches(SAFE_NAME) && cube.endsWith(".cube", true)) { "Not a Rawr look file" }
+                        require(cube.matches(SAFE_NAME) && cube.endsWith(".cube", true)) { "Not a Prism RAW look file" }
                         target = File(dir, cube).outputStream().buffered()
                     } else if (entry.name != LOOK_ENTRY && entry.name != LUTS_ENTRY) continue
                     target.use {
@@ -100,8 +100,8 @@ internal object LookBundle {
                     }
                 }
             }
-            val imported = LookFileCodec.import(requireNotNull(lookText) { "Not a Rawr look file" })
-            require(imported is ImportedLook.Look) { "Not a Rawr look file" }
+            val imported = LookFileCodec.import(requireNotNull(lookText) { "Not a Prism RAW look file" })
+            require(imported is ImportedLook.Look) { "Not a Prism RAW look file" }
             val profiles = LutProfileCodec.decodeBackup(lutsText.orEmpty())
             profiles.flatMap { it.stages }.forEach { stage ->
                 val name = stage.relativePath.removePrefix("$LUT_FILES_PATH/")
@@ -109,7 +109,7 @@ internal object LookBundle {
                     "Look file is incomplete"
                 }
             }
-            profiles.forEach { require(it.id.matches(SAFE_NAME)) { "Not a Rawr look file" } }
+            profiles.forEach { require(it.id.matches(SAFE_NAME)) { "Not a Prism RAW look file" } }
             return Staged(imported.name, imported.look, profiles, dir)
         } catch (t: Throwable) {
             dir.deleteRecursively()

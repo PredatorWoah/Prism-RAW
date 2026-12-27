@@ -5,7 +5,7 @@ Three built-in profiles match CPH2841, PMA110 and PMA120. Select one in
 
 | Profile | Full-resolution lenses | Default |
 |---|---|---|
-| [50 MP native RAW](../app/src/main/cpp/camera/profiles/oppo_x9u_50mp_native_raw.json) | H0.6, H1x, H3x, H10x; Quad RAW remosaiced by RAWR. Also 2x, 6x and 20x in-sensor crops | Yes |
+| [50 MP native RAW](../app/src/main/cpp/camera/profiles/oppo_x9u_50mp_native_raw.json) | H0.6, H1x, H3x, H10x; Quad RAW remosaiced by Prism RAW. Also 2x, 6x and 20x in-sensor crops | Yes |
 | [50 MP remosaiced](../app/src/main/cpp/camera/profiles/oppo_x9u_50mp_remosaiced.json) | H0.6, H1x, H10x; Bayer RAW remosaiced by the camera | No |
 | [200 MP (requires root + patched lib)](../app/src/main/cpp/camera/profiles/oppo_x9u_200mp.json) | 1xF and 3xF; no H lenses | No |
 

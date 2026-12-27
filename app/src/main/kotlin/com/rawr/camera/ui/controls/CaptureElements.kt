@@ -274,9 +274,9 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
         }
         CaptureElement.AeMode -> SettingElement(
             context, element, modifier,
-            caption = "AE", value = if (quick.rawrAeEnabled) "RAWR" else "DEVICE",
+            caption = "AE", value = if (quick.rawrAeEnabled) "PRISM" else "DEVICE",
             active = quick.rawrAeEnabled, enabled = !quick.locked,
-            description = "Auto exposure ${if (quick.rawrAeEnabled) "Rawr" else "Device"}. Tap to switch.",
+            description = "Auto exposure ${if (quick.rawrAeEnabled) "Prism" else "Device"}. Tap to switch.",
             onHold = context.openPage(DrawerPage.Exposure), holdLabel = "Exposure controls"
         ) { context.onQuickEvent(CaptureQuickEvent.ToggleRawrAe) }
         CaptureElement.Metering -> {
@@ -286,7 +286,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 context, element, modifier,
                 caption = "MTR", value = if (spot) "SPOT" else quick.metering.shortLabel(),
                 active = spot, enabled = quick.rawrAeEnabled && !quick.locked,
-                description = if (!quick.rawrAeEnabled) "Metering, used by Rawr auto exposure only"
+                description = if (!quick.rawrAeEnabled) "Metering, used by Prism RAW auto exposure only"
                 else "Metering ${quick.metering.label}" + (if (spot) ", overridden by spot" else "") + ". Tap for ${next.label}.",
                 onHold = context.openPage(DrawerPage.Exposure), holdLabel = "Exposure controls"
             ) { context.onQuickEvent(CaptureQuickEvent.SetMetering(next)) }

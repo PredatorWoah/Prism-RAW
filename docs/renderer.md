@@ -18,9 +18,9 @@ its text representation omits location values.
 JPEG EXIF must fit the 65,533-byte APP1 payload limit. Oversized metadata fails
 the JPEG output; optional text and GPS are not silently trimmed to make it fit.
 
-Recent Rawr DNGs are the primary workflow. No extra media-location permission or
+Recent Prism RAW and Rawr DNGs are the primary workflow. No extra media-location permission or
 preservation control is added. External providers can supply redacted bytes, which
-Rawr cannot restore. Owned-media access and actual phone exports still require
+Prism RAW cannot restore. Owned-media access and actual phone exports still require
 device acceptance testing; host tests cover the native preservation contract.
 
 ## Export time metadata

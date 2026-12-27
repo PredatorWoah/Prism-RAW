@@ -141,9 +141,9 @@ internal fun ObsidianViewfinderRow(
                         color = Color.White,
                         maxLines = 1
                     )
-                    if (!active.isNullOrBlank() && active != "RAWR NTRL") {
+                    if (!active.isNullOrBlank() && active != "PRISM NTRL") {
                         Text(
-                            text = active.removePrefix("RAWR ").removePrefix("AgX "),
+                            text = active.removePrefix("PRISM ").removePrefix("AgX "),
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -158,10 +158,10 @@ internal fun ObsidianViewfinderRow(
             AnimatedContent(
                 targetState = picker,
                 transitionSpec = {
-                    (scaleIn(spring(0.82f, 560f), initialScale = 0.88f, transformOrigin = TransformOrigin(0.55f, 0.5f)) +
+                    ((scaleIn(spring(0.82f, 560f), initialScale = 0.88f, transformOrigin = TransformOrigin(0.55f, 0.5f)) +
                         fadeIn(tween(140))) togetherWith
                         (scaleOut(tween(110), targetScale = 0.90f, transformOrigin = TransformOrigin(0.55f, 0.5f)) +
-                            fadeOut(tween(110)))
+                            fadeOut(tween(110)))).using(SizeTransform(clip = false))
                 },
                 label = "lensVariantMorph"
             ) { variantOpen ->
@@ -177,9 +177,10 @@ internal fun ObsidianViewfinderRow(
                     onPickVariant = pick,
                     onSelectLens = { dispatch(SelectLens(it)) },
                     onOpenLensSettings = editLens,
-                    modifier = Modifier
-                        .widthIn(max = if (variantOpen) 480.dp else 216.dp)
-                        .clip(CircleShape),
+                    // The liquid selection and its shadow extend past the rail during a drag.
+                    // Only the scrollable variant picker needs a circular mask.
+                    modifier = if (variantOpen) Modifier.widthIn(max = 480.dp).clip(CircleShape)
+                        else Modifier.widthIn(max = 216.dp),
                     obsidian = true
                 )
             }

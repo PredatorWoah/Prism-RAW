@@ -68,7 +68,7 @@ class SettingsModelTest {
         controller.dispatch(SetNumericValue(ImageToneNumericParameter.Shadows, 2f))
         controller.dispatch(SetNumericValue(ImageToneNumericParameter.Saturation, 1.5f))
         controller.dispatch(ConfirmReset(ResetTarget.ExposureTonality))
-        // TONE is per-profile: RAWR NTRL is active by default.
+        // TONE is per-profile: PRISM NTRL is active by default.
         assertEquals(0f, controller.state.value.values.rawrBaseTone.shadows)
         assertEquals(0f, controller.state.value.values.activeImageTone().shadows)
         assertEquals(1.5f, controller.state.value.values.rawrBaseTone.saturation)
@@ -736,7 +736,7 @@ class SettingsModelTest {
 
     @Test fun toneEditsApplyToActiveProfileOnly() {
         val controller = PersistentSettingsController()
-        // RAWR NTRL active: edits land on rawrBaseTone.
+        // PRISM NTRL active: edits land on rawrBaseTone.
         controller.dispatch(SetNumericValue(ImageToneNumericParameter.Shadows, 10f))
         assertEquals(10f, controller.state.value.values.rawrBaseTone.shadows)
         assertEquals(10f, controller.state.value.values.activeImageTone().shadows)
@@ -755,10 +755,10 @@ class SettingsModelTest {
         val lutTone = controller.state.value.values.userLutProfiles.single { it.id == profileId }.tone
         assertEquals(-20f, lutTone.shadows)
         assertEquals(-20f, controller.state.value.values.activeImageTone().shadows)
-        // RAWR NTRL tone is untouched.
+        // PRISM NTRL tone is untouched.
         assertEquals(10f, controller.state.value.values.rawrBaseTone.shadows)
 
-        // Switching back to RAWR NTRL restores its tone.
+        // Switching back to PRISM NTRL restores its tone.
         controller.dispatch(SetColorRenderProfile(ColorRenderProfile.RawrBase))
         assertEquals(10f, controller.state.value.values.activeImageTone().shadows)
     }

@@ -89,7 +89,7 @@ class CaptureLayoutTest {
     private val renderProfiles = com.rawr.camera.model.RenderProfileQuickState(
         options = listOf(
             com.rawr.camera.model.RenderProfileQuickOption(
-                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.RawrBase), "RAWR NTRL"
+                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.RawrBase), "PRISM NTRL"
             ),
             com.rawr.camera.model.RenderProfileQuickOption(
                 com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.SRgb), "SRGB"

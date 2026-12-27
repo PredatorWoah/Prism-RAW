@@ -1,6 +1,6 @@
 # Photo lens metadata
 
-Rawr builds `ExifIFD:LensMake` and `ExifIFD:LensModel` from the captured frame's
+Prism RAW builds `ExifIFD:LensMake` and `ExifIFD:LensModel` from the captured frame's
 Camera2 metadata, without a phone/lens-name database. This applies to single-frame
 and merged DNGs and capture JPEGs (including Ultra HDR).
 

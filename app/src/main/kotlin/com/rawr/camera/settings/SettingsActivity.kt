@@ -283,7 +283,7 @@ class SettingsActivity : ComponentActivity() {
     private fun exportBackup(tree: android.net.Uri, sections: Set<BackupSection>) {
         val values = viewModel.editor.state.value
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-        val displayName = "RAWR_backup_$stamp.zip"
+        val displayName = "PRISM_backup_$stamp.zip"
         Thread({
             val result =
                 runCatching {

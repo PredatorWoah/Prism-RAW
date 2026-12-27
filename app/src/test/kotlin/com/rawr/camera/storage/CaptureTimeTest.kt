@@ -23,7 +23,7 @@ class CaptureTimeTest {
             TimeZone.setDefault(TimeZone.getTimeZone("GMT-07:00"))
             assertEquals(345, snapshot.utcOffsetMinutes)
             assertEquals(instant, snapshot.wallClockUnixMillis)
-            assertEquals("RAWR_20260501_101956_042", CaptureFileNames.baseName(snapshot))
+            assertEquals("PRISM_20260501_101956_042", CaptureFileNames.baseName(snapshot))
         } finally {
             TimeZone.setDefault(original)
         }

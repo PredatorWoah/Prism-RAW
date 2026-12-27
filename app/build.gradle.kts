@@ -423,8 +423,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.5.2"
+        versionCode = 30
+        versionName = "0.5.2-prism.1"
     }
 
     ndkVersion = "29.0.14206865"
@@ -507,11 +507,12 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "Rawr Debug")
+            resValue("string", "app_name", "Prism RAW Debug")
             // Native EXIF Software tag; must match BuildConfig.VERSION_NAME.
             externalNativeBuild { cmake { arguments += "-DRAWR_VERSION_NAME=${debugVersionName.get()}" } }
         }
         release {
+            applicationIdSuffix = ".prism"
             externalNativeBuild { cmake { arguments += "-DRAWR_VERSION_NAME=${defaultConfig.versionName}" } }
             isDebuggable = false
             isMinifyEnabled = true
@@ -524,8 +525,6 @@ android {
         // so no fork credentials are exposed to builds or third-party plugins.
         create("prism") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".prism"
-            versionNameSuffix = "-prism." + debugCommit.get()
             signingConfig = null
             matchingFallbacks += "release"
         }

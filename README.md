@@ -1,23 +1,35 @@
 <p align="center">
-  <img src="docs/assets/rawr-logo.png" alt="Rawr logo" width="200">
+  <img src="docs/assets/prism-raw.png" alt="Prism RAW aperture icon" width="160">
 </p>
 
-# Rawr (Liquid Glass UI Overhaul — v0.5.2 base)
+# Prism RAW
 
-An Android RAW based camera application with GPU image processing, film simulation, JPEG/DNG capture, video recording, and DNG renderer — rebuilt with an **Apple iOS 26 / Liquid Glass inspired interface**, **Pro Mode Manual Focus (`NEAR → ∞`) slider**, **universal resolution switching**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models.
+**[Download Prism RAW for Android](https://github.com/PredatorWoah/rawr-x300Pro/releases/latest)**
+
+Prism RAW installs alongside official Rawr. Keep both apps installed. Each has its own settings and permissions. Use the signed Prism RAW APK for updates.
+
+## Built on Rawr
+
+Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/rawr) by [adityawarmanfw](https://github.com/adityawarmanfw). Their camera engine, RAW capture, GPU processing and renderer made this project possible. Thank you to the original developer and everyone who contributed to Rawr.
+
+## What’s in this fork
+
+An Android RAW based camera application with GPU image processing, film simulation, JPEG/DNG capture, video recording, and DNG renderer, rebuilt with an **Apple iOS 26 / Liquid Glass inspired interface**, **Pro Mode Manual Focus (`NEAR → ∞`) slider**, **universal resolution switching**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models.
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
 ## Screenshots
 
+These earlier interface previews show the original Rawr branding.
+
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/photo-mode.jpg" alt="Photo Mode — Liquid Glass Capture" width="210" />
+      <img src="docs/assets/screenshots/photo-mode.jpg" alt="Photo Mode, Liquid Glass Capture" width="210" />
       <br /><sub><b>Photo Mode</b><br />Refractive lens & mode glass pills</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/pro-manual-focus.jpg" alt="Pro Mode — Manual Focus Slider" width="210" />
+      <img src="docs/assets/screenshots/pro-manual-focus.jpg" alt="Pro Mode, Manual Focus Slider" width="210" />
       <br /><sub><b>Pro Mode + Manual Focus</b><br />5-tab precision dock &amp; NEAR–∞ ruler</sub>
     </td>
     <td align="center" width="25%">
@@ -60,21 +72,21 @@ Built-in Camera2/HAL profiles preserved from upstream `v0.5.2` alongside expande
 | **Xiaomi 15 Ultra** | `25010PN30G`, `25010PN30I`, `25010PN30C` | Upstream built-in | 14/23/69/95 mm + 50 MP modes, `95mm DCG`, `46/200/380mm ISZ`, `21mm front` |
 | **Generic Android RAW** | Fallback profile | Upstream built-in | Standard `RAW_SENSOR` / `RAW16` Camera2 fallback on non-listed devices |
 
-## vivo X300 Pro (`V2514` & `V2502A`) — Verified RAW Details
+## vivo X300 Pro (`V2514` & `V2502A`), Verified RAW Details
 
-Tested on `PD2502BF_EX_A_17.1.20.8.W30` (`V2514`) and `PD2502` (`V2502A`) (Dimensity 9500 / MT6993, Android 17). Native **50 MP RAW DNG** works reliably on both the Main (`H1x`) and 3.5x Telephoto (`H3.5x`) lenses — including in indoor/dim light — alongside standard 12.5 MP RAW on UW, 1x, and 3.5x (plus `SELF` `4080×3060` on China `V2502A`). Every `V2514` captured DNG was decoded pixel-by-pixel with `native/tinydng` (16/16 populated tiles, black ≈ 64, white = 1023, no 2×2 upscaling/replication).
+Tested on `PD2502BF_EX_A_17.1.20.8.W30` (`V2514`) and `PD2502` (`V2502A`) (Dimensity 9500 / MT6993, Android 17). Native **50 MP RAW DNG** works reliably on both the Main (`H1x`) and 3.5x Telephoto (`H3.5x`) lenses, including in indoor/dim light, alongside standard 12.5 MP RAW on UW, 1x, and 3.5x (plus `SELF` `4080×3060` on China `V2502A`). Every `V2514` captured DNG was decoded pixel-by-pixel with `native/tinydng` (16/16 populated tiles, black ≈ 64, white = 1023, no 2×2 upscaling/replication).
 
 | Lens | Resolution | CFA | Status | Notes |
 | --- | --- | --- | --- | --- |
 | `UW` | `4080 x 3060` (12.5 MP) | GRBG | Working | 16/16 tiles verified |
 | `1x` | `4096 x 3072` (12.5 MP) | BGGR | Working | 16/16 tiles verified |
 | `3.5x` | `4080 x 3072` (12.5 MP) | BGGR | Working | 16/16 tiles verified |
-| `SELF` (`V2502A`) | `4080 x 3060` (12.5 MP) | — | Verified in probe logs | Front camera 1 standard RAW (`HSELF` 50 MP Quad Bayer deferred until vendor keys are logged) |
+| `SELF` (`V2502A`) | `4080 x 3060` (12.5 MP) |, | Verified in probe logs | Front camera 1 standard RAW (`HSELF` 50 MP Quad Bayer deferred until vendor keys are logged) |
 | **`H1x`** | **`8192 x 6144` (50 MP)** | BGGR | **Working** | `seamlessMode=259`, `highResolutionDngType=1`, `sensorMode=1` |
 | **`H3.5x`** | **`8160 x 6144` (50 MP)** | BGGR | **Working** | Verified at preview ISO 317 → settles to ISO 50 before capture |
-| `200 MP RAW` | `16320 x 12288` (cam 3) | — | Blocked in HAL | Pro Mode caps at 50 MP (`0x103`); 200 MP High-Res explicitly skips `RAW16` (`needAssignRaw16` returns `false`) |
+| `200 MP RAW` | `16320 x 12288` (cam 3) |, | Blocked in HAL | Pro Mode caps at 50 MP (`0x103`); 200 MP High-Res explicitly skips `RAW16` (`needAssignRaw16` returns `false`) |
 
-- **How 50 MP RAW works (`H1x` / `H3.5x`):** In Photo or Pro mode, tap the top-bar `12.5 MP / 50 MP` pill or tap the active `1×` / `3.5×` lens a second time to pick `H1x` or `H3.5x`. Under the hood, RAWR acquires Vivo's `vivoFullSize` gate (key 40, restored to `0` on close) and sends Pro High-Res tags (`ai_highresolution=1`, `is_pro_mode=1`, `current_ui_module=16`, `advance_fullsize=1` on decision/still). Because Vivo's HAL drops back to 12.5 MP above `preview_iso > 500` (`getProRawCaptureControlInfo`), `fullSizeDecisionReady()` waits up to 6 decision callbacks for `ISO <= 100` (or the sensor minimum) across `V2514`, `V2502A`, and `V2502DA`.
+- **How 50 MP RAW works (`H1x` / `H3.5x`):** In Photo or Pro mode, tap the top-bar `12.5 MP / 50 MP` pill or tap the active `1×` / `3.5×` lens a second time to pick `H1x` or `H3.5x`. Under the hood, Prism RAW acquires Vivo's `vivoFullSize` gate (key 40, restored to `0` on close) and sends Pro High-Res tags (`ai_highresolution=1`, `is_pro_mode=1`, `current_ui_module=16`, `advance_fullsize=1` on decision/still). Because Vivo's HAL drops back to 12.5 MP above `preview_iso > 500` (`getProRawCaptureControlInfo`), `fullSizeDecisionReady()` waits up to 6 decision callbacks for `ISO <= 100` (or the sensor minimum) across `V2514`, `V2502A`, and `V2502DA`.
 - **Why 200 MP RAW isn't enabled on X300 Pro:** Confirmed across both Global `V2514` (`rawlens.probe` v2.07 + ~55 targeted `Shot23` live probes + live Stock Camera watch) and Chinese `V2502A` probe logs, Pro Mode (`0x600`) is hard-capped at 50 MP (`0x103`) while 200 MP High-Res (`0x1101` / `0x304`) skips app `RAW16` assignment (`CaptureDecisionRule::needAssignRaw16` returns `false`).
 - **Windows build fixes:** Added NDK `windows-x86_64` `glslc` selection in `app/src/main/cpp/CMakeLists.txt` and host Python fallback when `uv` is absent in `native/image_scopes/CMakeLists.txt`.
 
@@ -92,7 +104,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 Install explicitly with `adb install -r <apk>`. The debug application ID is
-`com.rawr.camera.debug`; release uses `com.rawr.camera`.
+`com.rawr.camera.debug`; Prism RAW uses `com.rawr.camera.prism`. See [how to build and sign Prism RAW](docs/prism-raw.md).
 
 See [build and signing](docs/build.md), [native architecture](app/src/main/cpp/ARCHITECTURE.md),
 and [native modules](native/README.md).

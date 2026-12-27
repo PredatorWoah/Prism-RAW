@@ -545,6 +545,8 @@ android {
         // libadrenotools locates its hook .so files through ApplicationInfo.nativeLibraryDir.
         // They must be extracted there rather than loaded directly from the APK.
         jniLibs.useLegacyPackaging = true
+        // Compress DEX in the download while leaving memory-mapped film data intact.
+        dex.useLegacyPackaging = true
     }
     // Film lookup tables are opened with AAssetManager.openFd and must remain uncompressed.
     androidResources { noCompress += "f32" }

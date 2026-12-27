@@ -12,12 +12,12 @@ apk = Path(sys.argv[1]).resolve()
 sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
 root = Path(__file__).resolve().parents[2]
 local = root / 'local.properties'
-if local.exists():
+if not sdk and local.exists():
     for line in local.read_text().splitlines():
         if line.startswith('sdk.dir='):
-            sdk = line.removeprefix('sdk.dir=')
+            sdk = line.removeprefix('sdk.dir=').replace(r'\:', ':').replace('\\\\', '/')
 assert sdk, 'Set ANDROID_HOME'
-aapt = Path(sdk) / 'build-tools/36.0.0/aapt2'
+aapt = Path(sdk) / 'build-tools/36.0.0' / ('aapt2.exe' if os.name == 'nt' else 'aapt2')
 badging = subprocess.check_output([str(aapt), 'dump', 'badging', str(apk)], text=True, encoding="utf-8")
 assert 'application-debuggable' not in badging, 'Debuggable release'
 assert "package: name='com.rawr.camera.prism'" in badging, 'Unexpected release package'
@@ -48,5 +48,5 @@ with zipfile.ZipFile(apk) as archive:
         debug_budget = json.loads(Path(__file__).with_name('apk_size_budget.json').read_text())['debug']
         assert debug.stat().st_size <= debug_budget['maxApkBytes'], 'Debug APK size budget exceeded'
     print(f'APK_BYTES={apk.stat().st_size} DEX_BYTES={dex}')
-subprocess.run([str(Path(sdk) / 'build-tools/36.0.0/zipalign'), '-c', '-P', '16', '4', str(apk)], check=True, stdout=subprocess.DEVNULL)
+subprocess.run([str(aapt.with_name('zipalign.exe' if os.name == 'nt' else 'zipalign')), '-c', '-P', '16', '4', str(apk)], check=True, stdout=subprocess.DEVNULL)
 print('RELEASE_ARTIFACT_PASS')

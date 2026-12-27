@@ -92,7 +92,7 @@ internal fun LensRail(
         val center = (viewport.viewportStartOffset + viewport.viewportEndOffset) / 2f
         rail.animateScrollBy(item.offset + item.size / 2f - center)
     }
-    val rowHeight = if (obsidian) 36.dp else CameraRowHeight
+    val rowHeight = if (obsidian) 42.dp else CameraRowHeight
     LazyRow(
         state = rail,
         modifier = modifier.height(rowHeight).testTag(CaptureTestTags.LENS_RAIL)
@@ -124,7 +124,7 @@ internal fun LensRail(
                 role = Role.RadioButton,
                 enabled = enabled,
                 modifier = if (obsidian) {
-                    Modifier.widthIn(min = 38.dp, max = 96.dp).height(rowHeight)
+                    Modifier.widthIn(min = 44.dp, max = 96.dp).height(rowHeight)
                 } else {
                     Modifier.widthIn(min = 48.dp, max = 170.dp).height(rowHeight)
                 },
@@ -137,7 +137,7 @@ internal fun LensRail(
                     val text = labels.getValue(lens.id).removePrefix("H").let { if (it == "UW") "0.6×" else it }
                     val pillShape = androidx.compose.foundation.shape.CircleShape
                     Box(
-                        Modifier.height(30.dp).widthIn(min = 34.dp)
+                        Modifier.height(34.dp).widthIn(min = 38.dp)
                             .then(
                                 if (active) {
                                     Modifier.background(Color.White.copy(alpha = 0.22f), pillShape)
@@ -188,7 +188,7 @@ private fun LensVariantRow(
     modifier: Modifier,
     obsidian: Boolean = false
 ) {
-    val rowHeight = if (obsidian) 36.dp else CameraRowHeight
+    val rowHeight = if (obsidian) 42.dp else CameraRowHeight
     Row(
         modifier.height(rowHeight).testTag(CaptureTestTags.LENS_VARIANTS),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -300,17 +301,20 @@ private fun ObsidianFlashButton(
 
 @Composable
 internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
-    var param by rememberSaveable { mutableStateOf(ExposureParameter.Ev) }
+    var param by rememberSaveable { mutableStateOf(state.exposureOwners().first()) }
     var wb by rememberSaveable { mutableStateOf(false) }
     val live = state.withLiveReadouts()
     val applied = live.exposureApplied
     val owners = state.exposureOwners()
-    val active = if (param in owners) param else owners.first()
+    // The lens follows the user's choice while the camera confirms the new mode.
+    val active = param
     val accent = CaptureColors.Accent
 
     fun choose(p: ExposureParameter, mode: ExposureMode) {
         wb = false
-        if (p !in owners || p == ExposureParameter.Ev) dispatch(SetExposureMode(mode))
+        if (state.exposureControl.mode != mode && (p !in owners || p == ExposureParameter.Ev)) {
+            dispatch(SetExposureMode(mode))
+        }
         param = p
     }
 
@@ -321,16 +325,16 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
         else -> 2
     }
     val items = listOf(
-        LiquidSegmentItem("ISO " + (applied.iso?.displayLabel ?: "A"), "precision_iso") {
+        LiquidSegmentItem(applied.iso?.displayLabel ?: "Auto", "precision_iso", "ISO") {
             choose(ExposureParameter.Iso, ExposureMode.IsoPriority)
         },
-        LiquidSegmentItem(applied.shutter?.displayLabel ?: "Shutter", "precision_shutter") {
+        LiquidSegmentItem(applied.shutter?.displayLabel ?: "Auto", "precision_shutter", tr("Shutter")) {
             choose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
         },
-        LiquidSegmentItem("EV " + (applied.evOrMeter?.displayLabel ?: "0"), "precision_ev") {
+        LiquidSegmentItem(applied.evOrMeter?.displayLabel ?: "0", "precision_ev", "EV") {
             choose(ExposureParameter.Ev, ExposureMode.Auto)
         },
-        LiquidSegmentItem("WB " + live.whiteBalanceTemperatureK + "K", "precision_wb") {
+        LiquidSegmentItem(live.whiteBalanceTemperatureK.toString() + " K", "precision_wb", "WB") {
             if (wb || !state.capabilities.manualWhiteBalanceSupported) dispatch(ToggleWhiteBalancePanel)
             else wb = true
         }
@@ -340,15 +344,15 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
         modifier = Modifier
             .fillMaxWidth()
             .glass(RoundedCornerShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, elevation = 8.dp)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         LiquidSegmentedPill(
             items = items,
             selectedIndex = selectedIndex,
             modifier = Modifier.fillMaxWidth(),
-            height = 44.dp,
-            fontSize = 12.sp,
+            height = 52.dp,
+            fontSize = 13.sp,
             activeTextColor = accent,
             inactiveTextColor = Color.White.copy(alpha = 0.80f),
             role = Role.Button
@@ -360,7 +364,7 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
                 .background(Color.White.copy(alpha = 0.10f))
         )
         if (wb) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (state.whiteBalanceMode == WhiteBalanceMode.Auto) "AWB" else "Auto",
                     color = accent,

@@ -462,29 +462,6 @@ internal fun PhysicalCaptureLayout(
                     }
                     // Anchor to the same photo frame in all modes. Standard Video extends behind the tray.
                     if (glassMode) {
-                        if (!activePanel && !looks && !pro) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .zIndex(4f)
-                                    .size(photoFrame)
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                            ) {
-                                ObsidianViewfinderRow(
-                                    state = state,
-                                    dispatch = dispatch,
-                                    groups = lensGroups,
-                                    preferred = quick.lensVariants,
-                                    picker = lensPickerOpen,
-                                    showPicker = { lensPickerOpen = it },
-                                    pick = ::chooseLens,
-                                    editLens = onOpenLensSettings,
-                                    profiles = renderProfiles,
-                                    onOpenLooks = { looks = true },
-                                    modifier = Modifier.align(Alignment.BottomCenter)
-                                )
-                            }
-                        }
                         ObsidianDeck(
                             state, dispatch, lensGroups, quick.lensVariants, lensPickerOpen,
                             { lensPickerOpen = it }, ::chooseLens, onOpenLensSettings,

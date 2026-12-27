@@ -108,6 +108,20 @@ internal class GlassCamera {
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
     var origin by mutableStateOf(Offset.Zero)
     var bounds by mutableStateOf(IntSize.Zero)
+
+    // Positions and surface bounds use window pixels. Only the main thread
+    // updates this registry, independently of the camera frame clock.
+    val surfaces = mutableMapOf<Any, androidx.compose.ui.geometry.Rect>()
+    var thumbnailReaders = 0
+
+    fun needsFrame(): Boolean {
+        if (thumbnailReaders > 0) return true
+        val right = origin.x + bounds.width
+        val bottom = origin.y + bounds.height
+        return surfaces.values.any {
+            it.left < right && it.right > origin.x && it.top < bottom && it.bottom > origin.y
+        }
+    }
 }
 
 private fun Bitmap.clampedShader() = BitmapShader(this, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
@@ -147,12 +161,20 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
         val imageBitmaps = arrayOf(bitmaps[0].asImageBitmap(), bitmaps[1].asImageBitmap())
         var activeIndex = 0
         val callback = Handler(Looper.getMainLooper())
+        val loc = IntArray(2)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 while (isActive) {
                     val surface = view.holder.surface
+                    if (!target.needsFrame()) {
+                        if (target.frame != null) {
+                            target.frame = null
+                            target.thumbnail = null
+                        }
+                        delay(42)
+                        continue
+                    }
                     if (surface.isValid && view.isShown) {
-                        val loc = IntArray(2)
                         view.getLocationInWindow(loc)
                         val nextOrigin = Offset(loc[0].toFloat(), loc[1].toFloat())
                         val nextBounds = IntSize(view.width, view.height)
@@ -179,7 +201,7 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         target.frame = null
                         target.thumbnail = null
                     }
-                    delay(33)
+                    delay(48)
                 }
             } finally {
                 target.frame = null
@@ -191,6 +213,10 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
 
 @Composable
 internal fun lookSample(camera: GlassCamera?, key: String): State<ImageBitmap?> {
+    DisposableEffect(camera) {
+        if (camera != null) camera.thumbnailReaders++
+        onDispose { if (camera != null) camera.thumbnailReaders-- }
+    }
     val result = remember(key) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(camera, key) {
         delay(300)
@@ -237,7 +263,17 @@ internal fun Modifier.glass(
     val position = remember { mutableStateOf(Offset.Zero) }
     val lens = remember { lazy { RuntimeShader(LiquidLens) } }
     val rim = if (selected) Modifier.border(1.25.dp, Sun, shape) else Modifier
-    return onGloballyPositioned { position.value = it.positionInWindow() }.drawWithCache {
+    val provider = source.takeUnless { style == GlassStyle.Chrome }
+    DisposableEffect(provider, position) {
+        onDispose { provider?.surfaces?.remove(position) }
+    }
+    return onGloballyPositioned {
+        val top = it.positionInWindow()
+        position.value = top
+        provider?.surfaces?.set(position, androidx.compose.ui.geometry.Rect(
+            top.x, top.y, top.x + it.size.width, top.y + it.size.height
+        ))
+    }.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val maxRadius = size.minDimension * 0.5f
         val rect = (outline as? Outline.Rounded)?.roundRect
@@ -304,7 +340,11 @@ internal fun Modifier.glass(
                 drawOutline(outline, fallbackRim, style = fallbackStroke)
             } else {
                 // Read frameVersion inside draw so live viewfinder updates never trigger recomposition.
-                val camera = if (style == GlassStyle.Chrome) null else source
+                val camera = provider?.takeIf {
+                    val top = position.value - it.origin
+                    top.y < it.bounds.height && top.y + size.height > 0f &&
+                        top.x < it.bounds.width && top.x + size.width > 0f
+                }
                 val version = camera?.frameVersion ?: 0
                 val frame = camera?.frame
                 val bounds = camera?.bounds ?: IntSize.Zero
@@ -347,6 +387,7 @@ internal fun Modifier.glass(
 internal data class LiquidSegmentItem(
     val label: String,
     val testTag: String,
+    val caption: String? = null,
     val onClick: () -> Unit
 )
 
@@ -368,8 +409,8 @@ half4 main(float2 xy) {
     if (sd > density) return track.eval(xy);
     float2 normal = radial / max(0.01, dist);
     float curvature = smoothstep(0.35, 1.0, dist / radius);
-    float2 uv = xy - local * (0.024 + 0.092 * press)
-        - normal * curvature * density * (1.7 + 3.8 * press);
+    float2 uv = xy - local * (0.006 + 0.084 * press)
+        - normal * curvature * density * (0.6 + 3.1 * press);
     half4 pixel = track.eval(uv);
     float2 dispersion = normal * density * curvature * press * 0.65;
     pixel.r = track.eval(uv + dispersion).r;
@@ -378,7 +419,7 @@ half4 main(float2 xy) {
     float shine = pow(abs(light), 5.0);
     float rim = smoothstep(-1.45 * density, -0.15 * density, sd);
     float reflection = (0.12 + shine * 0.65) * rim + curvature * (0.06 + press * 0.16) * shine;
-    float frost = 0.145 + 0.045 * press + 0.05 * saturate(-local.y/radius);
+    float frost = 0.105 + 0.055 * press + 0.05 * saturate(-local.y/radius);
     half4 lens = mix(pixel, half4(0.84,0.91,1.0,1.0), frost);
     lens.rgb = min(half3(lens.a), lens.rgb + half3(reflection));
     return mix(lens, track.eval(xy), smoothstep(-0.5, 0.5, sd));
@@ -407,10 +448,21 @@ internal fun LiquidSegmentedPill(
     val hardware = LocalView.current.isHardwareAccelerated
     val lens = remember { lazy { RuntimeShader(SegmentOptics) } }
     var finger by remember(count, enabled, rtl) { mutableStateOf<Float?>(null) }
-    val target = finger ?: selectedSlot.toFloat()
+    // A tap slides once. Only a sustained press or horizontal drag lifts the lens.
+    var moving by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    val touching = finger != null
+    LaunchedEffect(touching) {
+        if (touching) {
+            delay(125)
+            held = true
+        }
+    }
+    val tracking = touching && (held || moving)
+    val target = if (tracking) finger ?: selectedSlot.toFloat() else selectedSlot.toFloat()
     val highlighted = target.roundToInt().coerceIn(items.indices)
-    val travel by animateFloatAsState(target, spring(0.78f, if (finger == null) 490f else 980f), label = "lensCenter")
-    val lift by animateFloatAsState(if (finger == null) 0f else 1f, spring(0.62f, 460f), label = "lensLift")
+    val travel by animateFloatAsState(target, spring(1f, if (tracking) 1750f else 660f), label = "lensCenter")
+    val lift by animateFloatAsState(if (tracking) 1f else 0f, spring(1f, 590f), label = "lensLift")
     val touch = if (!enabled) Modifier else Modifier.pointerInput(count, rtl) {
         awaitEachGesture {
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
@@ -420,30 +472,38 @@ internal fun LiquidSegmentedPill(
                 .coerceIn(-0.14f, count - 0.86f)
             var active = slot(down.position.x).roundToInt().coerceIn(0, count - 1)
             finger = active.toFloat()
-            var dragging = false
+            moving = false
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     val point = change.position
-                    if (change.isConsumed || event.changes.size > 1 ||
-                        point.y !in -size.height * .4f..size.height * 1.4f ||
-                        point.x !in -step * .35f..size.width + step * .35f) break
+                    if (change.isConsumed || event.changes.size > 1) break
                     change.consume()
-                    if (abs(point.x - down.position.x) > viewConfiguration.touchSlop) dragging = true
-                    if (dragging) {
+                    val dx = abs(point.x - down.position.x)
+                    if (dx > viewConfiguration.touchSlop) moving = true
+                    if (moving) {
                         val next = slot(point.x)
                         finger = next
-                        val nearest = next.roundToInt().coerceIn(0, count - 1)
-                        if (nearest != active) haptics.detent()
-                        active = nearest
+                        // A small dead band prevents repeated ticks at a boundary.
+                        if (abs(next - active) > .56f) {
+                            val nearest = next.roundToInt().coerceIn(0, count - 1)
+                            if (nearest != active) haptics.detent()
+                            active = nearest
+                        }
                     }
                     if (!change.pressed) {
-                        currentItems[active].onClick()
+                        // Keep ownership outside the visible bounds. Sliding away
+                        // and returning is allowed until the actual release.
+                        val locked = moving || change.uptimeMillis - down.uptimeMillis >= 125L
+                        val margin = if (locked) maxOf(size.height * 2.5f, 112.dp.toPx()) else size.height * .85f
+                        if (point.y in -margin..size.height + margin) currentItems[active].onClick()
                         break
                     }
                 }
             } finally {
+                moving = false
+                held = false
                 finger = null
             }
         }
@@ -452,10 +512,9 @@ internal fun LiquidSegmentedPill(
         else Modifier.background(Color.Black.copy(.24f), CircleShape)
     Box(modifier.height(height).then(touch).graphicsLayer {
         val cell = size.width / count
-        val drift = (target - travel).coerceIn(-1f, 1f)
+        val drift = (target - travel).coerceIn(-1f, 1f) * lift
         val pressure = lift.coerceIn(0f, 1.1f)
-        scaleX = 1f + pressure * .028f
-        scaleY = 1f + pressure * .12f
+
         if (hardware && size.minDimension > 0f) {
             val shader = lens.value
             val x = cell * (if (rtl) count - .5f - travel else travel + .5f)
@@ -475,9 +534,15 @@ internal fun LiquidSegmentedPill(
                     .then(if (!hardware && active) Modifier.background(Color.White.copy(.18f), CircleShape) else Modifier)
                     .selectable(selected = index == selectedSlot, enabled = enabled, role = role, onClick = item.onClick),
                     contentAlignment = Alignment.Center) {
-                    Text(item.label, color = if (active) activeTextColor else inactiveTextColor,
-                        fontSize = fontSize, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        item.caption?.let { caption ->
+                            Text(caption, color = if (active) activeTextColor else Color.White.copy(.68f),
+                                fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        }
+                        Text(item.label, color = if (active) activeTextColor else inactiveTextColor,
+                            fontSize = fontSize, lineHeight = fontSize * 1.2f, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
                 }
             }
         }

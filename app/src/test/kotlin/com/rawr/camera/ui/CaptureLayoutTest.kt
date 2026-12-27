@@ -192,6 +192,55 @@ class CaptureLayoutTest {
         pro.assertIsSelected()
     }
 
+    @Test fun glassCopiesOnlyForOverlappingSurfacesOrThumbnailReaders() {
+        val camera = GlassCamera()
+        camera.origin = Offset(10f, 40f)
+        camera.bounds = androidx.compose.ui.unit.IntSize(300, 400)
+        val key = Any()
+        camera.surfaces[key] = androidx.compose.ui.geometry.Rect(30f, 440f, 260f, 490f)
+        assertEquals(false, camera.needsFrame())
+        camera.surfaces[key] = androidx.compose.ui.geometry.Rect(30f, 420f, 260f, 470f)
+        assertEquals(true, camera.needsFrame())
+        camera.surfaces.remove(key)
+        assertEquals(false, camera.needsFrame())
+        camera.thumbnailReaders++
+        assertEquals(true, camera.needsFrame())
+    }
+
+    @Test fun heldModeLensRetainsPointerBeyondRailAndAcrossEdges() {
+        showCapture(glass = true)
+        val photo = compose.onNodeWithTag(CaptureTestTags.captureMode("Photo"))
+        val pro = compose.onNodeWithTag("obsidian_pro")
+        photo.performTouchInput {
+            down(center)
+            advanceEventTime(240)
+            moveTo(center - Offset(0f, height * 1.6f))
+            moveTo(center + Offset(width * 2f, -height * 1.4f))
+            up()
+        }
+        pro.assertIsSelected()
+        pro.performTouchInput {
+            down(center)
+            moveTo(center - Offset(width.toFloat(), 0f))
+            moveTo(center - Offset(width.toFloat(), height * 1.5f))
+            up()
+        }
+        photo.assertIsSelected()
+    }
+
+    @Test fun precisionStripStaysStillDuringRepeatedChanges() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_pro").performClick()
+        val iso = compose.onNodeWithTag("precision_iso")
+        val initial = iso.fetchSemanticsNode().boundsInRoot
+        for (name in listOf("iso", "shutter", "ev", "wb", "iso", "ev")) {
+            val button = compose.onNodeWithTag("precision_$name")
+            button.performTouchInput { click() }
+            button.assertIsSelected()
+            assertEquals(initial, iso.fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
     @Test fun modeLensIgnoresVerticalEscape() {
         showCapture(glass = true)
         compose.onNodeWithTag("obsidian_pro").performTouchInput {

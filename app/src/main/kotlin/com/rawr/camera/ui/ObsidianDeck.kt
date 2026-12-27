@@ -1,14 +1,16 @@
 package com.rawr.camera.ui
 
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,9 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -72,9 +71,11 @@ internal fun ObsidianViewfinderRow(
     val looksPress = rememberLiquidPress(looksInteraction)
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.widthIn(max = 380.dp)
+            .glass(CircleShape, source, style = GlassStyle.Clear, elevation = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (!picker) {
             val active = profiles.looks.firstOrNull { it.id == profiles.activeLookId }?.name
@@ -96,26 +97,20 @@ internal fun ObsidianViewfinderRow(
             ) {
                 Row(
                     modifier = Modifier
-                        .widthIn(max = 152.dp)
+                        .widthIn(max = 124.dp)
                         .height(36.dp)
                         .liquidPressScale({ looksPress.value })
-                        .glass(CircleShape, source, style = GlassStyle.Clear, pressProgress = { looksPress.value }, elevation = 6.dp)
+                        .background(Color.White.copy(.08f), CircleShape)
                         .clip(CircleShape)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Canvas(Modifier.size(13.dp)) {
-                        val w = size.width
-                        val h = size.height
-                        val diamond = Path().apply {
-                            moveTo(w * 0.5f, h * 0.08f)
-                            lineTo(w * 0.92f, h * 0.5f)
-                            lineTo(w * 0.5f, h * 0.92f)
-                            lineTo(w * 0.08f, h * 0.5f)
-                            close()
-                        }
-                        drawPath(diamond, Color.White, style = Stroke(width = 1.4.dp.toPx(), join = StrokeJoin.Round))
+                    Canvas(Modifier.size(18.dp)) {
+                        val r = size.width * .30f
+                        drawCircle(Color(0xFFEF8199), r, Offset(size.width * .50f, size.height * .32f))
+                        drawCircle(Color(0xCC71DAF6), r, Offset(size.width * .31f, size.height * .66f))
+                        drawCircle(Color(0xCCFFCD68), r, Offset(size.width * .69f, size.height * .66f))
                     }
                     Text(
                         text = tr("Looks"),
@@ -124,7 +119,7 @@ internal fun ObsidianViewfinderRow(
                         color = Color.White,
                         maxLines = 1
                     )
-                    if (!active.isNullOrBlank()) {
+                    if (!active.isNullOrBlank() && active != "RAWR NTRL") {
                         Text(
                             text = active.removePrefix("RAWR ").removePrefix("AgX "),
                             fontSize = 12.sp,
@@ -135,9 +130,7 @@ internal fun ObsidianViewfinderRow(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-        } else {
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(18.dp).background(Color.White.copy(.23f)))
         }
         if (groups.isNotEmpty()) {
             LensRail(
@@ -154,7 +147,6 @@ internal fun ObsidianViewfinderRow(
                 onOpenLensSettings = editLens,
                 modifier = Modifier
                     .widthIn(max = if (picker) 480.dp else 216.dp)
-                    .glass(CircleShape, source, style = GlassStyle.Clear, elevation = 6.dp)
                     .clip(CircleShape),
                 obsidian = true
             )
@@ -202,11 +194,11 @@ internal fun ObsidianDeck(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!panel && looks) {
             ObsidianLooks(profiles, select) { setLooks(false) }
-        } else if (!panel && pro) {
+        } else if (!panel) {
             ObsidianViewfinderRow(
                 state = state,
                 dispatch = dispatch,
@@ -219,9 +211,13 @@ internal fun ObsidianDeck(
                 profiles = profiles,
                 onOpenLooks = { setLooks(true) }
             )
-            PrecisionPanel(state, dispatch)
-        } else if (!panel && !picker && roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
-            ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            Box(Modifier.fillMaxWidth().animateContentSize(tween(190), Alignment.BottomCenter)) {
+                if (pro) {
+                    PrecisionPanel(state, dispatch)
+                } else if (roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
+                    ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                }
+            }
         }
 
         if (!looks || panel) {
@@ -239,6 +235,7 @@ internal fun ObsidianDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .padding(horizontal = 12.dp)
                     .testTag(CaptureTestTags.MODE_SELECTOR),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -270,7 +267,7 @@ internal fun ObsidianDeck(
                 LiquidSegmentedPill(
                     items = modeItems,
                     selectedIndex = if (pro) 1 else 0,
-                    modifier = Modifier.width(184.dp),
+                    modifier = Modifier.width(192.dp),
                     glassStyle = GlassStyle.Chrome,
                     height = 48.dp,
                     fontSize = 15.sp,
@@ -309,7 +306,7 @@ internal fun ObsidianDeck(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(84.dp)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

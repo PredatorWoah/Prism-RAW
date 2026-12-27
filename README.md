@@ -4,7 +4,7 @@
 
 # Prism RAW
 
-**[Download Prism RAW for Android](https://github.com/PredatorWoah/rawr-x300Pro/releases/latest)**
+**[Download Prism RAW for Android](https://github.com/PredatorWoah/Prism-RAW/releases/latest)**
 
 Prism RAW installs alongside official Rawr. Keep both apps installed. Each has its own settings and permissions. Use the signed Prism RAW APK for updates.
 

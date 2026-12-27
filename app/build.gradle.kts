@@ -520,6 +520,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+        // Prism RAW has its own install and update identity. Sign outside Gradle
+        // so no fork credentials are exposed to builds or third-party plugins.
+        create("prism") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".prism"
+            versionNameSuffix = "-prism." + debugCommit.get()
+            signingConfig = null
+            matchingFallbacks += "release"
+        }
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".benchmark"

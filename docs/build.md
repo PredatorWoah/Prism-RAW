@@ -1,4 +1,6 @@
-# Build and manual release
+# Building Prism RAW
+
+For the published APK, follow the [Prism RAW build and signing guide](prism-raw.md). The instructions below also cover custom builds.
 
 ## Toolchain
 
@@ -41,9 +43,7 @@ The check verifies non-debuggable packaging, arm64 libraries, alignment, and
 memory-mapped assets, and prints APK/DEX sizes. Preserve release mapping and
 native symbol outputs with your private release records.
 
-A private key cannot update the old debug-signed `com.rawr.camera` installation;
-export needed files and reinstall. Future updates must retain the private key
-and increase `versionCode`. Publishing is manual.
+Prism RAW uses `com.rawr.camera.prism` so it can coexist with official Rawr. Updates must retain the signing key and increase `versionCode`. Publishing is manual.
 
 ## Local tooling
 

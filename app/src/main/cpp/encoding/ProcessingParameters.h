@@ -24,7 +24,7 @@ struct OutputParameters {
     std::string highlightMethodLabel;  // "Inpaint Opposed", "color propagation"
     int jpegQuality = 98;
     std::string subsampling = "4:2:2";
-    std::string colorProfile = "RAWR NTRL";
+    std::string colorProfile = "PRISM NTRL";
 };
 
 // Tonemap slider values plus the pre-formatted AgX block.

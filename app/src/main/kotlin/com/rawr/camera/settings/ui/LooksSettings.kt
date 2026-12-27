@@ -109,7 +109,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
             }
         }
         SettingsGroup {
-            SettingsRow(title = "Add look", supportingText = "A new look starting from RAWR NTRL.",
+            SettingsRow(title = "Add look", supportingText = "A new look starting from PRISM NTRL.",
                 leadingIcon = Icons.Rounded.Add, testTag = tag("add"), onClick = { adding = true })
             SettingDivider()
             SettingsRow(title = "Import look", testTag = tag("import"), onClick = { files.import() })

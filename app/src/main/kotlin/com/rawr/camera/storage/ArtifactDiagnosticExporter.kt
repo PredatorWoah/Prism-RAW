@@ -131,7 +131,7 @@ class ArtifactDiagnosticExporter(private val context: Context) {
         // this process's own logcat (readable without any permission).
         val logcat = ownLogcat()
         val resolver = context.contentResolver
-        val displayName = "RAWR_diagnostics_$stamp.zip"
+        val displayName = "PRISM_diagnostics_$stamp.zip"
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val target =
             checkNotNull(DocumentsContract.createDocument(resolver, parent, "application/zip", displayName)) {
@@ -167,7 +167,7 @@ class ArtifactDiagnosticExporter(private val context: Context) {
     private fun bundleInfo(stamp: String, files: List<File>, logcat: ByteArray?): String {
         val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US)
         return buildString {
-            appendLine("RAWR diagnostic bundle $stamp")
+            appendLine("PRISM diagnostic bundle $stamp")
             appendLine("exported=${time.format(java.util.Date())}")
             appendLine(
                 "app=${com.rawr.camera.BuildConfig.APPLICATION_ID} version=${com.rawr.camera.BuildConfig.VERSION_NAME} " +
@@ -270,7 +270,7 @@ class ArtifactDiagnosticExporter(private val context: Context) {
 
     private fun findTreeChild(parent: Uri, displayName: String): Uri? {
         val resolver = context.contentResolver
-        // ExternalStorageProvider document ids are paths ("primary:DCIM/Rawr/debug"):
+        // ExternalStorageProvider document ids are paths ("primary:DCIM/Prism RAW/debug"):
         // probe the child directly. Listing a large capture folder missed the
         // existing child on device, and every miss created "debug (n)".
         runCatching {
@@ -330,7 +330,7 @@ class ArtifactDiagnosticExporter(private val context: Context) {
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(
                         MediaStore.MediaColumns.RELATIVE_PATH,
-                        if (image) relativePath else "${Environment.DIRECTORY_DOWNLOADS}/RAWR/${relativePath.substringAfter('/')}"
+                        if (image) relativePath else "${Environment.DIRECTORY_DOWNLOADS}/PRISM/${relativePath.substringAfter('/')}"
                     )
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }

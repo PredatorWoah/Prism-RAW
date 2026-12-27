@@ -200,7 +200,7 @@ rawrcam::renderer::RenderOptions options(JNIEnv* env, jstring recipe, int workin
         // override its control row, so older recipes fill in from the preset.
         Json agx(env, json.child("agx"));
         static constexpr const char* kPresets[tonemap::kAgxPresetCount] = {"Default", "BlenderBase", "BlenderPunchy",
-                                                                           "Sigmoid", "Smooth", "Rawr"};
+                                                                           "Sigmoid", "Smooth", "Prism"};
         const std::string name = agx.text("preset");
         uint32_t preset = 0;
         for (uint32_t i = 0; i < tonemap::kAgxPresetCount; ++i)
@@ -601,7 +601,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
             std::string filmDescription = exportJson.text("filmDescription");
             std::string rendererDisplayName = exportJson.text("rendererDisplayName");
             if (rendererDisplayName.empty() || rendererDisplayName == "null")
-                rendererDisplayName = o.context.filmEnabled ? "Film" : "RAWR";
+                rendererDisplayName = o.context.filmEnabled ? "Film" : "PRISM";
             c.filmDescription = filmDescription;
             c.rendererDisplayName = rendererDisplayName;
             c.imageDescription = rawrcam::encoding::jpeg::buildPublicDescription(

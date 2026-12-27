@@ -59,7 +59,7 @@ class ZslBundleExportService : Service() {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID_ACTIVE,
-            notification("Saving ZSL bundle…", "Writing the pre-shutter ring to Rawr Artifacts", ongoing = true),
+            notification("Saving ZSL bundle…", "Writing the pre-shutter ring to Prism RAW Artifacts", ongoing = true),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
 

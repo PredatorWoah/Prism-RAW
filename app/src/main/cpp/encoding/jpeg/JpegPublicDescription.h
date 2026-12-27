@@ -51,7 +51,7 @@ inline OutputParameters outputParametersFrom(const develop::DevelopSettings& dev
     out.highlightMethodLabel = highlightMethodLabel(develop.highlightReconstructionMethod);
     out.jpegQuality = jpegQuality;
     out.subsampling = subsamplingLabel(subsampling);
-    out.colorProfile = colorProfile.empty() ? "RAWR NTRL" : colorProfile;
+    out.colorProfile = colorProfile.empty() ? "PRISM NTRL" : colorProfile;
     return out;
 }
 

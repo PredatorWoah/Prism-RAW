@@ -62,7 +62,7 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             SettingDivider()
             SettingsRow(
                 title = "Auto Exposure",
-                value = if (state.values.rawrAe.enabled) "Rawr" else "Device",
+                value = if (state.values.rawrAe.enabled) "Prism RAW" else "Device",
                 testTag = SettingsTestTags.row("Capture", "exposure"),
                 onClick = { dispatch.invoke(OpenSection(SettingsSection.Exposure)) }
             )
@@ -121,13 +121,13 @@ internal fun ExposureSettings(state: SettingsUiState, dispatch: SettingsDispatch
             title = "Auto Exposure",
             description =
                 if (ae.enabled) {
-                    "Rawr picks shutter and ISO in Auto, shutter priority and ISO priority, for photo and video."
+                    "Prism RAW picks shutter and ISO in Auto, shutter priority and ISO priority, for photo and video."
                 } else {
                     "Auto uses the camera's own exposure."
                 }
         ) {
             SegmentedOptionRow(
-                options = listOf("Device AE", "Rawr AE"),
+                options = listOf("Device AE", "Prism AE"),
                 selected = if (ae.enabled) 1 else 0,
                 onSelect = { setAe(ae.copy(enabled = it == 1)) }
             )

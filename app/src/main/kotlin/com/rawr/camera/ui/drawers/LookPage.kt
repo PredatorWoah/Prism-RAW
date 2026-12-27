@@ -172,7 +172,7 @@ internal fun rememberLookSource(
     val profileChoices = renderProfiles.options.map { option ->
         LookChoice(option.label, option.label.replace('_', ' '), option.id == renderProfiles.selectedId) { onSelectRenderProfile(option.id) }
     }
-    val profileLabel = renderProfiles.options.firstOrNull { it.id == renderProfiles.selectedId }?.label ?: "RAWR NTRL"
+    val profileLabel = renderProfiles.options.firstOrNull { it.id == renderProfiles.selectedId }?.label ?: "PRISM NTRL"
     val agx = renderProfiles.agx
     val noop: (String) -> Unit = {}
     val source = when {

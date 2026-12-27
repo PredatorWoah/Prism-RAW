@@ -77,13 +77,13 @@ internal class RendererExportCoordinator(
                 val recipe = assets.prepareRecipe(job, requestedRecipe)
                 assets.validate(recipe)
                 job = job.copy(status = "Rendering", error = "", runRecipe = recipe); repository.save(job)
-                // Still-style export identity: RAWR_{timestamp}_R{resolution}.jpg
+                // Still-style export identity: PRISM_{timestamp}_R{resolution}.jpg
                 // (R50/R25/R12 for downscaled exports, bare R at native
                 // resolution). Stamped into MediaStore and the JPEG EXIF alike.
                 val exportMillis = lastExportTimestamp.updateAndGet { prev -> maxOf(System.currentTimeMillis(), prev + 1) }
                 val resSuffix = if (job.megapixels == 0.0) "R" else "R" + job.megapixels.toInt()
                 val exportBase = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(exportMillis))
-                val displayName = "RAWR_${exportBase}_$resSuffix.jpg"
+                val displayName = "PRISM_${exportBase}_$resSuffix.jpg"
                 val decoded = RendererRecipe.decode(recipe, SettingsCatalog.initialState().values)
                 // DATE_TAKEN follows the source capture, as the JPEG EXIF does
                 // natively; persisted with the export so a resumed publish keeps it.

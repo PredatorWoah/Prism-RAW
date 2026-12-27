@@ -13,7 +13,7 @@ class LookLibraryTest {
 
     @Test fun aFreshLibraryHasTheTwoBuiltIns() {
         val lib = LookLibrary()
-        assertEquals(listOf("RAWR NTRL", "AgX RAWR"), lib.looks.map { it.name })
+        assertEquals(listOf("PRISM NTRL", "AgX PRISM"), lib.looks.map { it.name })
         assertTrue(lib.looks.all { it.builtIn && it.enabled })
         assertEquals(BuiltInLooks.NTRL_ID, lib.resolve(null).id)
         assertEquals(LookTonemap.AgX, BuiltInLooks.AgxRawr.look.tonemap)
@@ -29,7 +29,7 @@ class LookLibraryTest {
         lib = lib.rename("c", "soft evening")  // another look has it (case does not matter)
         assertEquals("soft evening 3", lib.byId("c")?.name)
         assertEquals(lib, lib.rename("c", "  "))  // blank changes nothing
-        assertEquals("RAWR NTRL copy", LookLibrary().duplicate(BuiltInLooks.NTRL_ID, "d").byId("d")?.name)
+        assertEquals("PRISM NTRL copy", LookLibrary().duplicate(BuiltInLooks.NTRL_ID, "d").byId("d")?.name)
     }
 
     @Test fun builtInsCannotBeEditedRenamedOrDeleted() {
@@ -133,7 +133,7 @@ class LookLibraryTest {
         val agx = base().copy(lookEngineEnabled = true, colorRenderProfile = ColorRenderProfile.AgX, agxPreset = AgxPreset.Default)
         assertEquals("My AgX", agx.withLookLibraryReady().activeSavedLook()?.name)
         assertEquals(AgxPreset.Default, agx.withLookLibraryReady().regularAgxPreset())
-        // Exactly the shipped AgX RAWR look lands on the built-in.
+        // Exactly the shipped AgX PRISM look lands on the built-in.
         val rawr = base().copy(lookEngineEnabled = true, colorRenderProfile = ColorRenderProfile.AgX, agxPreset = AgxPreset.Rawr)
         assertEquals(BuiltInLooks.AGX_RAWR_ID, rawr.withLookLibraryReady().activeLookId)
     }

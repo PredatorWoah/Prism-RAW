@@ -135,7 +135,7 @@ private fun read(context: Context, uri: Uri, luts: () -> List<ImportedLutProfile
         return@runCatching ImportedLook.WithLuts(bytes.name, bytes.look, bytes.newProfiles)
     }
     val text = bytes as ByteArray
-    require(text.size <= MAX_LOOK_FILE_BYTES) { "Not a Rawr look file" }
+    require(text.size <= MAX_LOOK_FILE_BYTES) { "Not a Prism RAW look file" }
     LookFileCodec.import(String(text))
 }.onFailure { toast(context, it.message ?: "Unable to import look") }.getOrNull()
 

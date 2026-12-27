@@ -56,7 +56,7 @@ data class AgxQuickState(
 
 data class RenderProfileQuickState(
     val options: List<RenderProfileQuickOption> = listOf(
-        RenderProfileQuickOption(RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase), "RAWR NTRL")),
+        RenderProfileQuickOption(RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase), "PRISM NTRL")),
     val selectedId: RenderProfileSelection = RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase),
     val lutStrength: Float = 1f,
     val screenLuts: Set<String> = emptySet(),

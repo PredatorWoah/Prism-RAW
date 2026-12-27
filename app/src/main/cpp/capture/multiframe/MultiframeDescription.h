@@ -92,7 +92,7 @@ struct MultiframeStageTimings {
     return baseReadMs + multiframeTotalMs + projectMs;
 }
 
-// "Captured with Rawr v<version>\nMultiframe GPU merge\n" header.
+// "Captured with Prism RAW v<version>\nMultiframe GPU merge\n" header.
 // torch: the frames were lit by the LED torch ("Multiframe GPU merge, torch on").
 std::string buildExifHeader(bool torch = false, bool flashFired = false);
 

@@ -19,13 +19,27 @@ internal fun AboutSettings() {
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("About")) {
         SettingsGroup {
             SettingsRow(
-                "Rawr",
+                "Prism RAW",
                 "Version ${BuildConfig.VERSION_NAME}",
                 testTag = SettingsTestTags.row("About", "app_version")
             )
             SettingDivider()
             SettingsRow(
-                "Telegram community",
+                "Built on Rawr by adityawarmanfw",
+                "github.com/adityawarmanfw/rawr",
+                testTag = SettingsTestTags.row("About", "upstream"),
+                onClick = { uriHandler.openUri("https://github.com/adityawarmanfw/rawr") }
+            )
+            SettingDivider()
+            SettingsRow(
+                "Prism RAW on GitHub",
+                "PredatorWoah/rawr-x300Pro",
+                testTag = SettingsTestTags.row("About", "fork"),
+                onClick = { uriHandler.openUri("https://github.com/PredatorWoah/rawr-x300Pro") }
+            )
+            SettingDivider()
+            SettingsRow(
+                "Rawr Telegram community",
                 "t.me/comrawr",
                 testTag = SettingsTestTags.row("About", "telegram"),
                 onClick = { uriHandler.openUri("https://t.me/comrawr") }
@@ -67,7 +81,7 @@ internal fun StorageSettings(state: SettingsUiState, onPickSaveDirectory: () -> 
         }
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("Storage")) {
         SettingsGroup(
-            description = "Photos and videos use this location. Choose any folder exposed by Android's system directory picker. Rawr keeps access after reboot."
+            description = "Photos and videos use this location. Choose any folder exposed by Android's system directory picker. Prism RAW keeps access after reboot."
         ) {
             SettingsRow(
                 "Save Location",

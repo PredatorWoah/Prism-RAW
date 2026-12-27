@@ -25,7 +25,7 @@ class BackupSummaryTest {
         assertEquals(
             listOf(
                 "Made on vivo V2562", "Same model as this phone", "Android 17",
-                "Rawr debug-f752c38d (debug)", "17 Dec 2026", "Lens profiles: 3"
+                "Prism RAW debug-f752c38d (debug)", "17 Dec 2026", "Lens profiles: 3"
             ),
             lines(info())
         )
@@ -52,7 +52,7 @@ class BackupSummaryTest {
         val bare = BackupInfo(1, null, null, null, null, null, null, true, null, null)
         assertEquals(listOf("Made on Unknown phone"), lines(bare))
         // A release build does not repeat its type.
-        assertTrue("Rawr debug-f752c38d" in lines(info(appBuildType = "release")))
+        assertTrue("Prism RAW debug-f752c38d" in lines(info(appBuildType = "release")))
     }
 
     @Test fun theMessageAfterAnAddSaysWhatEachLibraryGot() {

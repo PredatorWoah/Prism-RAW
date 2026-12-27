@@ -302,7 +302,7 @@ class MemTest {
         assertEquals("AgX", manual["Look"])
         val auto = slot("a", ExposureMode.Auto).details(caps, "AgX").toMap()
         assertNull(auto["Shutter"]); assertNull(auto["ISO"])
-        assertEquals("Rawr AE", auto["AE engine"])
+        assertEquals("Prism AE", auto["AE engine"])
         assertNotNull(auto["EV"])
     }
 

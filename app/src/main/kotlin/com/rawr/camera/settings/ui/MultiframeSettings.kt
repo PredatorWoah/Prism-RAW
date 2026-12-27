@@ -84,7 +84,7 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                     title = "Bracket",
                     checked = state.values.multiframeRextureBracket,
                     supportingText = "Experimental. Takes nine shorter and longer exposures after the shutter: " +
-                        "highlights up to 4 stops above white and cleaner shadows. Needs Rawr AE, on lenses " +
+                        "highlights up to 4 stops above white and cleaner shadows. Needs Prism AE, on lenses " +
                         "that merge viewfinder frames.",
                     enabled = enabled,
                     testTag = SettingsTestTags.row("Multiframe", "bracket")

@@ -21,7 +21,7 @@ internal fun backupSummary(info: BackupInfo, tr: (String) -> String, formatDate:
         if (info.sameModel && info.deviceName != null) add(tr("Same model as this phone"))
         info.androidVersion?.let { add(tr("Android") + " " + it) }
         info.appVersion?.let { version ->
-            add("Rawr $version" + (info.appBuildType?.takeIf { it != "release" }?.let { " ($it)" } ?: ""))
+            add("Prism RAW $version" + (info.appBuildType?.takeIf { it != "release" }?.let { " ($it)" } ?: ""))
         }
         info.createdAtMs?.let { add(formatDate(it)) }
         info.lensProfileCount?.let { add(tr("Lens profiles") + ": " + it) }

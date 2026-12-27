@@ -60,7 +60,7 @@ internal fun ExperimentalSettings(state: SettingsUiState, dispatch: SettingsDisp
 internal fun GpuDriverSettings(state: SettingsUiState, dispatch: SettingsDispatch, onImportGpuDriver: () -> Unit) {
     SettingsPageContainer {
         SettingsGroup(
-            description = "Use a custom Vulkan driver for Rawr. Changes take effect after returning to the camera."
+            description = "Use a custom Vulkan driver for Prism RAW. Changes take effect after returning to the camera."
         ) {
             SettingsSwitchRow(
                 title = "Custom GPU Driver",
@@ -100,7 +100,7 @@ internal fun DebugSettings(
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("Debug")) {
         SettingsGroup(
             title = "Report a Problem",
-            description = "Rawr keeps recent logs in the background. After a problem, export them here and attach the zip to your report."
+            description = "Prism RAW keeps recent logs in the background. After a problem, export them here and attach the zip to your report."
         ) {
             SettingsRow(
                 title = "Export Diagnostic Bundle",

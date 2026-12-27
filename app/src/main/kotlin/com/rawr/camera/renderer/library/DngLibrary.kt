@@ -287,12 +287,12 @@ class DngLibrary private constructor(private val context: Context) {
         private const val PROBE_VERSION = 2
 
         /** Converter output name: <base>_RAWR<mp>.dng */
-        val OUTPUT_NAME = Regex("(.+)_RAWR(\\d+)\\.dng", RegexOption.IGNORE_CASE)
+        val OUTPUT_NAME = Regex("(.+)_(?:PRISM|RAWR)(\\d+)\\.dng", RegexOption.IGNORE_CASE)
 
         fun baseName(name: String): String = name.substringBeforeLast('.')
 
         fun outputName(entry: DngEntry, conversion: DngConversion): String =
-            "${baseName(entry.name)}_RAWR${conversion.outputMegapixels(entry)}.dng"
+            "${baseName(entry.name)}_PRISM${conversion.outputMegapixels(entry)}.dng"
 
         @Volatile private var instance: DngLibrary? = null
 

@@ -9,7 +9,7 @@ import org.json.JSONObject
  * in the shader after the look table ([shaderKind], native tonemap::look::Tonemapper).
  */
 enum class LookTonemap(val label: String, val shaderKind: Int) {
-    Ntrl("RAWR NTRL", 0),
+    Ntrl("PRISM NTRL", 0),
     AgX("AgX", 0),
     Sigmoid("Sigmoid", 1),
     Filmic("filmic rgb", 2),

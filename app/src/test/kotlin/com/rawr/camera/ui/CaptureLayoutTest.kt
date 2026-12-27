@@ -89,7 +89,7 @@ class CaptureLayoutTest {
     private val renderProfiles = com.rawr.camera.model.RenderProfileQuickState(
         options = listOf(
             com.rawr.camera.model.RenderProfileQuickOption(
-                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.RawrBase), "RAWR NTRL"
+                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.RawrBase), "PRISM NTRL"
             ),
             com.rawr.camera.model.RenderProfileQuickOption(
                 com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.SRgb), "SRGB"
@@ -471,7 +471,7 @@ class CaptureLayoutTest {
         assertEquals(true, quickState.deviceAe.aePriorityDisabled)
         item("anti_flicker_50_hz").performScrollTo().performClick()
         assertEquals(AntiFlicker.Hz50, quickState.antiFlicker)
-        item("ae_mode_rawr").performScrollTo().performClick()
+        item("ae_mode_prism_raw").performScrollTo().performClick()
         assertEquals(true, quickState.rawrAeEnabled)
         item("anti_flicker_50_hz").performScrollTo().assertIsEnabled()
 
@@ -869,7 +869,7 @@ class CaptureLayoutTest {
         fun drawerHeight() = compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).fetchSemanticsNode().boundsInRoot.height
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         val height = drawerHeight()
-        item("ae_mode_rawr").assertIsDisplayed()
+        item("ae_mode_prism_raw").assertIsDisplayed()
         item("page_dots").assertIsDisplayed()
 
         openPage("image")

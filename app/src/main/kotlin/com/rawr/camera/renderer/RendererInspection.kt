@@ -60,7 +60,7 @@ internal fun RendererMetadata(job: RenderJob, session: RendererPreviewSession, o
             }
             field("File", job.name)
             field("Source dimensions", "${job.width} × ${job.height}")
-            field("Source", if (job.rawr) "Rawr DNG" else "Imported DNG")
+            field("Source", if (job.rawr) "Prism DNG" else "Imported DNG")
             field("EXIF orientation", job.orientation.toString())
             val working = RenderResolution.dimensions(job.width, job.height, if (RenderResolution.is200Mp(job.width, job.height)) 50.0 else 0.0)
             field("Working resolution", "${working.first} × ${working.second}")

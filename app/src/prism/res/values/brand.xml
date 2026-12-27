@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Prism RAW</string>
+    <string name="capture_brand" translatable="false">PRISM</string>
+</resources>

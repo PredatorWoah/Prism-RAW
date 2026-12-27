@@ -137,6 +137,7 @@ internal fun ObsidianBar(
     onFullControls: () -> Unit,
     onLens: (String) -> Unit
 ) {
+    val brand = androidx.compose.ui.res.stringResource(com.rawr.camera.R.string.capture_brand)
     val toggle = resolveResolutionToggle(state)
     val format = CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, state.capabilities.dngOnly)
     val formatLabel = when (format) {
@@ -158,7 +159,7 @@ internal fun ObsidianBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left cluster: RAWR full-controls pill + circular flash button.
+        // Left cluster: full-controls pill + circular flash button.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -170,7 +171,7 @@ internal fun ObsidianBar(
                     .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { controlsPress.value }, dock = true, elevation = 3.dp)
                     .clip(CircleShape)
                     .holdDetail(
-                        "Full Controls (RAWR)",
+                        "Full Controls ($brand)",
                         "Expand all camera controls, manual focus, sliders, and custom racks."
                     )
                     .testTag("obsidian_all_controls")
@@ -187,7 +188,7 @@ internal fun ObsidianBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "RAWR",
+                    text = brand,
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,

@@ -368,8 +368,8 @@ internal fun RendererControls(stage: RendererStage, v: SettingsValues, dispatch:
                 }
             }
             RendererStage.RENDER -> {
-                val mode=if(v.filmOn())"Film Sim" else if(v.colorRenderProfile==ColorRenderProfile.AgX)"AgX" else "RAWR"
-                EditorChoice("Tone Mapping",mode,listOf("RAWR","AgX","Film Sim")){
+                val mode=if(v.filmOn())"Film Sim" else if(v.colorRenderProfile==ColorRenderProfile.AgX)"AgX" else "PRISM"
+                EditorChoice("Tone Mapping",mode,listOf("PRISM","AgX","Film Sim")){
                     send(SetFilmSimEnabled(it==2))
                     if(it==0)send(SetColorRenderProfile(ColorRenderProfile.RawrBase))
                     if(it==1)send(SetAgxPreset(v.agxPreset))
@@ -436,7 +436,7 @@ internal fun RendererControls(stage: RendererStage, v: SettingsValues, dispatch:
                         }
                     }
                 } else {
-                    val profiles=listOf("RAWR","sRGB")+v.userLutProfiles.map{it.name}
+                    val profiles=listOf("PRISM","sRGB")+v.userLutProfiles.map{it.name}
                     EditorChoice("Profile",v.activeProfileLabel(),profiles){when(it){0->send(SetColorRenderProfile(ColorRenderProfile.RawrBase));1->send(SetColorRenderProfile(ColorRenderProfile.SRgb));else->send(SelectUserLutProfile(v.userLutProfiles[it-2].id))}}
                     EditorSection("Contrast") {
                         listOf(ImageToneNumericParameter.Contrast, ImageToneNumericParameter.MidtonePivot).forEach { tone(it) }

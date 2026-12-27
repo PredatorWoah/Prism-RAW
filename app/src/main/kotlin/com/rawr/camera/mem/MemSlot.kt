@@ -59,7 +59,7 @@ data class MemSlot(
             ExposureMode.IsoPriority -> { parts += "I ISO $iso"; parts += "EV $ev" }
             ExposureMode.Auto -> { parts += "AUTO"; parts += "EV $ev" }
         }
-        if (rawrAe != null && exposureMode != ExposureMode.Manual) parts += if (rawrAe) "RAWR AE" else "DEVICE AE"
+        if (rawrAe != null && exposureMode != ExposureMode.Manual) parts += if (rawrAe) "PRISM AE" else "DEVICE AE"
         parts += when (wbMode) {
             WhiteBalanceMode.ManualTempTint ->
                 "${wbTempK}K" + if (wbTint != 0) " ${if (wbTint > 0) "+" else ""}$wbTint" else ""
@@ -92,7 +92,7 @@ data class MemSlot(
         if (exposureMode == ExposureMode.Manual || exposureMode == ExposureMode.IsoPriority)
             out += "ISO" to labelOf(caps.iso, isoId, true)
         if (exposureMode != ExposureMode.Manual) out += "EV" to labelOf(caps.ev, evId, false)
-        if (rawrAe != null && exposureMode != ExposureMode.Manual) out += tr("AE engine") to if (rawrAe) "Rawr AE" else tr("Device AE")
+        if (rawrAe != null && exposureMode != ExposureMode.Manual) out += tr("AE engine") to if (rawrAe) "Prism AE" else tr("Device AE")
         out += tr("White balance") to when (wbMode) {
             WhiteBalanceMode.ManualTempTint -> "${wbTempK}K · ${tr("Tint")} ${if (wbTint > 0) "+" else ""}$wbTint"
             WhiteBalanceMode.Auto -> tr("Auto")

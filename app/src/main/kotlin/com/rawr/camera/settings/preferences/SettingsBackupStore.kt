@@ -278,7 +278,7 @@ class SettingsBackupStore(
                             entry.name == MANIFEST -> {
                                 val manifest = jsonEntry()
                                 require(manifest.optInt("format") in 1..FORMAT_VERSION) {
-                                    "Backup was made by a newer version of Rawr"
+                                    "Backup was made by a newer version of Prism RAW"
                                 }
                                 manifestJson = manifest
                                 val ids = manifest.optJSONArray("sections")
@@ -307,7 +307,7 @@ class SettingsBackupStore(
                     }
                 }
             }
-            val found = requireNotNull(sections) { "Not a Rawr backup" }
+            val found = requireNotNull(sections) { "Not a Prism RAW backup" }
             require(found.isNotEmpty()) { "Backup is empty" }
             val json = requireNotNull(settingsJson) { "Backup has no settings" }
             require(json.has(SCHEMA_KEY)) { "Backup has no settings schema" }
@@ -330,7 +330,7 @@ class SettingsBackupStore(
             }
             val prefs = decodePreferences(json)
             val values =
-                requireNotNull(repository.decodeBackup(prefs)) { "Backup was made by a newer version of Rawr" }
+                requireNotNull(repository.decodeBackup(prefs)) { "Backup was made by a newer version of Prism RAW" }
             val language = json.optJSONObject(LANGUAGE_KEY)?.takeIf { it.optString("type") == "string" }
                 ?.optString("value")?.takeIf { BackupSection.Interface in found }
             return BackupContents(

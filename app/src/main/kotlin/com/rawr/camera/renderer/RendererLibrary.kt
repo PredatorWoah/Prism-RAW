@@ -84,7 +84,7 @@ internal enum class LibrarySort(val label: String, val comparator: Comparator<Dn
 /** Library tabs; each is a filter over the same scan. */
 internal enum class LibraryTab(val label: String) {
     All("All"),
-    Rawr("Rawr"),  // Rawr DNGs and unfinished renders
+    Rawr("Prism RAW"),  // Rawr DNGs and unfinished renders
     Other("Other"),
     HighRes("High Res");
 
@@ -268,7 +268,7 @@ private fun AccessCard(access: MediaAccess, onRequest: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (access == MediaAccess.None) "Allow photo access to list the DNGs on this phone."
-                else "Only selected photos are shared with Rawr.",
+                else "Only selected photos are shared with Prism RAW.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
@@ -295,7 +295,7 @@ private fun JobRow(job: RenderJob, enabled: Boolean, onEdit: () -> Unit, onRende
                 Text(
                     buildList {
                         if (job.width > 0) add("${job.width}×${job.height}") else add("Source not prepared yet")
-                        if (job.rawr) add("Rawr")
+                        if (job.rawr) add("Prism RAW")
                         if (job.error.isNotBlank()) add(job.error)
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
@@ -353,7 +353,7 @@ private fun LibraryRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
-                    if (entry.rawr) Badge("RAWR")
+                    if (entry.rawr) Badge("PRISM")
                     if (entry.conversionOutput) Badge("Converted")
                 }
                 Text(details(entry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -23,9 +23,9 @@ object BuiltInLooks {
     const val AGX_RAWR_ID = "builtin:agx_rawr"
     val ids: Set<String> = setOf(NTRL_ID, AGX_RAWR_ID)
 
-    val Ntrl = SavedLook(NTRL_ID, "RAWR NTRL", LookSettings())
+    val Ntrl = SavedLook(NTRL_ID, "PRISM NTRL", LookSettings())
     val AgxRawr = SavedLook(
-        AGX_RAWR_ID, "AgX RAWR", LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData.Rawr)
+        AGX_RAWR_ID, "AgX PRISM", LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData.Rawr)
     )
     val all: List<SavedLook> = listOf(Ntrl, AgxRawr)
 
@@ -58,7 +58,7 @@ data class LookLibrary(val looks: List<SavedLook> = BuiltInLooks.all) {
     fun add(name: String, look: LookSettings, id: String = newId()): LookLibrary =
         copy(looks = looks + SavedLook(id, uniqueName(name), look))
 
-    /** A copy of [id] right after it ("RAWR NTRL copy"). */
+    /** A copy of [id] right after it ("PRISM NTRL copy"). */
     fun duplicate(id: String, newId: String = newId()): LookLibrary {
         val from = byId(id) ?: return this
         val index = looks.indexOf(from)

@@ -608,6 +608,12 @@ data class MultiframeTuning(
         floatArrayOf(mergeAlgorithm.nativeId.toFloat(), HDR_PLUS_STRENGTH, HDR_PLUS_TILE_SIZE, -3f, 0f, 0f)
 }
 
+enum class IdlePowerSave(val seconds: Int, val label: String) {
+    Off(0, "Off"),
+    After15s(15, "15 s"),
+    After30s(30, "30 s")
+}
+
 data class SettingsValues(
     val saveLocationId: String,
     val falseColorPresetId: String,
@@ -615,6 +621,8 @@ data class SettingsValues(
     val imageTone: ImageToneState,
     val selfTimer: SelfTimer = SelfTimer.Off,
     val flashMode: FlashMode = FlashMode.Off,
+    val idlePowerSave: IdlePowerSave = IdlePowerSave.Off,
+    val afReadyShutterGate: Boolean = false,
     val locationTagging: Boolean = false,
     val oisEnabledPreference: Boolean = true,
     /** User lens configuration in capture-screen order; null = this device's built-in lenses. */

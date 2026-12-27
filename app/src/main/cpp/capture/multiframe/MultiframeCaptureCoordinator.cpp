@@ -141,6 +141,10 @@ void MultiframeCaptureCoordinator::initializeZslIfNeeded() noexcept {
             multiframeFrameRing_ = std::make_unique<rawrcam::capture::multiframe::MultiframeFrameRing>(
                 vulkanContext_.physicalDevice(), vulkanContext_.device(), config_.rawWidth, config_.rawHeight,
                 ringFrames);
+            {
+                std::lock_guard<std::mutex> lock(ringHandleMutex_);
+                ringHandle_ = multiframeFrameRing_->ringHandle();
+            }
             ringCapacity_ = ringFrames;
             rawrcam::diagnostics::RuntimeTraceRecorder::instance().record(
                 rawrcam::diagnostics::RuntimeTraceStage::ZslRingReady, 0, 0, -1, 0, 0,
@@ -326,8 +330,21 @@ uint64_t MultiframeCaptureCoordinator::startPreparedMultiframeCapture(
 
 void MultiframeCaptureCoordinator::resetZsl() noexcept {
     cancelPreparedMultiframeCapture();
+    {
+        std::lock_guard<std::mutex> lock(ringHandleMutex_);
+        ringHandle_.reset();
+    }
     // Ring destruction waits its GPU copy fences before codec source buffers disappear.
     multiframeFrameRing_.reset();
+}
+
+rawr::zsl_ring::RawImageRing::Stats MultiframeCaptureCoordinator::zslRingStats() const noexcept {
+    std::shared_ptr<rawr::zsl_ring::RawImageRing> handle;
+    {
+        std::lock_guard<std::mutex> lock(ringHandleMutex_);
+        handle = ringHandle_;
+    }
+    return handle ? handle->stats() : rawr::zsl_ring::RawImageRing::Stats{};
 }
 
 void MultiframeCaptureCoordinator::commitFrame(uint64_t timestampNs) noexcept {

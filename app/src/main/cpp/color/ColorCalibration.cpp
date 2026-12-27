@@ -1,5 +1,6 @@
 #include "color/ColorCalibration.h"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <sstream>
@@ -32,13 +33,23 @@ Vec3 frameCameraNeutral(const metadata::FrameMetadataSnapshot& f) {
     // left a colour cast that ignored the Manual WB. Same rule as AsShotNeutral
     // in DngMetadataAdapter, so the JPEG matches the DNG.
     const bool manualWb = f.awbMode == 0;
+    Vec3 neutral{1.0f, 1.0f, 1.0f};
     if (f.hasNeutralColorPoint && !manualWb) {
-        return {f.neutralColorPoint[0], f.neutralColorPoint[1], f.neutralColorPoint[2]};
+        neutral = {f.neutralColorPoint[0], f.neutralColorPoint[1], f.neutralColorPoint[2]};
+    } else {
+        const float greenGain = 0.5f * (f.colorCorrectionGainsRggb[1] + f.colorCorrectionGainsRggb[2]);
+        const Vec3 gains{f.colorCorrectionGainsRggb[0], greenGain, f.colorCorrectionGainsRggb[3]};
+        neutral = {gains[0] > 1.0e-8f ? 1.0f / gains[0] : 1.0f, gains[1] > 1.0e-8f ? 1.0f / gains[1] : 1.0f,
+                   gains[2] > 1.0e-8f ? 1.0f / gains[2] : 1.0f};
     }
-    const float greenGain = 0.5f * (f.colorCorrectionGainsRggb[1] + f.colorCorrectionGainsRggb[2]);
-    const Vec3 gains{f.colorCorrectionGainsRggb[0], greenGain, f.colorCorrectionGainsRggb[3]};
-    return {gains[0] > 1.0e-8f ? 1.0f / gains[0] : 1.0f, gains[1] > 1.0e-8f ? 1.0f / gains[1] : 1.0f,
-            gains[2] > 1.0e-8f ? 1.0f / gains[2] : 1.0f};
+    if (f.cameraContext && f.cameraContext->awbTintOffset != 0) {
+        const int32_t clamped = std::clamp(f.cameraContext->awbTintOffset, -15, 15);
+        const float halfScale = std::exp2(0.006f * static_cast<float>(clamped));
+        neutral[0] /= halfScale;
+        neutral[1] *= halfScale;
+        neutral[2] /= halfScale;
+    }
+    return neutral;
 }
 
 Vec3 rawPreviewRgbGains(const std::array<float, 4>& wb) { return {wb[0], 0.5f * (wb[1] + wb[2]), wb[3]}; }
@@ -162,6 +173,15 @@ FrameColorTransform deriveFrameColorTransform(const metadata::FrameMetadataSnaps
 
     out.baselineWbRggb =
         mode == PreviewColorMode::NeutralWb ? std::array<float, 4>{1, 1, 1, 1} : f.colorCorrectionGainsRggb;
+    if (mode != PreviewColorMode::NeutralWb && mode != PreviewColorMode::Identity &&
+        f.cameraContext->awbTintOffset != 0) {
+        const int32_t clamped = std::clamp(f.cameraContext->awbTintOffset, -15, 15);
+        const float halfScale = std::exp2(0.006f * static_cast<float>(clamped));
+        out.baselineWbRggb[0] *= halfScale;
+        out.baselineWbRggb[1] /= halfScale;
+        out.baselineWbRggb[2] /= halfScale;
+        out.baselineWbRggb[3] *= halfScale;
+    }
 
     if (mode == PreviewColorMode::Identity) {
         out.cameraToLinearSrgbRowMajor = math::identity3();

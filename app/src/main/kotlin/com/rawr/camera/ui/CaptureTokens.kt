@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
  * Customize ([GlowColor]); the capture screen provides it, and screens that don't get the default.
  */
 internal val LocalGlowStyle = staticCompositionLocalOf { GlowStyle.Soft }
-internal val LocalCaptureAccent = staticCompositionLocalOf { Sun }
+internal val LocalCaptureAccent = staticCompositionLocalOf { PrismAccent }
 
 internal object CaptureColors {
     val Background = Color(0xFF000000)

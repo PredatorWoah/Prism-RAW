@@ -724,6 +724,7 @@ std::string serializeCameraProfile(const CameraProfile& profile) {
         }
         if (r.mirror) image.text("mirror", mirrorName(r.mirror));
         if (r.colourMatrix != "auto") image.text("colourMatrix", r.colourMatrix);
+        if (r.awbTintOffset != 0) image.number("awbTintOffset", r.awbTintOffset);
         if (!r.dcpPath.empty()) {
             ObjectWriter dcp;
             dcp.text("path", r.dcpPath);
@@ -1245,6 +1246,14 @@ std::optional<LensRoute> readLens(const Json& l, std::string* error) {
     } else {
         if (error) *error = "invalid colourMatrix for lens " + r.lensId;
         return std::nullopt;
+    }
+    if (const Json* tintJson = image.get("awbTintOffset")) {
+        if (tintJson->kind != Json::Kind::Number || tintJson->number != std::floor(tintJson->number) ||
+            tintJson->number < -15.0 || tintJson->number > 15.0) {
+            if (error) *error = "invalid awbTintOffset for lens " + r.lensId;
+            return std::nullopt;
+        }
+        r.awbTintOffset = static_cast<int32_t>(tintJson->number);
     }
     readDcp(image.get("dcp"), r);
     readExposure(image.get("exposure"), r.exposure);

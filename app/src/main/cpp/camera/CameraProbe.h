@@ -4,6 +4,8 @@
 #include <vector>
 
 namespace rawrcam::camera {
+struct CameraProfile;
+[[nodiscard]] CameraProfile probeGlobalX300();
 
 // Read-only camera inventory for the lens settings, as JSON:
 // {"cameras":[{"id":"3","parentId":"","enumerated":false,"logical":false,

@@ -35,7 +35,7 @@ import com.rawr.camera.ui.controls.GlowBox
 
 internal val PanelColor = Color(0xFF0D0F10)
 
-internal val TileColor = Color.White.copy(alpha = 0.08f)
+internal val TileColor = Color.White.copy(alpha = 0.07f)
 
 internal val SelectionColor = Color.White.copy(alpha = 0.19f)
 
@@ -46,26 +46,16 @@ internal val MutedLabelColor = Color(0xFF9A9DA0)
 internal val TileShape = RoundedCornerShape(14.dp)
 
 internal val GlassTileBorder = Brush.verticalGradient(
-    colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.07f))
+    colors = listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
 )
 
 internal val GlassSelectedFill: Brush
     @Composable
-    get() = Brush.verticalGradient(
-        colors = listOf(
-            CaptureColors.Accent.copy(alpha = 0.30f),
-            Color.White.copy(alpha = 0.11f)
-        )
-    )
+    get() = prismGlassFillBrush()
 
 internal val GlassSelectedBorder: Brush
     @Composable
-    get() = Brush.verticalGradient(
-        colors = listOf(
-            CaptureColors.Accent.copy(alpha = 0.72f),
-            Color.White.copy(alpha = 0.22f)
-        )
-    )
+    get() = prismGlassBorderBrush()
 
 @Composable
 internal fun Modifier.verticalSwipe(

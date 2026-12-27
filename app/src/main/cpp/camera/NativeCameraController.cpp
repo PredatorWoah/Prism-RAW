@@ -1,4 +1,5 @@
 #include "camera/NativeCameraController.h"
+#include "camera/CameraProbe.h"
 #include "camera/JavaCameraDriver.h"
 #include "capture/BurstLimits.h"
 #include "capture/multiframe/MergeExposure.h"
@@ -82,7 +83,15 @@ std::optional<CameraProfile> profileFromSetpropFile(std::string* error) {
     return parseCameraProfile(text.str(), error);
 }
 
+// Runtime inventory, shared by startup, Settings defaults and reset. No Pro vendor flags.
+const CameraProfile& globalX300Profile() {
+    static const CameraProfile inventory = probeGlobalX300();
+    return inventory;
+}
+
 ProfileMatch deviceProfileMatch() {
+    if (systemProperty("ro.product.model") == "V2515" && !globalX300Profile().lenses.empty())
+        return {globalX300Profile().id, "model:camera2", false};
     return matchBuiltInProfile([](const std::string& name) { return systemProperty(name.c_str()); });
 }
 
@@ -91,11 +100,17 @@ const std::string& activeProfileId(const ProfileMatch& match) {
     return isBuiltInProfileId(overridden) ? overridden : match.profileId;
 }
 
+const CameraProfile& defaultProfile(const ProfileMatch& match) {
+    const auto& id = activeProfileId(match);
+    if (id == "vivo_x300_global_v2515") return globalX300Profile();
+    return builtInCameraProfile(id);
+}
+
 CameraProfile initialProfile(const ProfileMatch& match) {
     std::string error;
     if (auto file = profileFromSetpropFile(&error)) return std::move(*file);
     if (!error.empty()) CAME("CAMERA_PROFILE_FILE_REJECTED %s", error.c_str());
-    return builtInCameraProfile(activeProfileId(match));
+    return defaultProfile(match);
 }
 
 std::string describeRoute(const LensRoute& route) { return serializeCameraProfile({"", {route}}); }
@@ -138,6 +153,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
     int focusHoldFramesLeft = 0;
     static constexpr int kFocusHoldFrames = 20;
     static constexpr int kFocusHoldHiddenFrames = 4;
+    bool fullSizeFlashPreMeter = false;
     // The decision frame submitted before a full-size still, until its result
     // (or failure) arrives.
     enum class FullSizeDecision : uint8_t { None, Waiting, Seen, Failed };
@@ -499,6 +515,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         };
         const auto abandon = [&] {
             // A photo session releases the lock while sessions close: a stop or restart may own this generation now.
+            fullSizeFlashPreMeter = false;
             if (generation != deviceSession.generation() || !active) return false;
             fullSizeSequence.abandonPreparation();
             fullSizeMoreExposures = false;
@@ -522,6 +539,91 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // Every request in the burst uses the same focus plan. Capture proceeds
         // without waiting for an AF scan or manual lens movement to settle.
         if (!valid()) return abandon();
+        // Full-size Pro-mode streams keep AE_MODE_ON_AUTO/ALWAYS_FLASH off the repeating stream so 3A stays live.
+        // When Flash Auto/On fires in non-Manual mode, briefly light the torch (~420 ms) while rawr AE / live AE
+        // meters the illuminated scene, then apply the converged exposure (scaled -1 EV for strobe headroom) with
+        // AE_MODE_OFF + ACAMERA_FLASH_MODE_SINGLE on the full-size request.
+        bool flashFire = false;
+        std::optional<CameraRequestPipeline::BracketExposure> flashPreMeteredExposure;
+        const bool flashArmed = (control.flashMode == 1 || control.flashMode == 2) && !control.videoMode;
+        const bool torchOn = control.flashMode == 3 && !control.videoMode;
+        if (flashArmed && control.exposureMode != ExposureControlMode::Manual) {
+            int64_t ambientExpNs = 0;
+            int32_t ambientIso = 0;
+            if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
+                ambientExpNs = control.rawrAeExposureTimeNs;
+                ambientIso = control.rawrAeSensitivity;
+            } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
+                ambientExpNs = *control.appliedExposureTimeNs;
+                ambientIso = *control.appliedSensitivity;
+            }
+            const bool flashSkipped = control.flashMode == 1 && ambientExpNs > 0 && ambientIso > 0 &&
+                                      (double(ambientExpNs) * 1.0e-9) * double(ambientIso) <= 0.01 * 320.0;
+            if (flashSkipped) {
+                diag("CAMERA_FULL_SIZE_FLASH_PREMETER tag=" + std::to_string(requestId) +
+                     " mode=" + std::to_string(int(control.flashMode)) +
+                     " ambientNs=" + std::to_string(ambientExpNs) +
+                     " ambientIso=" + std::to_string(ambientIso) + " fire=0");
+            } else {
+                flashFire = true;
+                fullSizeFlashPreMeter = true;
+                (void)submitRepeatingLocked();
+                lock.unlock();
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(420);
+                while (std::chrono::steady_clock::now() < deadline) {
+                    {
+                        std::lock_guard<std::mutex> checkLock(mutex);
+                        if (!valid()) break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+                lock.lock();
+                fullSizeFlashPreMeter = false;
+                if (!valid()) {
+                    (void)submitRepeatingLocked();
+                    return abandon();
+                }
+                int64_t meteredExpNs = ambientExpNs;
+                int32_t meteredIso = ambientIso;
+                if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
+                    meteredExpNs = control.rawrAeExposureTimeNs;
+                    meteredIso = control.rawrAeSensitivity;
+                } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
+                    meteredExpNs = *control.appliedExposureTimeNs;
+                    meteredIso = *control.appliedSensitivity;
+                }
+                if (meteredExpNs > 0 && meteredIso > 0) {
+                    const auto& caps = control.capabilities;
+                    const int32_t isoMin = std::max(1, caps.sensitivityMin);
+                    const int32_t isoMax = std::max(isoMin, caps.sensitivityMax);
+                    const int64_t expMin = std::max<int64_t>(1, caps.exposureTimeMinNs);
+                    const int64_t expMax = std::max(expMin, caps.exposureTimeMaxNs);
+                    // -1.0 EV compensation because strobe SINGLE pulse exceeds steady torch illumination.
+                    constexpr double kStrobeHeadroomScale = 0.5;
+                    const double targetProduct = std::max(1.0, double(meteredExpNs) * double(meteredIso) * kStrobeHeadroomScale);
+                    int64_t stillExpNs = std::clamp(meteredExpNs, expMin, expMax);
+                    int32_t stillIso = std::clamp<int32_t>(int32_t(std::llround(targetProduct / double(stillExpNs))), isoMin, isoMax);
+                    if (double(stillExpNs) * double(stillIso) > targetProduct * 1.15 && stillExpNs > expMin) {
+                        const int64_t minFlashExpNs = std::max<int64_t>(expMin, 8'000'000LL);
+                        stillExpNs = std::clamp<int64_t>(
+                            int64_t(std::llround(targetProduct / double(stillIso))), minFlashExpNs, expMax);
+                    }
+                    flashPreMeteredExposure = {stillExpNs, stillIso};
+                }
+                (void)submitRepeatingLocked();
+                diag("CAMERA_FULL_SIZE_FLASH_PREMETER tag=" + std::to_string(requestId) +
+                     " mode=" + std::to_string(int(control.flashMode)) +
+                     " ambientNs=" + std::to_string(ambientExpNs) +
+                     " ambientIso=" + std::to_string(ambientIso) +
+                     " meteredNs=" + std::to_string(meteredExpNs) +
+                     " meteredIso=" + std::to_string(meteredIso) +
+                     " stillNs=" + std::to_string(flashPreMeteredExposure ? flashPreMeteredExposure->exposureTimeNs : 0) +
+                     " stillIso=" + std::to_string(flashPreMeteredExposure ? flashPreMeteredExposure->sensitivity : 0) +
+                     " fire=1");
+            }
+        } else if (flashArmed) {
+            flashFire = true;
+        }
         if (!fullSizeFocusDistance) {
             if (control.capabilities.manualFocusSupported) {
                 if (control.focusMode == FocusControlMode::Manual)
@@ -534,6 +636,13 @@ struct NativeCameraController::Impl final : CameraEventSink {
         auto stillControl = control;
         stillControl.viewfinderFocusHold.reset();  // the still uses its own focus plan
         stillControl.stillFocusDistance = fullSizeFocusDistance;
+        if (flashFire) {
+            stillControl.stillFlashMode = ACAMERA_FLASH_MODE_SINGLE;
+        } else if (torchOn) {
+            stillControl.stillFlashMode = ACAMERA_FLASH_MODE_TORCH;
+        } else {
+            stillControl.stillFlashMode = ACAMERA_FLASH_MODE_OFF;
+        }
         diag("CAMERA_STILL_FOCUS tag=" + std::to_string(requestId) + " epoch=" + std::to_string(control.focusEpoch) +
              " mode=" + std::to_string(int(control.focusMode)) +
              " distance=" + std::to_string(fullSizeFocusDistance.value_or(0)) +
@@ -547,6 +656,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
             e = {deferred->exposureTimeNs, deferred->sensitivity};
         } else if (control.exposureMode == ExposureControlMode::Manual) {
             e = {control.requestedExposureTimeNs, control.requestedSensitivity};
+        } else if (flashPreMeteredExposure) {
+            e = *flashPreMeteredExposure;
         } else if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
             e = {control.rawrAeExposureTimeNs, control.rawrAeSensitivity};
         } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
@@ -555,7 +666,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // With levels the viewfinder's black floor confirms, the still takes that checked frame's exposure. Unconfirmed
         // or mismatched levels never cancel the still: it goes out with the normal exposure and the log says so, since
         // a full-size frame with a doubtful exposure is still evidence and a cancelled one is none.
-        if (deviceSession.cameraContext()->guardStillExposure && control.exposureMode != ExposureControlMode::Manual) {
+        // Skip overriding exposure with unlit pre-flash viewfinder frames when the flash is firing.
+        if (!flashFire && deviceSession.cameraContext()->guardStillExposure && control.exposureMode != ExposureControlMode::Manual) {
             const auto checked = stillExposureGuard.checked(generation, monotonicMs());
             const auto measured = checked ? StillExposureGuard::requestExposure(*checked,
                 results.sensitivityReportedPerRequest().value_or(1.0),
@@ -652,7 +764,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
         }
         diag("CAMERA_FULL_SIZE_SUBMIT sent=" + std::to_string(sent ? 1 : 0) + " tag=" + std::to_string(requestId) +
              " count=" + std::to_string(count) + " exposureNs=" + std::to_string(e.exposureTimeNs) +
-             " iso=" + std::to_string(e.sensitivity));
+             " iso=" + std::to_string(e.sensitivity) +
+             " stillFlash=" + std::to_string(int(stillControl.stillFlashMode)));
         return sent;
     }
     bool waitFullSizeIdle(int64_t timeoutMs) {
@@ -744,56 +857,27 @@ struct NativeCameraController::Impl final : CameraEventSink {
         std::lock_guard<std::mutex> lock(mutex);
         return (control.flashMode == 1 || control.flashMode == 2) && !control.videoMode && deviceSession.session() != nullptr;
     }
-    // The flash still, tagged requestId. M: one AE-off frame at the user's shutter / ISO with FLASH_MODE_SINGLE (full
-    // power). Otherwise the camera's AE flash: a precapture trigger (the pre-flash meters), wait for AE to settle
-    // (up to 1.5 s), then a still-intent copy of the repeating request; the camera sets the exposure and fires.
-    // Runs on the capture worker; the lock is not held across the wait.
-    bool captureFlash(uint64_t requestId, uint32_t count) {
-        count = std::clamp<uint32_t>(count, 1u, 30u);
-        bool manual = false;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            if (!deviceSession.session() || !deviceSession.request() || requestId == 0) return false;
-            manual = control.exposureMode == ExposureControlMode::Manual;
-            if (manual) {
-                const auto& caps = control.capabilities;
-                const int64_t shutter = std::clamp(control.requestedExposureTimeNs, caps.exposureTimeMinNs,
-                                                   std::max(caps.exposureTimeMinNs, caps.exposureTimeMaxNs));
-                const int32_t isoMin = std::max(1, caps.sensitivityMin);
-                const int32_t iso = std::clamp(control.requestedSensitivity, isoMin, std::max(isoMin, caps.sensitivityMax));
-                const std::vector<CameraRequestPipeline::BracketExposure> exposures(count, {shutter, iso});
-                const bool sent = requests.captureBracket(deviceSession.session(), deviceSession.request(), control,
-                    exposures, requestId, [](CameraRequest* r) {
-                        const uint8_t single = ACAMERA_FLASH_MODE_SINGLE;
-                        const uint8_t intent = ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
-                        (void)r->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent);
-                        return r->setU8(ACAMERA_FLASH_MODE, 1, &single) == ACAMERA_OK;
-                    });
-                if (count > 1) flashBurstTag.store(requestId, std::memory_order_relaxed);
-                else if (sent) armFlashFrameLocked(requestId, shutter);
-                diag("CAMERA_FLASH_STILL manual=1 sent=" + std::to_string(sent ? 1 : 0) + " tag=" +
-                     std::to_string(requestId) + " shutterNs=" + std::to_string(shutter) + " iso=" + std::to_string(iso));
-                return sent;
-            }
-            // The repeating request already runs the camera's flash AE; the flag keeps the tap's regions for the
-            // pre-flash and the still.
-            control.flashSequence = true;
-            submitRepeatingLocked();
-            lastAeState.store(-2, std::memory_order_relaxed);
-            const bool trig = requests.captureOneShot(deviceSession.session(), deviceSession.request(), control, 0,
-                [](CameraRequest* r) {
-                    const uint8_t start = ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER_START;
-                    return r->setU8(ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER, 1, &start) == ACAMERA_OK;
-                }, "flash_precapture");
-            if (!trig) diag("CAMERA_FLASH_PRECAPTURE_FAILED tag=" + std::to_string(requestId));
-        }
+    // Shared AE precapture trigger + settle loop used by both standard flash stills and full-size flash stills.
+    // Must be called with [mutex] locked; unlocks while waiting up to 2.5 s for AE to finish pre-flash metering.
+    bool runFlashPrecaptureLocked(std::unique_lock<std::mutex>& lock, uint64_t requestId,
+                                  bool& sawPrecapture, int32_t& state, int64_t& waitedMs) {
+        control.flashSequence = true;
+        submitRepeatingLocked();
+        lastAeState.store(-2, std::memory_order_relaxed);
+        const bool trig = requests.captureOneShot(deviceSession.session(), deviceSession.request(), control, 0,
+            [](CameraRequest* r) {
+                const uint8_t start = ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER_START;
+                return r->setU8(ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER, 1, &start) == ACAMERA_OK;
+            }, "flash_precapture");
+        if (!trig) diag("CAMERA_FLASH_PRECAPTURE_FAILED tag=" + std::to_string(requestId));
+        lock.unlock();
         // Wait for AE to run its precapture (the pre-flash) and settle: PRECAPTURE, then CONVERGED /
         // FLASH_REQUIRED / LOCKED. AE can already read FLASH_REQUIRED before the pre-flash starts, so the still
         // goes only after PRECAPTURE has been seen (else a pre-flash frame, ambient exposure with the LED on,
         // could become the photo). Without PRECAPTURE by 1.2 s it goes anyway; the wait is capped at 2.5 s.
         const auto start = std::chrono::steady_clock::now();
-        bool sawPrecapture = false;
-        int32_t state = -1;
+        sawPrecapture = false;
+        state = -1;
         while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(2500)) {
             state = lastAeState.load(std::memory_order_relaxed);
             if (state == ACAMERA_CONTROL_AE_STATE_PRECAPTURE) sawPrecapture = true;
@@ -804,23 +888,66 @@ struct NativeCameraController::Impl final : CameraEventSink {
                 break;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-        const auto waitedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-        std::lock_guard<std::mutex> lock(mutex);
-        if (!deviceSession.session() || !deviceSession.request()) {
-            control.flashSequence = false;
-            return false;
+        waitedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        lock.lock();
+        control.flashSequence = false;
+        submitRepeatingLocked();
+        return trig;
+    }
+
+    // The flash still, tagged requestId. M: one AE-off frame at the user's shutter / ISO with FLASH_MODE_SINGLE (full
+    // power). Otherwise the camera's AE flash: a precapture trigger (the pre-flash meters), wait for AE to settle
+    // (up to 1.5 s), then a still-intent copy of the repeating request; the camera sets the exposure and fires.
+    // Runs on the capture worker; the lock is not held across the wait.
+    bool captureFlash(uint64_t requestId, uint32_t count) {
+        count = std::clamp<uint32_t>(count, 1u, 30u);
+        std::unique_lock<std::mutex> lock(mutex);
+        if (!deviceSession.session() || !deviceSession.request() || requestId == 0) return false;
+        const bool manual = control.exposureMode == ExposureControlMode::Manual;
+        if (manual) {
+            const auto& caps = control.capabilities;
+            const int64_t shutter = std::clamp(control.requestedExposureTimeNs, caps.exposureTimeMinNs,
+                                               std::max(caps.exposureTimeMinNs, caps.exposureTimeMaxNs));
+            const int32_t isoMin = std::max(1, caps.sensitivityMin);
+            const int32_t iso = std::clamp(control.requestedSensitivity, isoMin, std::max(isoMin, caps.sensitivityMax));
+            const std::vector<CameraRequestPipeline::BracketExposure> exposures(count, {shutter, iso});
+            const bool sent = requests.captureBracket(deviceSession.session(), deviceSession.request(), control,
+                exposures, requestId, [](CameraRequest* r) {
+                    const uint8_t single = ACAMERA_FLASH_MODE_SINGLE;
+                    const uint8_t intent = ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
+                    (void)r->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent);
+                    return r->setU8(ACAMERA_FLASH_MODE, 1, &single) == ACAMERA_OK;
+                });
+            if (count > 1) flashBurstTag.store(requestId, std::memory_order_relaxed);
+            else if (sent) armFlashFrameLocked(requestId, shutter);
+            diag("CAMERA_FLASH_STILL manual=1 sent=" + std::to_string(sent ? 1 : 0) + " tag=" +
+                 std::to_string(requestId) + " shutterNs=" + std::to_string(shutter) + " iso=" + std::to_string(iso));
+            return sent;
         }
+        bool sawPrecapture = false;
+        int32_t state = -1;
+        int64_t waitedMs = 0;
+        runFlashPrecaptureLocked(lock, requestId, sawPrecapture, state, waitedMs);
+        if (!deviceSession.session() || !deviceSession.request()) return false;
         // A merged burst keeps the camera's flash exposure but caps the frame time at 1/30 s through the frame rate
         // range: its own pick for a far scene is a slow shutter (handshake blur), and the merge cleans the noise. Not
         // 1/60 s: many cameras have no 60 fps mode, and where one has it, asking for it can move the sensor to a
         // cropped mode (on one phone the 4096x3072 frames came with their last 512 rows empty, a black band on the
         // merged photo). 30 fps stays in the viewfinder's sensor mode.
         const bool fastBurst = count > 1;
-        const auto stillIntent = [fastBurst](CameraRequest* r) {
+        // Flash Auto with AE settled on CONVERGED (not FLASH_REQUIRED): the scene is bright enough, the flash will not
+        // fire, so the tagged frame is the photo; waiting for a lit frame would only delay it.
+        const bool flashSkipped = control.flashMode == 1 && state == ACAMERA_CONTROL_AE_STATE_CONVERGED;
+        const bool explicitSingle = !fastBurst && !flashSkipped;
+        const auto stillIntent = [fastBurst, explicitSingle](CameraRequest* r) {
             const uint8_t intent = ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
             if (fastBurst) {
                 const int32_t fps[2] = {30, 30};
                 (void)r->setI32(ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, 2, fps);
+            }
+            if (explicitSingle) {
+                const uint8_t single = ACAMERA_FLASH_MODE_SINGLE;
+                (void)r->setU8(ACAMERA_FLASH_MODE, 1, &single);
             }
             return r->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent) == ACAMERA_OK;
         };
@@ -830,12 +957,6 @@ struct NativeCameraController::Impl final : CameraEventSink {
                                            stillIntent, "flash_burst")
             : requests.captureOneShot(deviceSession.session(), deviceSession.request(), control, requestId,
                                       stillIntent, "flash_still");
-        // The still is queued (it carries its own flash AE mode); release the tap regions.
-        control.flashSequence = false;
-        submitRepeatingLocked();
-        // Flash Auto with AE settled on CONVERGED (not FLASH_REQUIRED): the scene is bright enough, the flash will not
-        // fire, so the tagged frame is the photo; waiting for a lit frame would only delay it.
-        const bool flashSkipped = control.flashMode == 1 && state == ACAMERA_CONTROL_AE_STATE_CONVERGED;
         if (sent && count == 1 && !flashSkipped) armFlashFrameLocked(requestId, 0);
         diag("CAMERA_FLASH_STILL manual=0 sent=" + std::to_string(sent ? 1 : 0) + " tag=" + std::to_string(requestId) +
              " mode=" + std::to_string(int(control.flashMode)) + " aeState=" + std::to_string(state) + " flashSkipped=" + std::to_string(flashSkipped ? 1 : 0) +
@@ -1028,8 +1149,10 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (fullSizeSequence.failed() || (fullSizeSequence.busy() && !preparingFocus)) return false;
         if (deviceSession.viewfinderSessionDown()) return false;
         // Flash: the wanted mode rides every repeating request (kept across sessions; no flash, none).
+        // Full-size pre-metering briefly asserts torch mode (3) while keeping rawr AE / live AWB active.
         control.flashMode = deviceSession.cameraContext() && deviceSession.cameraContext()->hasFlashInfoAvailable &&
-                !deviceSession.cameraContext()->flashInfoAvailable ? 0 : flashModeWanted;
+                !deviceSession.cameraContext()->flashInfoAvailable ? 0
+                : (fullSizeFlashPreMeter ? uint8_t(3) : flashModeWanted);
         control.flashTorchLevel = deviceSession.cameraContext() ? deviceSession.cameraContext()->flashStrengthMaxLevel : 0;
         // AF triggers go out once, as a one-shot copy after the repeating
         // request (which keeps the new AF mode / region at IDLE).
@@ -1068,6 +1191,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
     bool restoreViewfinderSessionLocked(std::unique_lock<std::mutex>& lock) {
         const auto generation = deviceSession.generation();
         fullSizeDecisionRepeating = false;
+        fullSizeFlashPreMeter = false;
         if (!deviceSession.restoreViewfinderSession(lock, control, meteringRequestLocked(),
                                                     [this](const std::string& line) { diag(line); }))
             return false;
@@ -1085,6 +1209,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
     void restoreViewfinderLocked() {
         if (!fullSizeDecisionRepeating) return;
         fullSizeDecisionRepeating = false;
+        fullSizeFlashPreMeter = false;
         diag(std::string("CAMERA_FULL_SIZE_VIEWFINDER_RESTORED sent=") + (submitRepeatingLocked() ? "1" : "0"));
     }
 
@@ -1112,6 +1237,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         fullSizeMoreExposures = false;
         fullSizeLastExposureTimestamp = 0;
         fullSizeDecisionRepeating = false;
+        fullSizeFlashPreMeter = false;
         fullSizeRestorePending = fullSizeRestoreInProgress = false;
         fullSizeLastCompleteMs = 0;
         if (preferredCameraId.empty() && !routeForLens(profile, lensId) && !profile.lenses.empty()) {
@@ -1246,6 +1372,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         control.capabilities.tapAfHoldsUntilNextTap = workarounds.holdTapFocus;
         control.capabilities.keepTemplateRegions = workarounds.keepTemplateRegions || workarounds.keepTemplateEntries;
         control.capabilities.keepTemplateEntries = workarounds.keepTemplateEntries;
+        control.capabilities.hasFullSizeCapture = route.photoStream.has_value();
         control.capabilities.faceAfSteering = !control.capabilities.tapAfHoldsUntilNextTap;
         control.capabilities.dngOnly = photoOutputDngOnly(route);
         control.capabilities.frameRate = route.frameRate;
@@ -1492,6 +1619,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         fullSizeMoreExposures = false;
         fullSizeLastExposureTimestamp = 0;
         fullSizeDecisionRepeating = false;
+        fullSizeFlashPreMeter = false;
         fullSizeRestorePending = fullSizeRestoreInProgress = false;
         fullSizeLastCompleteMs = 0;
         preparingFocus = false;
@@ -1776,7 +1904,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
             // corner of the full-size buffer.
             std::string line = "CAMERA_FULL_SIZE_RESULT tag=" +
                                std::to_string(actions.frame->optimizedStillRequestId.value_or(0)) +
-                               " timestampNs=" + std::to_string(actions.frame->timestampNs);
+                               " timestampNs=" + std::to_string(actions.frame->timestampNs) +
+                               " flashState=" + std::to_string(actions.frame->flashState) +
+                               " flashMode=" + std::to_string(actions.frame->flashMode);
             for (const auto& probe : gatePreset(deviceSession.stillGate()).resultProbes) {
                 const auto value = deviceSession.vendorResultValue(result, probe.tag);
                 line += " " + probe.tag + "=" + (value ? std::to_string(*value) : "missing");
@@ -2263,8 +2393,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
         const bool rawrMode = control.exposureMode == ExposureControlMode::Auto ||
                               control.exposureMode == ExposureControlMode::ShutterPriority ||
                               control.exposureMode == ExposureControlMode::IsoPriority;
-        // Flash auto / on: the camera's own flash AE runs, so rawr AE steps aside.
-        const bool flashAe = control.flashMode == 1 || control.flashMode == 2;
+        // Flash auto / on on standard streams: camera's own flash AE runs, so rawr AE steps aside.
+        // Full-size capture streams keep rawr AE running live so Pro-mode high-res preview never locks at 1/100 ISO 100.
+        const bool flashAe = !deviceSession.hasCaptureStream() && (control.flashMode == 1 || control.flashMode == 2);
         return rawrAeConfig.enabled && rawrMode && !flashAe &&
                control.capabilities.manualExposureSupported && control.capabilities.sensitivityMax > 0 &&
                coordinateKnown &&
@@ -2506,7 +2637,7 @@ NativeCameraController::NativeCameraController(PreviewCallbacks callbacks)
 NativeCameraController::~NativeCameraController() = default;
 void NativeCameraController::setActive(bool active) { impl_->setActive(active); }
 void NativeCameraController::setLensId(const std::string& lensId) { impl_->setLens(lensId); }
-const CameraProfile& deviceBuiltInCameraProfile() { return builtInCameraProfile(activeProfileId(deviceProfileMatch())); }
+const CameraProfile& deviceBuiltInCameraProfile() { return defaultProfile(deviceProfileMatch()); }
 
 bool NativeCameraController::setProfile(CameraProfile profile) { return impl_->setProfile(std::move(profile)); }
 void NativeCameraController::rejectProfile(const std::string& error) { impl_->rejectProfile(error); }

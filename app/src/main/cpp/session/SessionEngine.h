@@ -107,6 +107,9 @@ class SessionEngine {
     [[nodiscard]] capture::multiframe::MultiframeCaptureCoordinator::BracketHold bracketHold() const noexcept {
         return capture_.multiframe().bracketHold();
     }
+    [[nodiscard]] rawr::zsl_ring::RawImageRing::Stats zslRingStats() const noexcept {
+        return capture_.multiframe().zslRingStats();
+    }
     // Full-size route availability and outstanding RAW acquisition, for the hold notice.
     std::pair<bool, bool> fullSizeCaptureState();
     std::pair<uint64_t, int64_t> livePreviewState() const {

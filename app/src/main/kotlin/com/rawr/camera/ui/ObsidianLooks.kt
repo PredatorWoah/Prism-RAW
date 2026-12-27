@@ -1,8 +1,14 @@
 package com.rawr.camera.ui
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +97,14 @@ internal fun ObsidianLooks(
     val accent = CaptureColors.Accent
     val haptics = LocalCaptureHaptics.current
     val liked = current.key in favorites
+    val activeLabel = options.firstOrNull { it.id == current }?.label
+    val hasStrength = (look == null && current is RenderProfileSelection.Imported) || look?.lookLutId != null
+    val activeStrength = when {
+        look?.lookLutId != null -> look.lookLutStrength
+        current is RenderProfileSelection.Imported -> p.lutStrength
+        else -> 1f
+    }
+    var strengthExpanded by remember(current.key) { mutableStateOf(false) }
     val starInteraction = remember { MutableInteractionSource() }
     val starPress = rememberLiquidPress(starInteraction)
     val importInteraction = remember { MutableInteractionSource() }
@@ -237,6 +251,38 @@ internal fun ObsidianLooks(
             }
         }
 
+        if (!activeLabel.isNullOrBlank()) {
+            val strengthText = if (hasStrength) " · ${(activeStrength * 100).roundToInt()}%" else ""
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                    .border(0.75.dp, GlassTileBorder, CircleShape)
+                    .then(
+                        if (hasStrength) Modifier
+                            .clip(CircleShape)
+                            .holdDetail("Active Look", "Tap to toggle the inline 0–100% LUT strength bar.")
+                            .clickable(role = Role.Button) {
+                                haptics.selection()
+                                strengthExpanded = !strengthExpanded
+                            }
+                        else Modifier
+                    )
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = activeLabel + strengthText,
+                    color = if (strengthExpanded && hasStrength) accent else Color.White.copy(alpha = 0.88f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         LiquidSegmentedPill(
             items = listOf(
                 LiquidSegmentItem(
@@ -294,10 +340,19 @@ internal fun ObsidianLooks(
                     Column(
                         modifier = Modifier
                             .width(78.dp)
+                            .holdDetail(
+                                option.label,
+                                if (hasStrength && active) "Tap again to toggle LUT strength. Hold Favorites heart to pin."
+                                else "Tap to preview and apply ${option.label}."
+                            )
                             .testTag("looks_item_" + option.id.key)
                             .semantics { selected = active }
                             .clickable(enabled = !p.locked) {
                                 haptics.selection()
+                                if (active && hasStrength) {
+                                    strengthExpanded = !strengthExpanded
+                                    return@clickable
+                                }
                                 val id = option.id
                                 select(
                                     if (look != null && id is RenderProfileSelection.Imported) {
@@ -325,57 +380,100 @@ internal fun ObsidianLooks(
             }
         }
 
-        if (look == null && current is RenderProfileSelection.Imported) {
-            var drag by remember(current) { mutableStateOf<Float?>(null) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
-                Slider(
-                    value = drag ?: p.lutStrength,
-                    onValueChange = { drag = it },
-                    modifier = Modifier.weight(1f).testTag("looks_strength"),
-                    enabled = !p.locked,
-                    colors = sliderColors,
-                    onValueChangeFinished = {
-                        // A profile change rebakes the LUT. Do this once per gesture.
-                        drag?.let { select(RenderProfileSelection.Mix(current.profileId, it)) }
-                        drag = null
-                    }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "${((drag ?: p.lutStrength) * 100).roundToInt()}%",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+        AnimatedVisibility(
+            visible = hasStrength && strengthExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            if (look == null && current is RenderProfileSelection.Imported) {
+                var drag by remember(current) { mutableStateOf<Float?>(null) }
+                var lastTick by remember(current) { mutableIntStateOf(-1) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
+                        .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.width(8.dp))
+                    Slider(
+                        value = drag ?: p.lutStrength,
+                        onValueChange = { next ->
+                            drag = next
+                            val pct = (next * 100).roundToInt()
+                            val bucket = pct / 10
+                            if (pct == 0 || pct == 50 || pct == 100) {
+                                if (lastTick != pct) { haptics.detent(); lastTick = pct }
+                            } else if (bucket != lastTick) {
+                                haptics.sliderTick(); lastTick = bucket
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("looks_strength"),
+                        enabled = !p.locked,
+                        colors = sliderColors,
+                        onValueChangeFinished = {
+                            // A profile change rebakes the LUT. Do this once per gesture.
+                            drag?.let { select(RenderProfileSelection.Mix(current.profileId, it)) }
+                            drag = null
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${((drag ?: p.lutStrength) * 100).roundToInt()}%",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else if (look?.lookLutId != null) {
+                var lastTick by remember(current) { mutableIntStateOf(-1) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
+                        .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.width(8.dp))
+                    Slider(
+                        value = look.lookLutStrength,
+                        onValueChange = { next ->
+                            val pct = (next * 100).roundToInt()
+                            val bucket = pct / 10
+                            if (pct == 0 || pct == 50 || pct == 100) {
+                                if (lastTick != pct) { haptics.detent(); lastTick = pct }
+                            } else if (bucket != lastTick) {
+                                haptics.sliderTick(); lastTick = bucket
+                            }
+                            select(RenderProfileSelection.Look(look.copy(lookLutStrength = next)))
+                        },
+                        modifier = Modifier.weight(1f).testTag("looks_strength"),
+                        enabled = !p.locked,
+                        colors = sliderColors
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${(look.lookLutStrength * 100).roundToInt()}%",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-        } else if (look?.lookLutId != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
-                Slider(
-                    value = look.lookLutStrength,
-                    onValueChange = { select(RenderProfileSelection.Look(look.copy(lookLutStrength = it))) },
-                    modifier = Modifier.weight(1f).testTag("looks_strength"),
-                    enabled = !p.locked,
-                    colors = sliderColors
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "${(look.lookLutStrength * 100).roundToInt()}%",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        } else {
+        }
+        run {
             val libraryInteraction = remember { MutableInteractionSource() }
             val libraryPress = rememberLiquidPress(libraryInteraction)
             val undoInteraction = remember { MutableInteractionSource() }
             val undoPress = rememberLiquidPress(undoInteraction)
             val doneInteraction = remember { MutableInteractionSource() }
             val donePress = rememberLiquidPress(doneInteraction)
+            val strengthInteraction = remember { MutableInteractionSource() }
+            val strengthPress = rememberLiquidPress(strengthInteraction)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -407,6 +505,41 @@ internal fun ObsidianLooks(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(tr("LUT library"), color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (hasStrength) {
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .liquidPressScale({ strengthPress.value })
+                                .glass(
+                                    CircleShape,
+                                    source = null,
+                                    style = GlassStyle.Chrome,
+                                    selected = strengthExpanded,
+                                    pressProgress = { strengthPress.value },
+                                    elevation = 0.dp
+                                )
+                                .clip(CircleShape)
+                                .holdDetail("LUT Strength", "Toggle the 0–100% LUT blend strength slider.")
+                                .testTag("looks_strength_toggle")
+                                .clickable(
+                                    interactionSource = strengthInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    haptics.selection()
+                                    strengthExpanded = !strengthExpanded
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${(activeStrength * 100).roundToInt()}%",
+                                color = if (strengthExpanded) accent else Color.White.copy(alpha = 0.90f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     if (p.lookDiscarded) {
                         Box(

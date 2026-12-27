@@ -44,6 +44,7 @@ internal class OverlayTriggerManager(
     private var shadowPulse = false
     private var rawPulse = false
     private var peakManualPulse = false
+    private var manualFocusActive = false
     private var afPeaking = false
     private var afInFlight = false
     private var lastMask = -1
@@ -91,6 +92,12 @@ internal class OverlayTriggerManager(
             peakManualPulse = false
             emitLocked()
         }
+        emitLocked()
+    }
+
+    /** Continuous peaking while the focus selector is in Manual Focus. */
+    fun setManualFocusActive(active: Boolean) = synchronized(lock) {
+        manualFocusActive = active
         emitLocked()
     }
 
@@ -152,7 +159,7 @@ internal class OverlayTriggerManager(
 
     private fun emitLocked() {
         var mask = 0
-        if (OverlayMode.Peaking in armed && (peakManualPulse || afPeaking)) mask = mask or BIT_PEAK
+        if (OverlayMode.Peaking in armed && (manualFocusActive || peakManualPulse || afPeaking)) mask = mask or BIT_PEAK
         if (OverlayMode.RawHighlights in armed && rawPulse) mask = mask or BIT_RAW
         if (OverlayMode.TonemapShadows in armed && shadowPulse) mask = mask or BIT_SHADOW
         if (falseColor) mask = mask or BIT_FALSE

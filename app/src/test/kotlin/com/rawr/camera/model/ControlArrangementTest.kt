@@ -105,7 +105,7 @@ class ControlArrangementTest {
         val a = ControlArrangement.Default.copy(glow = GlowColor.Sky, glowStyle = GlowStyle.Neon, groupLenses = false, viewfinderControls = true, sliders = false, controlsOnViewfinder = true, trayOrder = listOf(TrayRow.Shutter, TrayRow.Lenses, TrayRow.Controls), shutterSpacing = ShutterSpacing.Wide, galleryPlace = GalleryPlace.ShutterRight, drawerArrows = false, monitorStrip = false, minimal = true)
         assertEquals(a, ControlArrangement.decode(a.encode()))
         val old = ControlArrangement.decode("""{"version":1,"top":["tools"],"bottom":["look"]}""")
-        assertEquals(GlowColor.Ember, old.glow)
+        assertEquals(GlowColor.Prism, old.glow)
         assertEquals(GlowStyle.Soft, old.glowStyle)
         assertEquals(true, old.groupLenses)
         assertEquals(false, old.viewfinderControls)
@@ -117,7 +117,7 @@ class ControlArrangementTest {
         assertEquals(true, old.drawerArrows)
         assertEquals(true, old.monitorStrip)
         assertEquals(false, old.minimal)
-        assertEquals(GlowColor.Ember, ControlArrangement.decode("""{"glow":"plaid"}""").glow)
+        assertEquals(GlowColor.Prism, ControlArrangement.decode("""{"glow":"plaid"}""").glow)
     }
 
     @Test fun earlierSavesKeepTheirExposureControlsWhereTheyWere() {

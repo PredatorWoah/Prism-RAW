@@ -3,6 +3,7 @@ package com.rawr.camera.ui
 import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
+import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.CycleOutputFormat
 import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.SetFlashMode
@@ -54,11 +56,14 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.ExposureParameter
 import com.rawr.camera.model.FocusMode
+import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.exposureOwners
 import com.rawr.camera.model.focusDistanceLabel
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.settings.model.FlashMode
+import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.ui.controls.ExposureScrub
 import com.rawr.camera.ui.controls.MfExposureScrub
 import com.rawr.camera.ui.controls.WhiteBalanceTemperatureRail
@@ -66,7 +71,6 @@ import com.rawr.camera.ui.controls.WhiteBalanceTintRail
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.FlashOn
 import com.rawr.camera.ui.icons.outlined.Settings
-import com.rawr.camera.ui.icons.rounded.ChevronRight
 
 internal data class ResolutionToggleModel(
     val label: String,
@@ -131,10 +135,11 @@ internal fun resolveResolutionToggle(state: CaptureUiState): ResolutionToggleMod
 @Composable
 internal fun ObsidianBar(
     state: CaptureUiState,
+    quick: ViewfinderQuickState,
     dispatch: CaptureDispatch,
+    onQuickEvent: (CaptureQuickEvent) -> Unit,
     enabled: Boolean,
     onSettings: () -> Unit,
-    onFullControls: () -> Unit,
     onLens: (String) -> Unit
 ) {
     val brand = androidx.compose.ui.res.stringResource(com.rawr.camera.R.string.capture_brand)
@@ -146,8 +151,6 @@ internal fun ObsidianBar(
         CaptureOutputFormat.Jpeg -> "JPG"
     }
     val haptics = LocalCaptureHaptics.current
-    val controlsInteraction = remember { MutableInteractionSource() }
-    val controlsPress = rememberLiquidPress(controlsInteraction)
     val settingsInteraction = remember { MutableInteractionSource() }
     val settingsPress = rememberLiquidPress(settingsInteraction)
 
@@ -155,60 +158,39 @@ internal fun ObsidianBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(CaptureDimens.TopBarHeight)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left cluster: full-controls pill + circular flash button.
+        // Left cluster: clean non-interactive wordmark + flash + HL highlight-protection chip.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .height(34.dp)
-                    .liquidPressScale({ controlsPress.value })
-                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { controlsPress.value }, dock = true, elevation = 3.dp)
-                    .clip(CircleShape)
-                    .holdDetail(
-                        "Full Controls ($brand)",
-                        "Expand all camera controls, manual focus, sliders, and custom racks."
-                    )
-                    .testTag("obsidian_all_controls")
-                    .clickable(
-                        interactionSource = controlsInteraction,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClickLabel = "Full controls",
-                        onClick = { haptics.selection(); onFullControls() }
-                    )
-                    .padding(start = 11.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    .padding(start = 2.dp, end = 4.dp)
+                    .testTag("obsidian_brand"),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = brand,
-                    color = Color.White,
+                    color = Color.White.copy(alpha = 0.88f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.6.sp,
+                    letterSpacing = 2.2.sp,
                     maxLines = 1
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.65f),
-                    modifier = Modifier.size(14.dp)
                 )
             }
             ObsidianFlashButton(state, dispatch, enabled)
+            ObsidianHighlightChip(quick, onQuickEvent, enabled && !quick.locked)
         }
 
         // Right cluster: unified format/resolution glass capsule + circular settings button.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -220,19 +202,29 @@ internal fun ObsidianBar(
                 Box(
                     modifier = Modifier
                         .height(34.dp)
-                        .widthIn(min = 50.dp)
+                        .widthIn(min = 44.dp)
+                        .then(
+                            if (toggle.highlighted) {
+                                Modifier
+                                    .padding(2.dp)
+                                    .background(GlassSelectedFill, CircleShape)
+                                    .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .holdDetail("Sensor Mode (${toggle.label})", toggle.detail)
                         .testTag("obsidian_resolution")
                         .clickable(enabled = enabled && toggle.nextLensId != null, role = Role.Button) {
                             haptics.selection()
                             toggle.nextLensId?.let(onLens)
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = if (toggle.highlighted) 8.dp else 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = toggle.label,
-                        color = if (toggle.highlighted) CaptureColors.Accent else Color.White,
+                        color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -248,7 +240,7 @@ internal fun ObsidianBar(
                 Box(
                     modifier = Modifier
                         .height(34.dp)
-                        .widthIn(min = 48.dp)
+                        .widthIn(min = 42.dp)
                         .holdDetail(
                             "Output Format ($formatLabel)",
                             "Tap to cycle RAW (DNG), RAW+JPG, or JPG capture output."
@@ -258,7 +250,7 @@ internal fun ObsidianBar(
                             haptics.selection()
                             dispatch(CycleOutputFormat)
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -312,7 +304,7 @@ private fun ObsidianFlashButton(
     val flashMode = state.flashMode
     val lit = flashMode != FlashMode.Off
     val label = flashMode.label.uppercase()
-    val tint = if (lit) CaptureColors.Accent else Color.White.copy(alpha = 0.90f)
+    val tint = if (lit) Color.White else Color.White.copy(alpha = 0.90f)
     val flashInteraction = remember { MutableInteractionSource() }
     val flashPress = rememberLiquidPress(flashInteraction)
     Box(
@@ -328,7 +320,7 @@ private fun ObsidianFlashButton(
                 elevation = 3.dp
             )
             .clip(CircleShape)
-            .holdDetail("Flash ($label)", "Tap to cycle Off, Auto, and On. Hold briefly for continuous Torch.")
+            .holdDetail("Flash ($label)", "Cycle Off, Auto and On. Hold briefly for torch.")
             .testTag(CaptureTestTags.TOPBAR_FLASH)
             .semantics {
                 contentDescription = "Flash $label. Tap to change. Hold for the torch."
@@ -375,6 +367,79 @@ private fun ObsidianFlashButton(
                     .background(CaptureColors.Accent, CircleShape)
             )
         }
+    }
+}
+
+@Composable
+private fun ObsidianHighlightChip(
+    quick: ViewfinderQuickState,
+    onQuickEvent: (CaptureQuickEvent) -> Unit,
+    enabled: Boolean
+) {
+    val haptics = LocalCaptureHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress(interaction)
+    var lastNonHighMetering by remember { mutableStateOf(RawrMetering.Matrix) }
+    if (quick.rawrAeEnabled && quick.rawrAe.metering != RawrMetering.Highlight) {
+        lastNonHighMetering = quick.rawrAe.metering
+    }
+    var lastNonHighProtection by remember { mutableStateOf(HighlightProtection.Normal) }
+    if (!quick.rawrAeEnabled && quick.deviceAe.highlightProtection != HighlightProtection.High) {
+        lastNonHighProtection = quick.deviceAe.highlightProtection
+    }
+    val active = if (quick.rawrAeEnabled) {
+        quick.rawrAe.metering == RawrMetering.Highlight
+    } else {
+        quick.deviceAe.highlightProtection == HighlightProtection.High
+    }
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .liquidPressScale({ press.value })
+            .then(
+                if (active) Modifier
+                    .background(GlassSelectedFill, CircleShape)
+                    .border(0.9.dp, GlassSelectedBorder, CircleShape)
+                else Modifier.glass(
+                    CircleShape,
+                    style = GlassStyle.Chrome,
+                    pressProgress = { press.value },
+                    dock = true,
+                    elevation = 3.dp
+                )
+            )
+            .clip(CircleShape)
+            .holdDetail(
+                "Highlight Protection (HL)",
+                "One-tap highlight-weighted metering to prevent clipping bright skies and neon highlights."
+            )
+            .testTag("obsidian_hl")
+            .semantics { contentDescription = if (active) "Highlight metering on" else "Highlight metering off" }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button
+            ) {
+                haptics.selection()
+                if (quick.rawrAeEnabled) {
+                    val target = if (active) lastNonHighMetering else RawrMetering.Highlight
+                    onQuickEvent(CaptureQuickEvent.SetMetering(target))
+                } else {
+                    val target = if (active) lastNonHighProtection else HighlightProtection.High
+                    onQuickEvent(CaptureQuickEvent.SetHighlightProtection(target))
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "HL",
+            color = if (active) Color.White else Color.White.copy(alpha = 0.86f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
+            maxLines = 1
+        )
     }
 }
 
@@ -477,8 +542,8 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
             fontSize = 12.sp,
-            activeTextColor = accent,
-            inactiveTextColor = Color.White.copy(alpha = 0.80f),
+            activeTextColor = Color.White,
+            inactiveTextColor = Color.White.copy(alpha = 0.74f),
             role = Role.Button
         )
         Box(

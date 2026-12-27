@@ -6,18 +6,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.rawr.camera.model.CaptureUiState
+import com.rawr.camera.model.DiagnosticsTelemetry
 import com.rawr.camera.model.ExposureAppliedState
 import com.rawr.camera.model.WhiteBalanceMode
 
-/** The applied exposure and lens position the camera last reported. */
+/** The applied exposure, lens position, FPS and HAL/ZSL diagnostics the camera last reported. */
 internal data class LiveReadouts(
     val exposureApplied: ExposureAppliedState,
     val focusDiopters: Float?,
     val whiteBalanceTemperatureK: Int,
-    val whiteBalanceTint: Int
+    val whiteBalanceTint: Int,
+    val rawFps: Double? = null,
+    val viewfinderFps: Double? = null,
+    val diagnostics: DiagnosticsTelemetry = DiagnosticsTelemetry()
 )
 
-internal fun CaptureUiState.liveReadouts() = LiveReadouts(exposureApplied, focus.appliedFocusDiopters, whiteBalanceTemperatureK, whiteBalanceTint)
+internal fun CaptureUiState.liveReadouts() = LiveReadouts(
+    exposureApplied,
+    focus.appliedFocusDiopters,
+    whiteBalanceTemperatureK,
+    whiteBalanceTint,
+    rawFps,
+    viewfinderFps,
+    diagnostics
+)
 
 /**
  * The camera's applied exposure and lens position change with every capture result under auto exposure and focus.
@@ -39,7 +51,10 @@ internal fun CaptureUiState.mergedWith(live: LiveReadouts?): CaptureUiState {
         exposureApplied = live.exposureApplied,
         focus = focus.copy(appliedFocusDiopters = live.focusDiopters),
         whiteBalanceTemperatureK = if (auto) live.whiteBalanceTemperatureK else whiteBalanceTemperatureK,
-        whiteBalanceTint = if (auto) live.whiteBalanceTint else whiteBalanceTint
+        whiteBalanceTint = if (auto) live.whiteBalanceTint else whiteBalanceTint,
+        rawFps = live.rawFps,
+        viewfinderFps = live.viewfinderFps,
+        diagnostics = live.diagnostics
     )
 }
 
@@ -64,7 +79,10 @@ internal fun CaptureUiState.withoutLiveReadouts(): CaptureUiState {
         whiteBalanceTemperatureK = if (auto) WhiteBalanceMode.TEMP_DEFAULT_K else whiteBalanceTemperatureK,
         whiteBalanceTint = if (auto) 0 else whiteBalanceTint,
         autoWhiteBalanceTemperatureK = null,
-        autoWhiteBalanceTint = null
+        autoWhiteBalanceTint = null,
+        rawFps = null,
+        viewfinderFps = null,
+        diagnostics = DiagnosticsTelemetry()
     )
 }
 

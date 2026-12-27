@@ -92,6 +92,7 @@ enum class BackupSection(val id: String, val label: String, val description: Str
         private val perMapperTone = Regex("[a-z0-9]+Tone_[A-Za-z]+")
         private val captureKeys = setOf(
             "photo_aspect_id", "anti_flicker", "exposure_step", "flash_mode", "self_timer", "location_tagging",
+            "idle_power_save", "af_ready_shutter_gate",
             "ois_enabled", "max_post_gain_id", "persistent_engine_enabled", "viewfinder_divisor",
             "auto_min_fps_id", "camera2_noise_model_enabled", "prototype_lens_variants"
         )

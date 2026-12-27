@@ -57,6 +57,7 @@ import com.rawr.camera.ui.CaptureText
 import com.rawr.camera.ui.ContrastIcon
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.MutedLabelColor
+import com.rawr.camera.ui.holdDetail
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.Tune
 import com.rawr.camera.ui.icons.outlined.Visibility
@@ -161,7 +162,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 description = "Viewfinder controls",
                 active = on,
                 role = Role.Switch,
-                modifier = modifier,
+                modifier = modifier.holdDetail("Viewfinder Controls", "Toggle quick scrub pills along the bottom of the viewfinder."),
                 onClick = context.onToggleViewfinderControls
             ) {
                 GlowIcon(context, Icons.Outlined.Tune, on)
@@ -251,7 +252,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 tag = tag,
                 description = "Video resolution $resolution",
                 enabled = !context.videoLocked,
-                modifier = modifier,
+                modifier = modifier.holdDetail("Video Resolution", "Cycle between 1080p, 4K, and Open Gate recording resolution."),
                 onClick = { dispatch(CycleVideoResolution) }
             ) {
                 CaptureText(
@@ -264,7 +265,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
             tag = tag,
             description = "Video frame rate ${state.videoFps} fps",
             enabled = !context.videoLocked,
-            modifier = modifier,
+            modifier = modifier.holdDetail("Video Frame Rate", "Toggle video recording frame rate between 24 fps and 30 fps."),
             onClick = { dispatch(CycleVideoFps) }
         ) {
             CaptureText(
@@ -392,7 +393,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
         CaptureElement.Minimal -> CaptureButton(
             tag = tag,
             description = "Minimal controls: keep only the lenses and the shutter. Turn off from the Tools page.",
-            modifier = modifier,
+            modifier = modifier.holdDetail("Minimal Controls", "Hide extra buttons and keep only lenses and shutter. Re-enable in Tools."),
             onClick = { context.onQuickEvent(CaptureQuickEvent.SetArrangement(quick.arrangement.copy(minimal = true))) }
         ) {
             CaptureText("MIN", context.mutedLabel, state.orientation, overPreview = context.overPreview)
@@ -421,7 +422,7 @@ private fun SettingElement(
     CaptureButton(
         tag = CaptureTestTags.element(element),
         description = description,
-        modifier = modifier,
+        modifier = if (onHold == null) modifier.holdDetail(element.label, description) else modifier,
         enabled = enabled,
         active = if (role == Role.Switch) active else null,
         role = role,
@@ -461,7 +462,13 @@ private fun IconElement(
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    CaptureButton(tag = tag, description = description, modifier = modifier, enabled = enabled, onClick = onClick) {
+    CaptureButton(
+        tag = tag,
+        description = description,
+        modifier = modifier.holdDetail("Monitoring", "Open Waveform, Vectorscope, Focus Peaking, Zebras, and False Color."),
+        enabled = enabled,
+        onClick = onClick
+    ) {
         GlowIcon(context, icon, active)
     }
 }
@@ -488,7 +495,18 @@ private fun ChevronElement(
     modifier: Modifier
 ) {
     val enabled = context.quick.arrangement.pages(edge).isNotEmpty() && !(edge == DrawerEdge.Bottom && context.videoLocked)
-    CaptureButton(tag = tag, description = description, modifier = modifier, enabled = enabled, onClick = { context.onOpenDrawer(edge, null) }) {
+    val (title, detail) = if (edge == DrawerEdge.Top) {
+        "Top Drawer" to "Open Exposure, Image, Tools, and Customize controls."
+    } else {
+        "Bottom Drawer" to "Open Looks and quick bottom-drawer pages."
+    }
+    CaptureButton(
+        tag = tag,
+        description = description,
+        modifier = modifier.holdDetail(title, detail),
+        enabled = enabled,
+        onClick = { context.onOpenDrawer(edge, null) }
+    ) {
         DrawerChevronGlyph(up, if (enabled) DrawerChevronColor else DrawerChevronColor.copy(alpha = .4f))
     }
 }

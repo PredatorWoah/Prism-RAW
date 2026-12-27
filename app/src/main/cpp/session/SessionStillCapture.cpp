@@ -54,7 +54,8 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
     }
     const bool fullSize = camera->hasFullSizeCapture();
     // Flash: its own fresh frame (precapture + still, or M's single flash); it covers a long M shutter too.
-    const bool flash = !fullSize && camera->flashStillArmed();
+    const bool flashArmed = camera->flashStillArmed();
+    const bool flash = !fullSize && flashArmed;
     const auto longExposure = fullSize || flash ? std::nullopt : camera->deferredCaptureExposure();
     // A press while earlier stills still hold the capture budget (a 200 MP
     // frame is 382 MiB until saved) waits for it instead of being refused.
@@ -87,13 +88,16 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
     }
     // Long exposure: the viewfinder runs a shorter shutter, so the capture is
     // its own one-shot frame; wait for it instead of the next viewfinder frame.
-    // Flash: precapture (up to 1.5 s) + the still; an M flash at a long shutter adds
+    // Flash: precapture (up to 2.5 s) + the still; an M flash at a long shutter adds
     // its exposure.
     const auto flashWait = std::chrono::milliseconds(
         4500 + (flash ? camera->controlState().requestedExposureTimeNs / 1'000'000 : 0));
     // Armed before the request exists, so no viewfinder frame can slip in between (otherwise the photo
     // would be the first viewfinder frame after the press instead of the flash / long exposure frame).
     if (flash) capture_.single().expectOptimizedFrameForNextRequest(flashWait);
+    if (fullSize && flashArmed) {
+        capture_.single().expectOptimizedFrameForNextRequest(std::chrono::milliseconds(5000));
+    }
     if (longExposure)
         capture_.single().expectOptimizedFrameForNextRequest(
             std::chrono::milliseconds(longExposure->exposureTimeNs / 1'000'000 + 1000));
@@ -113,6 +117,7 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
                                          kFullSizeUltraPixels)
                 wait = std::chrono::milliseconds(8000);
         }
+        if (flashArmed) wait += std::chrono::milliseconds(3500);
         if (const auto exposure = camera->deferredCaptureExposure())
             wait += std::chrono::milliseconds(exposure->exposureTimeNs / 1'000'000);
         capture_.single().expectOptimizedFrame(requestId, wait);

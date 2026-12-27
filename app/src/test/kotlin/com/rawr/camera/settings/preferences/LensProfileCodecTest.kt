@@ -632,4 +632,16 @@ class LensProfileCodecTest {
         }
     }
 
+    @Test fun awbTintOffsetRoundTripsAndValidatesBounds() {
+        val neutral = LensProfile("L1", "0")
+        assertTrue(!lensJson(LensProfileCodec.encode(listOf(neutral))).getJSONObject("image").has("awbTintOffset"))
+
+        val shifted = LensProfile("L1", "0").image { copy(awbTintOffset = -9) }
+        roundTrips(shifted, shifted.image { copy(awbTintOffset = 15) })
+        assertTrue(validateLensProfile(shifted, emptyList()).isEmpty())
+        assertTrue(validateLensProfile(LensProfile("L1", "0").image { copy(awbTintOffset = 16) }, emptyList()).isNotEmpty())
+        rejectedV2("\"image\":{\"awbTintOffset\":16}")
+        rejectedV2("\"image\":{\"awbTintOffset\":-16}")
+    }
+
 }

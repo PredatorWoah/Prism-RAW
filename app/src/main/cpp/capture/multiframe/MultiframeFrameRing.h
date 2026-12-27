@@ -52,6 +52,10 @@ class MultiframeFrameRing {
 
     std::size_t frameCount() const;
     std::uint64_t usedBytes() const;
+    [[nodiscard]] rawr::zsl_ring::RawImageRing::Stats stats() const noexcept {
+        return ring_ ? ring_->stats() : rawr::zsl_ring::RawImageRing::Stats{};
+    }
+    [[nodiscard]] std::shared_ptr<rawr::zsl_ring::RawImageRing> ringHandle() const noexcept { return ring_; }
 
    private:
     bool observe(std::uint64_t timestampNs, const rawrcam::metadata::FrameMetadataSnapshot& metadata,

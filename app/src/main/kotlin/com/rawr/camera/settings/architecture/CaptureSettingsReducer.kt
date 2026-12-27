@@ -14,6 +14,14 @@ internal fun reduceCaptureSettings(
         state.withValues(state.values.copy(locationTagging = action.enabled))
     }
 
+    is SetIdlePowerSave -> {
+        state.withValues(state.values.copy(idlePowerSave = action.value))
+    }
+
+    is SetAfReadyShutterGate -> {
+        state.withValues(state.values.copy(afReadyShutterGate = action.enabled))
+    }
+
     is SetOisPreference -> {
         if (state.capabilities.oisSupported) {
             state.withValues(state.values.copy(oisEnabledPreference = action.enabled)).withApplication(

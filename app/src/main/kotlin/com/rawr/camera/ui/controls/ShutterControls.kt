@@ -311,7 +311,7 @@ internal fun Thumbnail(
                 .clip(shape)
                 .background(CaptureColors.KeyFill, shape)
                 .border(width = borderWidth, color = borderColor, shape = shape)
-                .captureCombinedClickable(shape = shape, enabled = enabled, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
+                .captureCombinedClickable(shape = shape, enabled = enabled, onClick = onClick, onLongClickLabel = "Open Rextone Lab", onLongClick = onLongClick)
                 .semantics {
                     role = Role.Button
                     contentDescription =

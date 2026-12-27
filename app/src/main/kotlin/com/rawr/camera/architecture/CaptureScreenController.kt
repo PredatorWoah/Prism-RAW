@@ -11,6 +11,8 @@ interface CaptureScreenController : AutoCloseable {
 
     fun dispatch(action: CaptureAction)
 
+    fun setIdlePowerSaveActive(active: Boolean) {}
+
     override fun close() = Unit
 }
 

@@ -265,7 +265,7 @@ bool CameraRequestPipeline::captureAfTrigger(CameraSessionDriver* session, const
     // Flash: under an AE flash mode the camera lights the LED for a tap's AF scan, a good focus
     // assist. The repeating request already carries the flash AE mode while Auto / On is set; the tap's copy
     // restates it so the scan lights the LED whatever the repeating request holds.
-    if (control.flashMode == 1 || control.flashMode == 2) {
+    if (!control.capabilities.hasFullSizeCapture && (control.flashMode == 1 || control.flashMode == 2)) {
         RequestEntry aeMode{};
         if (request->get(ACAMERA_CONTROL_AE_MODE, &aeMode) == ACAMERA_OK && aeMode.count == 1 && aeMode.data.u8 &&
             aeMode.data.u8[0] != ACAMERA_CONTROL_AE_MODE_OFF) {

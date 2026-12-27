@@ -63,7 +63,8 @@ data class ViewfinderQuickState(
     val lensVariants: Map<String, String> = emptyMap(),
     val arrangement: ControlArrangement = ControlArrangement.Default,
     /** The saved MEM places. */
-    val memSlots: List<com.rawr.camera.mem.MemSlot?> = emptyList()
+    val memSlots: List<com.rawr.camera.mem.MemSlot?> = emptyList(),
+    val idlePowerSave: com.rawr.camera.settings.model.IdlePowerSave = com.rawr.camera.settings.model.IdlePowerSave.Off
 ) {
     val rawrAeEnabled: Boolean get() = rawrAe.enabled
     val metering: RawrMetering get() = rawrAe.metering
@@ -84,6 +85,7 @@ internal fun SettingsValues.toViewfinderQuickState(
         lensVariants = lensVariants,
         arrangement = controlArrangement,
         memSlots = memSlots,
+        idlePowerSave = idlePowerSave,
         dcps = (lensProfiles ?: deviceDefaults).map { DcpQuickState(it.name, it.image.availableDcps, it.image.dcp?.file) },
         levelMeterEnabled = levelMeterEnabled,
         rawrAe = rawrAe,

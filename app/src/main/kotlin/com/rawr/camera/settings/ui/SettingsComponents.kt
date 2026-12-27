@@ -24,7 +24,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import com.rawr.camera.i18n.tr
+import com.rawr.camera.ui.PrismBlue
+import com.rawr.camera.ui.PrismPink
+import com.rawr.camera.ui.PrismViolet
+import com.rawr.camera.ui.holdDetail
 import com.rawr.camera.ui.liquidPressScale
+import com.rawr.camera.ui.prismGlassFillBrush
+import com.rawr.camera.ui.prismTrackBrush
 import com.rawr.camera.ui.rememberLiquidPress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -278,12 +284,18 @@ internal fun SettingsRow(
 ) {
     val tag = controlTag("row", title, testTag)
     val compact = LocalCompactControls.current
+    val hintDetail = remember(title, value, supportingText) {
+        supportingText?.takeIf { it.isNotBlank() }
+            ?: value?.takeIf { it.isNotBlank() }?.let { "Current setting: $it. Tap to open or adjust." }
+            ?: "Configure $title."
+    }
     CompositionLocalProvider(LocalSettingsControlTag provides tag) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .settingsHighlight(title)
+                .holdDetail(title, hintDetail)
                 .testTag(tag)
                 .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .heightIn(min = if (compact) 40.dp else SettingsRowMinHeight)
@@ -361,8 +373,8 @@ internal fun SettingsSelectionRow(
     testTag: String? = null,
     onClick: () -> Unit
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent
-    Box(Modifier.fillMaxWidth().background(bg)) {
+    val bgModifier = if (selected) Modifier.background(prismGlassFillBrush(0.60f)) else Modifier
+    Box(Modifier.fillMaxWidth().then(bgModifier)) {
         SettingsRow(
             title = title,
             supportingText = supportingText,
@@ -477,11 +489,17 @@ internal fun StandaloneNumericSliderRow(
     LaunchedEffect(currentStepIndex) { lastHapticStep = currentStepIndex }
     val tag = controlTag("slider", label, testTag)
     val compact = LocalCompactControls.current
+    val hintDetail = remember(label, supportingText, defaultValue) {
+        supportingText?.takeIf { it.isNotBlank() }
+            ?: if (defaultValue != null) "Drag to adjust $label. Double-tap the label to reset."
+            else "Drag to adjust $label."
+    }
 
     CompositionLocalProvider(LocalSettingsControlTag provides tag) {
     Column(
         Modifier.fillMaxWidth()
             .settingsHighlight(label)
+            .holdDetail(label, hintDetail)
             .testTag(tag)
             .padding(
                 start = if (compact) 0.dp else SettingsSliderHorizontalPadding,
@@ -702,8 +720,9 @@ private fun SettingsSliderTrack(
             val track = androidx.compose.ui.graphics.Brush.horizontalGradient(colours, startX = inset, endX = size.width - inset)
             drawLine(track, Offset(inset, y), Offset(size.width - inset, y), 4.dp.toPx(), StrokeCap.Round, alpha = if (enabled) 1f else .4f)
         } else {
+            val trackBrush = prismTrackBrush(if (enabled) 1f else 0.38f)
             drawLine(inactive, Offset(inset, y), Offset(size.width - inset, y), stroke, StrokeCap.Round)
-            drawLine(active, Offset(inset, y), Offset(x, y), stroke, StrokeCap.Round)
+            drawLine(trackBrush, Offset(inset, y), Offset(x, y), stroke, StrokeCap.Round)
         }
         if (defaultValue != null) {
             val dx = inset + ((defaultValue - minimum) / (maximum - minimum)).coerceIn(0f, 1f) * (size.width - inset * 2)
@@ -714,12 +733,14 @@ private fun SettingsSliderTrack(
             drawCircle(Color.White, 6.dp.toPx(), Offset(x, y))
         } else if (compactTrack) {
             drawCircle(active, 5.dp.toPx(), Offset(x, y))
-        } else drawRoundRect(
-            active,
-            topLeft = Offset(x - 2.dp.toPx(), y - 10.dp.toPx()),
-            size = Size(4.dp.toPx(), 20.dp.toPx()),
-            cornerRadius = CornerRadius(2.dp.toPx())
-        )
+        } else {
+            drawRoundRect(
+                Color.White,
+                topLeft = Offset(x - 2.dp.toPx(), y - 10.dp.toPx()),
+                size = Size(4.dp.toPx(), 20.dp.toPx()),
+                cornerRadius = CornerRadius(2.dp.toPx())
+            )
+        }
     }
 }
 
@@ -865,7 +886,6 @@ internal fun CompactSegments(
     val compact = LocalCompactControls.current
     val tag = controlTag("seg", labels.joinToString("_"))
     val haptics = LocalSettingsHaptics.current
-    val accent = MaterialTheme.colorScheme.primary
     val count = labels.size
     val selectedIndex = labels.indices.firstOrNull { isSelected(it) } ?: -1
     val thumbPos by animateFloatAsState(
@@ -899,13 +919,14 @@ internal fun CompactSegments(
                         val pillSize = Size(cellW, pillH)
                         val alphaScale = if (enabled) 1f else 0.45f
                         drawRoundRect(
-                            brush = Brush.verticalGradient(
+                            brush = Brush.linearGradient(
                                 listOf(
-                                    accent.copy(alpha = 0.28f * alphaScale),
-                                    accent.copy(alpha = 0.16f * alphaScale)
+                                    PrismViolet.copy(alpha = 0.30f * alphaScale),
+                                    PrismPink.copy(alpha = 0.21f * alphaScale),
+                                    PrismBlue.copy(alpha = 0.26f * alphaScale)
                                 ),
-                                startY = inset,
-                                endY = inset + pillH
+                                start = Offset(pillLeft, inset),
+                                end = Offset(pillLeft + cellW, inset + pillH)
                             ),
                             topLeft = Offset(pillLeft, inset),
                             size = pillSize,
@@ -914,9 +935,9 @@ internal fun CompactSegments(
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 listOf(
-                                    accent.copy(alpha = 0.80f * alphaScale),
-                                    Color.White.copy(alpha = 0.14f * alphaScale),
-                                    accent.copy(alpha = 0.35f * alphaScale)
+                                    PrismViolet.copy(alpha = 0.92f * alphaScale),
+                                    PrismPink.copy(alpha = 0.80f * alphaScale),
+                                    PrismBlue.copy(alpha = 0.88f * alphaScale)
                                 ),
                                 start = Offset(pillLeft, inset),
                                 end = Offset(pillLeft + cellW, inset + pillH)
@@ -924,7 +945,7 @@ internal fun CompactSegments(
                             topLeft = Offset(pillLeft, inset),
                             size = pillSize,
                             cornerRadius = corner,
-                            style = Stroke(width = 0.85.dp.toPx())
+                            style = Stroke(width = 1.0.dp.toPx())
                         )
                     }
                 } else {
@@ -954,7 +975,6 @@ internal fun CompactSegments(
 /** Standalone Liquid Glass capsule pill for wrapped chip groups (film stocks, presets). */
 @Composable
 internal fun CompactPill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
     val haptics = LocalSettingsHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val press = rememberLiquidPress(interaction)
@@ -965,8 +985,8 @@ internal fun CompactPill(text: String, selected: Boolean, modifier: Modifier = M
             .liquidPressScale({ press.value }, maxScale = 1.05f)
             .lightweightGlass(
                 shape = CircleShape,
-                fillColor = if (selected) accent.copy(alpha = 0.22f) else Color(0xCC1A1B21),
-                accentRim = if (selected) accent.copy(alpha = 0.88f) else null,
+                fillColor = Color(0xCC1A1B21),
+                prismSelected = selected,
                 pressProgress = { press.value }
             )
             .selectable(
@@ -986,7 +1006,7 @@ internal fun CompactPill(text: String, selected: Boolean, modifier: Modifier = M
             tr(text),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) accent else Color.White.copy(alpha = 0.86f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1003,13 +1023,11 @@ private fun CompactSegmentCell(
     horizontalPadding: Dp = 6.dp,
     onClick: () -> Unit
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     val interaction = remember { MutableInteractionSource() }
     val pillModifier = if (paintOwnPill && selected) {
         Modifier.lightweightGlass(
             shape = CircleShape,
-            fillColor = primary.copy(alpha = 0.24f),
-            accentRim = primary.copy(alpha = 0.82f),
+            prismSelected = true,
             enabled = enabled
         )
     } else {
@@ -1036,7 +1054,7 @@ private fun CompactSegmentCell(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = when {
                 !enabled -> Color.White.copy(alpha = 0.36f)
-                selected -> primary
+                selected -> Color.White
                 else -> Color.White.copy(alpha = 0.78f)
             },
             maxLines = 1,

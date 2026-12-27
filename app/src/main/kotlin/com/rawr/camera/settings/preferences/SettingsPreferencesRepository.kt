@@ -487,6 +487,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             imageTone = legacyTone,
             selfTimer = enumOrDefault(p[Keys.selfTimer], d.selfTimer),
             flashMode = enumOrDefault(p[Keys.flashMode], d.flashMode).let { if (it == FlashMode.Torch) FlashMode.Off else it },
+            idlePowerSave = enumOrDefault(p[Keys.idlePowerSave], d.idlePowerSave),
+            afReadyShutterGate = p[Keys.afReadyShutterGate] ?: d.afReadyShutterGate,
             locationTagging = p[Keys.locationTagging] ?: d.locationTagging,
             oisEnabledPreference = p[Keys.ois] ?: d.oisEnabledPreference,
             antiFlicker = enumOrDefault(p[Keys.antiFlicker], d.antiFlicker),
@@ -717,6 +719,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.selfTimer] = v.selfTimer.name
         // Torch keeps the LED lit, so it is never saved: the next launch starts with the flash off.
         p[Keys.flashMode] = (if (v.flashMode == FlashMode.Torch) FlashMode.Off else v.flashMode).name
+        p[Keys.idlePowerSave] = v.idlePowerSave.name
+        p[Keys.afReadyShutterGate] = v.afReadyShutterGate
         p[Keys.locationTagging] = v.locationTagging
         p[Keys.ois] = v.oisEnabledPreference
         p[Keys.antiFlicker] = v.antiFlicker.name
@@ -1040,6 +1044,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val jpegChromaSubsamplingId = stringPreferencesKey("jpeg_chroma_subsampling_id")
         val selfTimer = stringPreferencesKey("self_timer")
         val flashMode = stringPreferencesKey("flash_mode")
+        val idlePowerSave = stringPreferencesKey("idle_power_save")
+        val afReadyShutterGate = booleanPreferencesKey("af_ready_shutter_gate")
         val locationTagging = booleanPreferencesKey("location_tagging")
         val ois = booleanPreferencesKey("ois_enabled")
         val antiFlicker = stringPreferencesKey("anti_flicker")

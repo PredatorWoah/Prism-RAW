@@ -90,6 +90,7 @@ struct CameraContextMetadata {
     StaticColorCalibration color{};
     // The lens profile's colour matrix choice (LensRoute::colourMatrix): "auto", "hal" or "dng".
     std::string colourMatrix = "auto";
+    int32_t awbTintOffset = 0;
     std::array<float, 2> sensorPhysicalSizeMm{0.0f, 0.0f};
     std::vector<float> availableFocalLengthsMm;
     std::vector<float> availableApertures;

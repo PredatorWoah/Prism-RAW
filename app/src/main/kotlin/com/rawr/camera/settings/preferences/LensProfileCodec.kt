@@ -11,6 +11,8 @@ import com.rawr.camera.settings.model.CAMERA_WORKAROUNDS
 import com.rawr.camera.settings.model.COMPANION_FALLBACKS
 import com.rawr.camera.settings.model.isBufferUsage
 import com.rawr.camera.settings.model.GATE_HOLDS
+import com.rawr.camera.settings.model.LENS_AWB_TINT_MAX
+import com.rawr.camera.settings.model.LENS_AWB_TINT_MIN
 import com.rawr.camera.settings.model.REQUEST_DEFAULTS
 import com.rawr.camera.settings.model.SESSION_PARAMS_POLICIES
 import com.rawr.camera.settings.model.EXTENDED_ISO_MAX
@@ -383,6 +385,7 @@ internal object LensProfileCodec {
             objectField(image, "distortion")
             choice(image, "mirror", LensMirror.entries.map { it.wireName })
             choice(image, "colourMatrix", LensColourMatrix.entries.map { it.wireName })
+            number(image, "awbTintOffset", LENS_AWB_TINT_MIN.toDouble()..LENS_AWB_TINT_MAX.toDouble(), true)
         }
     }
 
@@ -487,6 +490,7 @@ internal object LensProfileCodec {
                 i.distortion?.let { put("distortion", JSONObject(it)) }
                 if (i.mirror != LensMirror.None) put("mirror", i.mirror.wireName)
                 if (i.colourMatrix != LensColourMatrix.Auto) put("colourMatrix", i.colourMatrix.wireName)
+                if (i.awbTintOffset != 0) put("awbTintOffset", i.awbTintOffset)
                 if (i.dcpProfiles.isNotEmpty() && dcpDir == null) {
                     put("dcpProfiles", JSONArray().apply {
                         i.dcpProfiles.distinctBy { it.file }.forEach { put(JSONObject().put("file", it.file).put("name", it.name)) }
@@ -634,6 +638,7 @@ internal object LensProfileCodec {
                 distortion = image?.optJSONObject("distortion")?.toString(),
                 mirror = LensMirror.fromWire(image?.optString("mirror")),
                 colourMatrix = LensColourMatrix.fromWire(image?.optString("colourMatrix")),
+                awbTintOffset = image?.optInt("awbTintOffset", 0)?.coerceIn(LENS_AWB_TINT_MIN, LENS_AWB_TINT_MAX) ?: 0,
                 dcp = image?.optJSONObject("dcp")?.let { d ->
                     d.optString("file").takeIf { DcpFileStore.isFileName(it) }?.let { BundledDcpProfiles.reference(it, d.optString("name")) }
                 },

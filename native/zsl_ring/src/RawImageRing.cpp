@@ -19,8 +19,25 @@ RawImageRing::RawImageRing(VkPhysicalDevice p, VkDevice d, std::uint32_t w, std:
         clear();
         throw;
     }
+    std::lock_guard<std::mutex> l(mutex_);
+    publishStatsLocked();
 }
 RawImageRing::~RawImageRing() { clear(); }
+void RawImageRing::publishStatsLocked() noexcept {
+    const std::uint32_t capacity = static_cast<std::uint32_t>(entries_.size());
+    std::uint32_t ready = 0;
+    std::uint32_t pinned = 0;
+    for (const auto& e : entries_) {
+        if (e.occupied && e.ready) ++ready;
+        if (e.occupied && e.pins > 0) ++pinned;
+    }
+    const std::uint32_t free = capacity > pinned ? (capacity - pinned) : 0u;
+    statCapacity_.store(capacity, std::memory_order_relaxed);
+    statReady_.store(ready, std::memory_order_relaxed);
+    statPinned_.store(pinned, std::memory_order_relaxed);
+    statFree_.store(free, std::memory_order_relaxed);
+    statUsedBytes_.store(usedBytes_, std::memory_order_relaxed);
+}
 std::uint32_t RawImageRing::memoryType(std::uint32_t bits, VkMemoryPropertyFlags flags) const {
     VkPhysicalDeviceMemoryProperties p{};
     vkGetPhysicalDeviceMemoryProperties(physical_, &p);
@@ -156,6 +173,7 @@ std::optional<RawImageRef> RawImageRing::recordPushWith(VkCommandBuffer c, RawFr
     e.occupied = true;
     e.ready = false;
     next_ = (chosen + 1) % entries_.size();
+    publishStatsLocked();
     return e.ref;
 }
 void RawImageRing::discardUnsubmitted(RawFrameId id) noexcept {
@@ -164,6 +182,7 @@ void RawImageRing::discardUnsubmitted(RawFrameId id) noexcept {
         if (entry.occupied && !entry.ready && entry.pins == 0 && entry.ref.frameId == id) {
             entry.occupied = false;
             entry.ref = {};
+            publishStatsLocked();
             return;
         }
     }
@@ -175,6 +194,7 @@ void RawImageRing::markReady(RawFrameId id) noexcept {
             e.ready = true;
             break;
         }
+    publishStatsLocked();
 }
 std::size_t RawImageRing::frameCount() const {
     std::lock_guard<std::mutex> l(mutex_);
@@ -195,6 +215,7 @@ RawImageRing::Snapshot::~Snapshot() {
                 --e.pins;
                 break;
             }
+    impl_->ring->publishStatsLocked();
 }
 std::vector<RawImageRef> RawImageRing::Snapshot::refs() const {
     std::vector<RawImageRef> r;
@@ -228,6 +249,7 @@ void RawImageRing::Snapshot::release(RawFrameId id) noexcept {
             break;
         }
     impl_->ids.erase(it);
+    impl_->ring->publishStatsLocked();
 }
 std::unique_ptr<RawImageRing::Snapshot> RawImageRing::snapshot(std::size_t maxFrames) {
     std::lock_guard<std::mutex> l(mutex_);
@@ -245,6 +267,7 @@ std::unique_ptr<RawImageRing::Snapshot> RawImageRing::snapshot(std::size_t maxFr
         ++e->pins;
         p->ids.push_back(e->ref.frameId);
     }
+    publishStatsLocked();
     return std::unique_ptr<Snapshot>(new Snapshot(std::move(p)));
 }
 void RawImageRing::clear() noexcept {
@@ -252,5 +275,6 @@ void RawImageRing::clear() noexcept {
     for (auto& e : entries_) destroyEntry(e);
     entries_.clear();
     usedBytes_ = 0;
+    publishStatsLocked();
 }
 }  // namespace rawr::zsl_ring

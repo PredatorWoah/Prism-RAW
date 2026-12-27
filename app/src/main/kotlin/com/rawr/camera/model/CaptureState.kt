@@ -231,7 +231,9 @@ data class CaptureUiState(
     val fullSizeBinnedStills: Long = 0L,
     val fullSizeBurstsToSingle: Long = 0L,
     /** Post-shutter capture presses native has not armed yet (hold starts at the press). */
-    val bracketHoldPresses: Int = 0
+    val bracketHoldPresses: Int = 0,
+    /** Live HAL & ZSL ring telemetry shown inside ObsidianDiagnosticsSheet. */
+    val diagnostics: DiagnosticsTelemetry = DiagnosticsTelemetry()
 ) {
     /** From the shutter press until the post-shutter frames are in: the user should hold still. */
     val bracketHoldActive: Boolean

@@ -46,6 +46,10 @@ data class SetSelfTimer(val value: SelfTimer) : SettingsApplicationAction
 
 data class SetLocationTagging(val enabled: Boolean) : SettingsApplicationAction
 
+data class SetIdlePowerSave(val value: IdlePowerSave) : SettingsApplicationAction
+
+data class SetAfReadyShutterGate(val enabled: Boolean) : SettingsApplicationAction
+
 data class SetOisPreference(val enabled: Boolean) : SettingsApplicationAction
 
 data class SetAntiFlicker(val value: AntiFlicker) : SettingsApplicationAction

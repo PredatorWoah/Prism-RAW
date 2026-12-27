@@ -53,6 +53,7 @@ internal data class SettingsSearchEntry(
 internal val settingsSearchEntries: List<SettingsSearchEntry> by lazy {
     SettingsSearchIndexData.ENTRIES.mapNotNull { row ->
         val section = SettingsSection.entries.firstOrNull { it.name == row[1] } ?: return@mapNotNull null
+        if (section == SettingsSection.VideoEncoder) return@mapNotNull null
         SettingsSearchEntry(title = row[0], section = section, path = row[2], isPage = row[0] == section.title)
     }
 }

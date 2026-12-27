@@ -296,6 +296,9 @@ data class LensRequest(
     val defaults: String = "rawr"
 )
 
+const val LENS_AWB_TINT_MIN = -15
+const val LENS_AWB_TINT_MAX = 15
+
 data class LensImage(
     /** Black/white levels of the lens; a stream can override them. */
     val levels: LensLevels = LensLevels(),
@@ -310,6 +313,8 @@ data class LensImage(
     val mirror: LensMirror = LensMirror.None,
     /** Which camera-to-sRGB matrix renders the lens: Auto, the camera's own (HAL) or the DNG colour spec. */
     val colourMatrix: LensColourMatrix = LensColourMatrix.Auto,
+    /** Per-lens Green (-15) to Magenta (+15) AWB tint offset for cross-lens colour matching. */
+    val awbTintOffset: Int = 0,
     /** Camera profile (.dcp) replacing the camera's colour; null for the camera's own. */
     val dcp: LensDcp? = null,
     val exposure: LensExposure = LensExposure(),
@@ -469,6 +474,9 @@ fun validateLensProfile(lens: LensProfile, others: List<LensProfile>): List<Stri
     if (layout.photoOutput != "full" && layout.photoBlock != 4 && layout.photoBlock != 1)
         add("Reduced photo output needs a Bayer or 4×4 photo CFA")
     if (layout.photoOutput == "half" && layout.photoBlock != 1) add("Half photo output needs a Bayer photo CFA")
+    if (lens.image.awbTintOffset !in LENS_AWB_TINT_MIN..LENS_AWB_TINT_MAX) {
+        add("AWB tint offset must be between $LENS_AWB_TINT_MIN and $LENS_AWB_TINT_MAX")
+    }
     validateLevels(lens.image.levels)?.let { add(it) }
     lens.vendorKeys.forEach { key -> validateVendorKey(key)?.let { add(it) } }
     if (session.cameraApi !in CAMERA_API_CHOICES) add("Unknown camera API ${session.cameraApi}")

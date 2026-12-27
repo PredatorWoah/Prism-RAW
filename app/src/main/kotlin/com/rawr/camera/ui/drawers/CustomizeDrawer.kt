@@ -119,6 +119,16 @@ private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, on
             onChange(arrangement.copy(groupLenses = it == 0))
         }
         Hairline()
+        SegmentedRow("lens_labels", "Lens labels", listOf("Zoom", "mm"), if (arrangement.focalLengthLabels) 1 else 0, enabled = true, contained = true,
+            hintDetail = "Display camera lenses as magnification ratios (0.6×, 1×, 3.5×) or 35mm-equivalent focal lengths (15mm, 23mm, 85mm).") {
+            onChange(arrangement.copy(focalLengthLabels = it == 1))
+        }
+        Hairline()
+        SegmentedRow("viewfinder_hud", "Viewfinder HUD", listOf("Off", "On"), if (arrangement.viewfinderHud) 1 else 0, enabled = !arrangement.minimal, contained = true,
+            hintDetail = "Show or hide the floating Liquid Glass telemetry capsule at the top of the live viewfinder.") {
+            onChange(arrangement.copy(viewfinderHud = it == 1))
+        }
+        Hairline()
         SegmentedRow("shutter_spacing", "Shutter spacing", ShutterSpacing.entries.map { it.label }, arrangement.shutterSpacing.ordinal,
             enabled = true, contained = true,
             hintDetail = "Adjust spacing around the shutter cluster for tighter or wider one-handed reach.") { onChange(arrangement.copy(shutterSpacing = ShutterSpacing.entries[it])) }
@@ -181,7 +191,7 @@ private fun SectionLabel(text: String) {
 
 /** The accent colour, as a row of swatches; the chosen one is ringed. */
 @Composable
-private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
+internal fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -189,27 +199,33 @@ private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CaptureText("Accent", LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
-        Column(Modifier.weight(1f)) { GlowColor.entries.chunked(8).forEach { row ->
+        CaptureText("Accent", LabelColor, modifier = Modifier.width(84.dp), maxLines = 2, emphasized = true)
+        Column(Modifier.weight(1f)) { GlowColor.entries.chunked(9).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             row.forEach { color ->
                 val active = color == selected
+                val swatchModifier = if (color == GlowColor.Prism) {
+                    Modifier.background(com.rawr.camera.ui.prismTrackBrush(), CircleShape)
+                } else {
+                    Modifier.background(Color(color.argb), CircleShape)
+                }
                 CaptureButton(
                     tag = CaptureTestTags.panelItem("glow_${color.id}"),
                     description = "${color.label} accent",
                     active = active,
                     role = Role.RadioButton,
-                    modifier = Modifier.size(width = 26.dp, height = 40.dp),
+                    modifier = Modifier.weight(1f).height(38.dp).holdDetail(color.label, "Set this accent color for active controls."),
                     onClick = { onSelect(color) }
                 ) {
                     Box(
                         Modifier.size(20.dp)
                             .then(if (active) Modifier.border(1.5.dp, LabelColor, CircleShape) else Modifier)
                             .padding(if (active) 3.dp else 2.dp)
-                            .background(Color(color.argb), CircleShape)
+                            .then(swatchModifier)
                     )
                 }
             }
+            repeat(9 - row.size) { Spacer(Modifier.weight(1f)) }
         }
         } }
     }

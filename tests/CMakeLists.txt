@@ -262,6 +262,8 @@ rawr_test(dcp_profile_test
   "${RAWR_ROOT}/tests/native/dcp_profile_test.cpp"
   "${APP}/color/DcpProfile.cpp"
   "${APP}/color/ColorMath.cpp")
+rawr_test(x300_routes_test "${RAWR_ROOT}/tests/native/x300_routes_test.cpp")
+
 rawr_test(camera_profile_test
   "${RAWR_ROOT}/tests/native/camera_profile_test.cpp"
   "${APP}/camera/CameraRouting.cpp"

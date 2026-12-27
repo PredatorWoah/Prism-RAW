@@ -102,7 +102,7 @@ class PersistentSettingsController(
 
             is SetChoice -> reduceChoiceSettings(state, action)
 
-            is SetSelfTimer, is SetLocationTagging, is SetOisPreference,
+            is SetSelfTimer, is SetLocationTagging, is SetIdlePowerSave, is SetAfReadyShutterGate, is SetOisPreference,
             is SetAntiFlicker, is SetExposureStep,
             is SetHighlightProtection, is SetAutoKeyExposure, is SetLocalTone, is SetControlSurfaceStyle,
             is SetGridMode, is SetZebra, is SetViewfinderDivisor, is SetLevelMeter, is SetLensProfiles -> reduceCaptureSettings(state, action)

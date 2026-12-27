@@ -83,6 +83,7 @@ enum class DrawerPage(val id: String, val label: String) {
  * [argb] is a packed 0xAARRGGBB colour.
  */
 enum class GlowColor(val id: String, val label: String, val argb: Long) {
+    Prism("prism", "Prism", 0xFFC4A7FF),
     Ember("ember", "Ember", 0xFFEA5A43),
     /** The deep pure red of a classic camera badge. */
     SignalRed("signal_red", "Signal red", 0xFFE3000F),
@@ -177,7 +178,7 @@ data class ControlArrangement(
     val video: Map<ControlSlot, CaptureElement> = DefaultVideo,
     val topDrawer: List<DrawerPage> = DefaultTopDrawer,
     val bottomDrawer: List<DrawerPage> = DefaultBottomDrawer,
-    val glow: GlowColor = GlowColor.Ember,
+    val glow: GlowColor = GlowColor.Prism,
     val glowStyle: GlowStyle = GlowStyle.Soft,
     val groupLenses: Boolean = true,
     val viewfinderControls: Boolean = false,
@@ -195,6 +196,10 @@ data class ControlArrangement(
     val drawerArrows: Boolean = true,
     /** The thin readout strip under the tray. */
     val monitorStrip: Boolean = true,
+    /** Floating Liquid Glass telemetry capsule at the top of the live viewfinder. */
+    val viewfinderHud: Boolean = true,
+    /** Show lens rail stops as 35mm-equivalent focal lengths instead of zoom ratios. */
+    val focalLengthLabels: Boolean = false,
     val minimal: Boolean = false
 ) {
     val exposureStyle: ExposureStyle
@@ -341,6 +346,8 @@ data class ControlArrangement(
         .put("galleryPlace", galleryPlace.id)
         .put("drawerArrows", drawerArrows)
         .put("monitorStrip", monitorStrip)
+        .put("viewfinderHud", viewfinderHud)
+        .put("focalLengthLabels", focalLengthLabels)
         .put("minimal", minimal)
         .toString()
 
@@ -384,7 +391,7 @@ data class ControlArrangement(
                 }
                 ControlArrangement(
                     photo, video, top, bottom,
-                    glow = GlowColor.fromId(root.optString("glow")) ?: GlowColor.Ember,
+                    glow = GlowColor.fromId(root.optString("glow")) ?: GlowColor.Prism,
                     glowStyle = GlowStyle.fromId(root.optString("glowStyle")) ?: GlowStyle.Soft,
                     groupLenses = root.optBoolean("groupLenses", true),
                     viewfinderControls = root.optBoolean("viewfinderControls", false),
@@ -400,6 +407,8 @@ data class ControlArrangement(
                     galleryPlace = GalleryPlace.fromId(root.optString("galleryPlace")) ?: GalleryPlace.Footer,
                     drawerArrows = root.optBoolean("drawerArrows", true),
                     monitorStrip = root.optBoolean("monitorStrip", true),
+                    viewfinderHud = root.optBoolean("viewfinderHud", true),
+                    focalLengthLabels = root.optBoolean("focalLengthLabels", false),
                     minimal = root.optBoolean("minimal", false)
                 )
             }.getOrDefault(Default)

@@ -1,6 +1,5 @@
 package com.rawr.camera.settings.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,10 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +44,7 @@ import com.rawr.camera.settings.model.SelfTimer
 import com.rawr.camera.settings.model.SettingsUiState
 import com.rawr.camera.ui.GlassStyle
 import com.rawr.camera.ui.glass
+import com.rawr.camera.ui.holdDetail
 import com.rawr.camera.ui.liquidPressScale
 import com.rawr.camera.ui.rememberLiquidPress
 
@@ -57,7 +55,6 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
     val zebra = OverlayMode.RawHighlights in v.armedOverlays
     val delay = v.selfTimer
     val shape = remember { RoundedCornerShape(20.dp) }
-    val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             "Grid" to grid,
@@ -65,11 +62,7 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
             "Zebra" to zebra,
             "Timer" to (delay != SelfTimer.Off)
         ).forEach { (name, active) ->
-            val ink by animateColorAsState(if (active) Color.Black else Color.White, label = "quickInk")
-            val tileTint by animateColorAsState(
-                if (active) accent.copy(alpha = 0.94f) else Color.Transparent,
-                label = "quickTint"
-            )
+            val ink = if (active) Color.White else Color.White.copy(alpha = 0.78f)
             val interaction = remember { MutableInteractionSource() }
             val press = rememberLiquidPress(interaction)
             Column(
@@ -80,12 +73,13 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
                     .glass(
                         shape = shape,
                         source = null,
-                        style = if (active) GlassStyle.Tinted else GlassStyle.Chrome,
-                        tint = tileTint,
+                        style = GlassStyle.Chrome,
+                        selected = active,
                         pressProgress = { press.value },
                         elevation = 0.dp
                     )
                     .clip(shape)
+                    .holdDetail(name, quickTileHint(name))
                     .testTag("settings_quick_" + name.lowercase())
                     .semantics { selected = active }
                     .clickable(
@@ -152,4 +146,11 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
             }
         }
     }
+}
+
+private fun quickTileHint(name: String): String = when (name) {
+    "Grid" -> "Toggle the Rule of Thirds framing grid overlay on the live viewfinder."
+    "Level" -> "Show or hide the electronic horizon and tilt level indicator."
+    "Zebra" -> "Highlight clipped raw sensor highlights with warning stripes during framing."
+    else -> "Cycle shutter self-timer countdown delay (Off, 3s, 5s, 10s)."
 }

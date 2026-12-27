@@ -254,6 +254,7 @@ struct LensRoute {
     // ships one calibration for both lights, else the DNG's), "hal" (the camera's colour transform of each
     // frame) or "dng" (the DNG colour spec from the camera's calibration).
     std::string colourMatrix = "auto";
+    int32_t awbTintOffset = 0;
     std::string dcpPath;
     color::DcpProfilePtr dcp;
     std::string dcpError;

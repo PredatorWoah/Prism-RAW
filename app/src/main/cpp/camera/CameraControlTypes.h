@@ -153,6 +153,8 @@ struct CameraControlCapabilities {
     bool keepTemplateRegions = false;
     // No request clears an entry the template set (CameraWorkarounds::keepTemplateEntries).
     bool keepTemplateEntries = false;
+    // True when the active lens captures full-size stills through a dedicated capture stream.
+    bool hasFullSizeCapture = false;
     // Continuous AF follows the first detected face. Off on vivo-gated routes:
     // moving or clearing the region there crashes the same AF publisher.
     bool faceAfSteering = true;
@@ -190,6 +192,8 @@ struct CameraControlState {
     // place so the pre-flash and the still meter the same area. Does not change the request's AE mode (the
     // repeating request holds the flash AE mode for as long as Auto / On is set).
     bool flashSequence = false;
+    // Per-still flash override carried onto full-size capture requests (0 off, 1 SINGLE, 2 TORCH).
+    uint8_t stillFlashMode = 0;
     FocusControlMode focusMode = FocusControlMode::Continuous;
     bool tapAfActive = false;
     uint64_t focusRequestId = 0;

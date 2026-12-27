@@ -16,7 +16,6 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.monitorProjection
-import com.rawr.camera.ui.controls.VideoControlState
 import com.rawr.camera.ui.viewfinder.ExposureMonitor
 
 @Composable
@@ -25,12 +24,11 @@ fun CaptureScreen(
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier,
     preview: CapturePreview = CapturePreview(),
-    monitor: @Composable () -> Unit = { ExposureMonitor(state.monitorProjection()) },
     renderProfiles: RenderProfileQuickState = RenderProfileQuickState(),
     onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     latestImageUri: Uri? = null,
-    onOpenLatestImage: () -> Unit = {},
+    onGalleryChanged: () -> Unit = {},
     onOpenRenderer: () -> Unit = {},
     onOpenFilmSimSettings: () -> Unit = {},
     onOpenRextone: () -> Unit = {},
@@ -40,17 +38,15 @@ fun CaptureScreen(
     onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit = {},
-    startInFullControls: Boolean = false
+    onIdlePowerSaveChanged: (Boolean) -> Unit = {}
 ) {
     val haptics = rememberCaptureHaptics()
-    val accent = if (quick.arrangement.glow == com.rawr.camera.model.GlowColor.Ember) Sun
+    val accent = if (quick.arrangement.glow == com.rawr.camera.model.GlowColor.Prism) PrismAccent
         else Color(quick.arrangement.glow.argb)
     val reflection = androidx.compose.runtime.remember { GlassCamera() }
     CaptureScaleProvider {
     CompositionLocalProvider(
-        LocalGlass provides if (state.captureMode == com.rawr.camera.model.CaptureMode.Photo) reflection else null,
+        LocalGlass provides reflection,
         LocalControlSurfaceStyle provides state.controlSurfaceStyle,
         LocalCaptureHaptics provides haptics,
         LocalCaptureAccent provides accent,
@@ -61,16 +57,14 @@ fun CaptureScreen(
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = CaptureColors.AccentSoft)) {
         Surface(modifier.fillMaxSize(), color = Color.Black) {
             PhysicalCaptureLayout(
-                    startInFullControls = startInFullControls,
                 state = state,
                 dispatch = dispatch,
                 preview = preview,
-                monitor = monitor,
                 renderProfiles = renderProfiles,
                 onSelectRenderProfile = onSelectRenderProfile,
                 onOpenSettings = onOpenSettings,
                 latestImageUri = latestImageUri,
-                onOpenLatestImage = onOpenLatestImage,
+                onGalleryChanged = onGalleryChanged,
                 onOpenRenderer = onOpenRenderer,
                 onOpenFilmSimSettings = onOpenFilmSimSettings,
                 onOpenRextone = onOpenRextone,
@@ -80,8 +74,7 @@ fun CaptureScreen(
                 onFilmEvent = onFilmEvent,
                 quick = quick,
                 onQuickEvent = onQuickEvent,
-                videoControls = videoControls,
-                onToggleVideoRecording = onToggleVideoRecording,
+                onIdlePowerSaveChanged = onIdlePowerSaveChanged,
                 modifier =
                     Modifier
                         .fillMaxSize()

@@ -159,7 +159,7 @@ internal fun MemPage(context: DrawerContext) {
                 tag = tag("slot_${index + 1}"),
                 description = "MEM ${index + 1}${slot.name.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()}. Tap to apply.",
                 enabled = usable, active = active,
-                modifier = Modifier.fillMaxWidth().heightIn(min = RowMinHeight),
+                modifier = Modifier.fillMaxWidth().heightIn(min = RowMinHeight).holdDetail("MEM ${index + 1}", "Recall this saved shooting setup."),
                 onClick = {
                     // The highlighted place is the confirmation; the line speaks only when something was not exact.
                     applier.apply(slot, state, looks, rawrAe)?.let { result ->
@@ -173,13 +173,13 @@ internal fun MemPage(context: DrawerContext) {
                 // Two visible buttons: the "i" shows everything stored, the pencil changes the slot (a long press does too).
                 CaptureButton(
                     tag = tag("info_${index + 1}"), description = "Show every setting stored in MEM ${index + 1}",
-                    enabled = usable, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).size(44.dp), onClick = toggleDetails
+                    enabled = usable, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).size(44.dp).holdDetail("Details", "Review the settings saved here."), onClick = toggleDetails
                 ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = MutedLabelColor, modifier = Modifier.align(Alignment.Center).size(20.dp))
                 }
                 CaptureButton(
                     tag = tag("edit_${index + 1}"), description = "Edit MEM ${index + 1}: save here, rename or delete",
-                    enabled = usable, modifier = Modifier.align(Alignment.CenterEnd).size(44.dp), onClick = toggleActions
+                    enabled = usable, modifier = Modifier.align(Alignment.CenterEnd).size(44.dp).holdDetail("Edit", "Save, rename or delete this preset."), onClick = toggleActions
                 ) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, tint = MutedLabelColor, modifier = Modifier.align(Alignment.Center).size(20.dp))
                 }

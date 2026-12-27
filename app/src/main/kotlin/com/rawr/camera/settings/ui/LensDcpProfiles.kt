@@ -22,6 +22,7 @@ import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.DeleteOutline
 import com.rawr.camera.ui.icons.rounded.DragHandle
 import sh.calvin.reorderable.ReorderableColumn
+import kotlin.math.roundToInt
 
 /** One summary on the settings page; profile selection and management share a compact picker. */
 @Composable
@@ -34,7 +35,8 @@ internal fun LensDcpProfiles(
     onImport: () -> Unit,
     onMove: (Int, Int) -> Unit = { _, _ -> },
     onSort: (Boolean) -> Unit = {},
-    onColourMatrix: (LensColourMatrix) -> Unit = {}
+    onColourMatrix: (LensColourMatrix) -> Unit = {},
+    onAwbTintOffset: (Int) -> Unit = {}
 ) {
     var open by remember { mutableStateOf(false) }
     val haptics = LocalSettingsHaptics.current
@@ -51,6 +53,27 @@ internal fun LensDcpProfiles(
             optionText = { it.detail },
             testTag = lensEditorTag("colourMatrix"),
             onSelect = onColourMatrix
+        )
+        SettingDivider()
+        StandaloneNumericSliderRow(
+            identity = lensEditorTag("awbTintOffset"),
+            label = "AWB Tint Offset",
+            supportingText = "Fine-tune green ↔ magenta white balance tint for this lens to match the 1× sensor. RAW DNG pixels stay untouched.",
+            minimum = -15f,
+            maximum = 15f,
+            step = 1f,
+            decimals = 0,
+            value = image.awbTintOffset.toFloat(),
+            defaultValue = 0f,
+            valueFormatter = { v ->
+                val n = v.roundToInt()
+                when {
+                    n > 0 -> "+$n M"
+                    n < 0 -> "$n G"
+                    else -> "Neutral"
+                }
+            },
+            onValueChange = { onAwbTintOffset(it.roundToInt().coerceIn(-15, 15)) }
         )
         SettingDivider()
         SettingsRow(

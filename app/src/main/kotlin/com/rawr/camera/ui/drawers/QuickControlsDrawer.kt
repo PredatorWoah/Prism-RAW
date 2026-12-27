@@ -104,13 +104,13 @@ internal fun PanelShell(
                 tag = closeTag,
                 description = "Close ${title.lowercase()}",
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(38.dp)
                     .background(TileColor, CircleShape)
                     .border(0.75.dp, GlassTileBorder, CircleShape)
                     .holdDetail("Close", "Dismiss the current panel or drawer."),
                 onClick = onClose
             ) {
-                Icon(Icons.Outlined.Close, null, Modifier.size(18.dp), tint = LabelColor)
+                Icon(Icons.Outlined.Close, null, Modifier.size(17.dp), tint = LabelColor)
             }
         }
         content()
@@ -207,18 +207,19 @@ internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) 
             if (activePage == pages.lastIndex) scroll.animateScrollTo(scroll.maxValue)
             else if (activePage == 0) scroll.animateScrollTo(0)
         }
-        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            val tabShape = RoundedCornerShape(14.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            val tabShape = RoundedCornerShape(13.dp)
             pages.forEachIndexed { index, page ->
                 val active = index == activePage
+                val title = if (page == DrawerPage.Tools) "Quick" else page.label
                 CaptureButton(
                     tag = CaptureTestTags.panelItem("page_${page.id}"),
-                    description = "${page.label} page",
+                    description = "$title page",
                     active = active,
                     role = Role.Tab,
                     modifier = Modifier
-                        .height(42.dp)
-                        .widthIn(min = 44.dp)
+                        .height(36.dp)
+                        .widthIn(min = 40.dp)
                         .then(
                             if (active) Modifier
                                 .background(GlassSelectedFill, tabShape)
@@ -231,8 +232,8 @@ internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) 
                     onClick = { onPage(index) }
                 ) {
                     CaptureText(
-                        page.label, if (active) LabelColor else MutedLabelColor,
-                        modifier = Modifier.padding(horizontal = 10.dp), size = 14, emphasized = active
+                        title, if (active) LabelColor else MutedLabelColor,
+                        modifier = Modifier.padding(horizontal = 5.dp), size = 12, emphasized = active
                     )
                 }
             }
@@ -343,7 +344,7 @@ internal fun CaptureDrawer(
                     Modifier.fillMaxWidth().testTag(CaptureTestTags.EDIT_PANEL)
                         .then(if (tallest > 0 || fixedHeight) Modifier.fillMaxHeight() else Modifier.height(280.dp + customizeExtra))
                         .verticalScroll(remember(context.editSlot) { ScrollState(0) }),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // The longest page to build, and it never sets the drawer's height, so it is built once the drawer has
                     // finished sliding open (or as soon as it is asked for) instead of in the frame that opens it.
@@ -367,7 +368,7 @@ internal fun CaptureDrawer(
                 Column(
                     Modifier.fillMaxWidth().onSizeChanged { noteHeight(it.height) }
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) { DrawerPageContent(page, context) }
             }
         }
@@ -376,16 +377,16 @@ internal fun CaptureDrawer(
 }
 
 @Composable
-private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
+internal fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
     val state = context.state
     when (page) {
         DrawerPage.Exposure -> QuickExposurePage(
             state, context.dispatch, context.quick, context.onQuickEvent, context.onSelectExposureMode
         )
-        DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
+        DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = true)
         DrawerPage.Tools -> QuickToolsPage(
             state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
-            context.onOpenRenderer,
+            context.onOpenRenderer, context.onOpenRextone,
             minimal = context.quick.arrangement.minimal,
             onToggleMinimal = {
                 context.onQuickEvent(CaptureQuickEvent.SetArrangement(context.quick.arrangement.copy(minimal = !context.quick.arrangement.minimal)))
@@ -464,18 +465,11 @@ private fun QuickExposurePage(
     ) { onQuickEvent(CaptureQuickEvent.SetAntiFlicker(AntiFlicker.entries[it])) }
     // Photo: the flash for stills (auto and on fire it for one fresh frame, torch keeps the LED lit so merge keeps
     // working). Video: the torch. A lens without a flash ignores both.
-    if (state.captureMode == CaptureMode.Video) {
-        SegmentedRow(
-            "torch", "Torch", listOf("Off", "On"), if (state.videoTorch) 1 else 0, true,
-            hintDetail = "Keep the rear LED illuminated continuously while framing or recording video."
-        ) { dispatch(SetVideoTorch(it == 1)) }
-    } else {
-        val flashModes = com.rawr.camera.settings.model.FlashMode.entries
-        SegmentedRow(
-            "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true,
-            hintDetail = "Cycle stills flash between Off, Auto, On, or continuous Torch."
-        ) { dispatch(SetFlashMode(flashModes[it])) }
-    }
+    val flashModes = com.rawr.camera.settings.model.FlashMode.entries
+    SegmentedRow(
+        "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true,
+        hintDetail = "Cycle stills flash between Off, Auto, On, or continuous Torch."
+    ) { dispatch(SetFlashMode(flashModes[it])) }
 }
 
 @Composable
@@ -623,12 +617,13 @@ private fun QuickToolsPage(
     onOpenMonitoring: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRenderer: () -> Unit,
+    onOpenRextone: () -> Unit,
     minimal: Boolean,
     onToggleMinimal: () -> Unit
 ) {
     val gridLabel = when (state.grid) {
         GridMode.Off -> "Off"
-        GridMode.Thirds -> "Thirds"
+        GridMode.Thirds -> "3 × 3"
         GridMode.FourByFour -> "4 × 4"
         GridMode.Cross -> "Cross"
     }
@@ -669,7 +664,8 @@ private fun QuickToolsPage(
             hintDetail = "Hide extra viewfinder readouts and sliders for an unobstructed live frame.",
             onClick = onToggleMinimal
         )
-        Spacer(Modifier.weight(1f))
+        QuickTile("rextone", "Rextone Lab", Modifier.weight(1f), enabled = !videoLocked,
+            hintDetail = "Edit the tone and color of your active look.", onClick = onOpenRextone)
     }
 }
 
@@ -704,7 +700,7 @@ internal fun SegmentedRow(
     onSelect: (Int) -> Unit
 ) {
     val choices: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEachIndexed { index, option ->
                 val active = index == selected
                 val segShape = RoundedCornerShape(10.dp)
@@ -714,7 +710,7 @@ internal fun SegmentedRow(
                     active = active,
                     role = Role.RadioButton,
                     enabled = enabled && optionEnabled(index),
-                    modifier = Modifier.weight(1f).height(36.dp)
+                    modifier = Modifier.weight(1f).height(34.dp)
                         .then(
                             if (active) Modifier
                                 .background(GlassSelectedFill, segShape)
@@ -722,10 +718,21 @@ internal fun SegmentedRow(
                             else Modifier
                         ),
                     onClick = { onSelect(index) }
-                ) { CaptureText(option, if (active) LabelColor else MutedLabelColor, emphasized = active, fit = true) }
+                ) {
+                    CaptureText(
+                        option,
+                        if (active) LabelColor else MutedLabelColor,
+                        size = 11,
+                        emphasized = active,
+                        fit = true,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
             }
         }
     }
+    val useStacked = stacked || options.size >= 5 || label.length > 13 ||
+        (options.size >= 4 && options.any { it.length >= 6 })
     val frame = Modifier.fillMaxWidth()
         .then(
             if (contained) Modifier
@@ -735,15 +742,26 @@ internal fun SegmentedRow(
         )
         .then(if (hintTitle != null && hintDetail != null) Modifier.holdDetail(hintTitle, hintDetail) else Modifier)
         .alpha(if (enabled) 1f else .4f)
-    if (stacked) {
-        Column(frame.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
-            CaptureText(label, LabelColor, maxLines = 1, emphasized = true, fit = true)
-            Spacer(Modifier.height(4.dp))
+    if (useStacked) {
+        Column(frame.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            CaptureText(
+                label, MutedLabelColor,
+                size = 11, maxLines = 1, emphasized = true, fit = true,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+            Spacer(Modifier.height(6.dp))
             choices(Modifier.fillMaxWidth())
         }
     } else {
-        Row(frame.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CaptureText(label, LabelColor, modifier = Modifier.width(labelWidth), maxLines = 2, emphasized = true, fit = true)
+        Row(
+            frame.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CaptureText(
+                label, LabelColor,
+                modifier = Modifier.width(maxOf(labelWidth, 104.dp)),
+                size = 12, maxLines = 1, emphasized = true, fit = true
+            )
             choices(Modifier.weight(1f))
         }
     }
@@ -795,17 +813,13 @@ internal fun AspectPalette(
     onClose: () -> Unit,
     modifier: Modifier
 ) {
-    val video = state.captureMode == CaptureMode.Video
     class Choice(val id: String, val label: String, val group: String, val apply: () -> Unit)
-    val choices =
-        if (video) com.rawr.camera.video.VideoAspect.entries.map { a ->
-            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetVideoAspect(a)) }
-        } else com.rawr.camera.model.PhotoAspect.entries.map { a ->
-            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetPhotoAspect(a)) }
-        }
-    val groups = if (video) com.rawr.camera.video.VideoAspect.groups else com.rawr.camera.model.PhotoAspect.groups
-    val selected = if (video) state.videoAspect.id else state.photoAspect.id
-    PanelShell(if (video) "Video aspect ratio" else "Photo aspect ratio", CaptureTestTags.ASPECT_PANEL, onClose, modifier) {
+    val choices = com.rawr.camera.model.PhotoAspect.entries.map { a ->
+        Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetPhotoAspect(a)) }
+    }
+    val groups = com.rawr.camera.model.PhotoAspect.groups
+    val selected = state.photoAspect.id
+    PanelShell("Photo aspect ratio", CaptureTestTags.ASPECT_PANEL, onClose, modifier) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 262.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -822,8 +836,7 @@ internal fun AspectPalette(
                                 choice.label,
                                 Modifier.weight(1f).holdDetail(
                                     "Aspect ${choice.label}",
-                                    if (video) "Set video recording frame aspect ratio to ${choice.label}."
-                                    else "Crop JPEG output aspect ratio to ${choice.label} (RAW DNG keeps full sensor)."
+                                    "Crop JPEG output aspect ratio to ${choice.label} (RAW DNG keeps full sensor)."
                                 ),
                                 active = choice.id == selected
                             ) {
@@ -930,7 +943,7 @@ internal fun QuickTile(
         active = active,
         enabled = enabled,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 50.dp)
             .then(
                 if (selected) Modifier
                     .background(GlassSelectedFill, TileShape)
@@ -943,11 +956,11 @@ internal fun QuickTile(
         onClick = onClick
     ) {
         Column(
-            Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            CaptureText(label, if (enabled) LabelColor else MutedLabelColor, maxLines = 2)
-            if (detail != null) CaptureText(detail, MutedLabelColor, size = 10)
+            CaptureText(label, if (enabled) LabelColor else MutedLabelColor, size = 12, maxLines = 1, emphasized = true, fit = true)
+            if (detail != null) CaptureText(detail, MutedLabelColor, size = 10, maxLines = 1, fit = true)
         }
     }
 }

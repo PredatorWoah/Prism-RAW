@@ -48,6 +48,7 @@ import com.rawr.camera.ui.GlassSelectedBorder
 import com.rawr.camera.ui.GlassSelectedFill
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.controls.PreviewLabelMuted
+import com.rawr.camera.ui.holdDetail
 
 /*
  * The rows the Look drawer and the look strip share. A look can be deep (film: sections, subsections, controls, and
@@ -103,12 +104,14 @@ internal fun LookTab(
         description = if (changed) "$description, changed" else description,
         active = active,
         role = role,
-        modifier = modifier.height(height).then(
-            if (active && !overPreview && !underline) Modifier
-                .background(GlassSelectedFill, RoundedCornerShape(10.dp))
-                .border(0.8.dp, GlassSelectedBorder, RoundedCornerShape(10.dp))
-            else Modifier
-        ),
+        modifier = modifier.height(height)
+            .then(
+                if (active && !overPreview && !underline) Modifier
+                    .background(GlassSelectedFill, RoundedCornerShape(10.dp))
+                    .border(0.8.dp, GlassSelectedBorder, RoundedCornerShape(10.dp))
+                else Modifier
+            )
+            .then(if (onHold == null) Modifier.holdDetail(label, "Select $label.") else Modifier),
         onClick = onClick,
         onHold = onHold, holdLabel = holdLabel
     ) {
@@ -332,11 +335,13 @@ internal fun LookParamsBlock(
 internal fun UndoRedoButtons(source: LookSource, tagPrefix: String, height: Dp) {
     if (source.canUndo) CaptureButton(
         tag = CaptureTestTags.panelItem("${tagPrefix}undo"), description = "Undo the last look change",
-        modifier = Modifier.height(height).width(36.dp), onClick = source.undo
+        modifier = Modifier.height(height).width(36.dp).holdDetail("Undo Look Edit", "Revert the last tone or look change."),
+        onClick = source.undo
     ) { StripIcon(UndoIcon) }
     if (source.canRedo) CaptureButton(
         tag = CaptureTestTags.panelItem("${tagPrefix}redo"), description = "Redo the look change",
-        modifier = Modifier.height(height).width(36.dp), onClick = source.redo
+        modifier = Modifier.height(height).width(36.dp).holdDetail("Redo Look Edit", "Re-apply the undone tone or look change."),
+        onClick = source.redo
     ) { StripIcon(RedoIcon) }
 }
 
@@ -357,7 +362,7 @@ private fun LookBackButton(tagPrefix: String, overPreview: Boolean, height: Dp, 
         tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
         description = "Back to the controls",
         role = Role.Button,
-        modifier = Modifier.height(height),
+        modifier = Modifier.height(height).holdDetail("Back", "Return to the Look controls row."),
         onClick = onClick
     ) {
         if (overPreview) CaptureText("‹ Back", LabelColor, size = 11, emphasized = true, overPreview = true, modifier = Modifier.padding(horizontal = 10.dp).align(Alignment.Center))

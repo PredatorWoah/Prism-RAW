@@ -10,7 +10,8 @@ class SettingsSearchTest {
     @Test fun generatedIndexHoldsPagesAndOptions() {
         assertTrue(settingsSearchEntries.size > 50, "index too small: ${settingsSearchEntries.size}")
         assertTrue(settingsSearchEntries.any { it.isPage && it.section == SettingsSection.Denoise })
-        assertTrue(settingsSearchEntries.any { !it.isPage && it.section == SettingsSection.VideoEncoder })
+        assertTrue(settingsSearchEntries.any { !it.isPage && it.section == SettingsSection.Dng })
+        assertTrue(settingsSearchEntries.none { it.section == SettingsSection.VideoEncoder })
     }
 
     @Test fun pageNamedLikeTheQueryComesFirst() {

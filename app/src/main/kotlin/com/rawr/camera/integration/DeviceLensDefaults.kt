@@ -16,6 +16,10 @@ data class DeviceCameraProfile(
 /** This device's built-in lenses (native built-in camera profile); the Lens settings start from these. */
 object DeviceLensDefaults {
     val profiles: List<DeviceCameraProfile> by lazy {
+        if (android.os.Build.MODEL == "V2515" && JSONObject(NativePreviewEngine().builtInCameraProfile()).optString("id") == "vivo_x300_global_v2515") {
+            return@lazy listOf(DeviceCameraProfile("vivo_x300_global_v2515", "vivo X300 Global",
+                "Experimental RAW lenses from the rear Camera2 inventory", true, lenses))
+        }
         NativePreviewEngine().deviceCameraProfiles().toList().chunked(5).map { record ->
             DeviceCameraProfile(record[0], record[1], record[2], record[3].toBoolean(),
                 BundledDcpProfiles.defaults(record[0], LensProfileCodec.decode(record[4]).orEmpty()))

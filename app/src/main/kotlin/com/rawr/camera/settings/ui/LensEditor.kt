@@ -252,6 +252,7 @@ internal fun LensEditorScreen(state: SettingsUiState, lensName: String?, dispatc
             importing = importingDcp,
             error = dcpError,
             onColourMatrix = { draft = draft.image { copy(colourMatrix = it) } },
+            onAwbTintOffset = { draft = draft.image { copy(awbTintOffset = it) } },
             onSelect = { file -> draft = draft.image { selectDcp(file) }; dcpError = null },
             onRemove = { file -> draft = draft.image { removeDcp(file) }; dcpError = null },
             onImport = { dcpPicker.launchPicker(context, arrayOf("*/*")) },

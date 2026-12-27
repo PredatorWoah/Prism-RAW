@@ -345,6 +345,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
             diag("CAMERA_COLOR_PLACEHOLDER_UNRESOLVED cameraId=" + route.cameraId + " lens=" + route.lensId);
     }
     parsed->colourMatrix = route.colourMatrix;
+    parsed->awbTintOffset = route.awbTintOffset;
     if (route.dcp) {
         if (auto calibration = color::dcpColorCalibration(*route.dcp)) {
             parsed->color = *calibration;
@@ -1124,6 +1125,17 @@ bool CameraDeviceSession::captureFullSize(CameraRequestPipeline& pipeline, const
         const uint8_t intent = captureStillTemplate_ ? ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE
                                                      : ACAMERA_CONTROL_CAPTURE_INTENT_PREVIEW;
         (void)request->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent);
+        if (control.stillFlashMode == ACAMERA_FLASH_MODE_SINGLE) {
+            const uint8_t single = ACAMERA_FLASH_MODE_SINGLE;
+            (void)request->setU8(ACAMERA_FLASH_MODE, 1, &single);
+        } else if (control.stillFlashMode == ACAMERA_FLASH_MODE_TORCH) {
+            const uint8_t torch = ACAMERA_FLASH_MODE_TORCH;
+            (void)request->setU8(ACAMERA_FLASH_MODE, 1, &torch);
+            if (control.flashTorchLevel > 1) {
+                const int32_t level = control.flashTorchLevel;
+                (void)request->setI32(ACAMERA_FLASH_STRENGTH_LEVEL, 1, &level);
+            }
+        }
         // Keep the preview's OIS mode on the fresh still template: its implicit
         // default can move the optical framing when the full-size mode returns.
         RequestEntry ois{};
@@ -1320,6 +1332,17 @@ bool CameraDeviceSession::captureFullSizeInPhotoSession(std::unique_lock<std::mu
     return pipeline.captureBracket(session_.get(), base, control, exposures, tagId, [&](CameraRequest* request) {
         const uint8_t intent = ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
         (void)request->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent);
+        if (control.stillFlashMode == ACAMERA_FLASH_MODE_SINGLE) {
+            const uint8_t single = ACAMERA_FLASH_MODE_SINGLE;
+            (void)request->setU8(ACAMERA_FLASH_MODE, 1, &single);
+        } else if (control.stillFlashMode == ACAMERA_FLASH_MODE_TORCH) {
+            const uint8_t torch = ACAMERA_FLASH_MODE_TORCH;
+            (void)request->setU8(ACAMERA_FLASH_MODE, 1, &torch);
+            if (control.flashTorchLevel > 1) {
+                const int32_t level = control.flashTorchLevel;
+                (void)request->setI32(ACAMERA_FLASH_STRENGTH_LEVEL, 1, &level);
+            }
+        }
         // A fresh session has no AF history: continuous AF would scan again. The stills take the lens distance the
         // viewfinder had (control.stillFocusDistance), or the template's focus when there is none.
         if (control.stillFocusDistance && std::isfinite(*control.stillFocusDistance)) {

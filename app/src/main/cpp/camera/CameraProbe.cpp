@@ -14,6 +14,8 @@
 #include <set>
 
 #include "camera/CameraDiscovery.h"
+#include "camera/X300Routes.h"
+#include "camera/CameraRouting.h"
 #include "camera/CameraProfileJson.h"
 #include "camera/CameraMetadataTags.h"
 #include "geometry/RawGeometry.h"
@@ -232,6 +234,52 @@ std::string failure(const std::string& error) {
 }
 
 }  // namespace
+
+CameraProfile probeGlobalX300() {
+    CameraProfile profile{"vivo_x300_global_v2515", {}};
+    ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
+    if (!manager) return profile;
+    const auto visible = enumeratedCameraIds(manager.get());
+    std::vector<X300Candidate> candidates;
+    auto inspect = [&](const std::string& id, const std::string& parent, const ACameraMetadata* chars) {
+        const auto facing = entry(chars, ACAMERA_LENS_FACING);
+        const auto focal = entry(chars, ACAMERA_LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        const auto size = entry(chars, ACAMERA_SENSOR_INFO_PHYSICAL_SIZE);
+        const auto configs = entry(chars, ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS);
+        if (!facing || facing->data.u8[0] != ACAMERA_LENS_FACING_BACK || !focal || !size ||
+            size->count < 2 || !configs) return;
+        const auto diagonal = std::hypot(size->data.f[0], size->data.f[1]);
+        if (!(diagonal > 0)) return;
+        X300Candidate lens{id, parent, focal->data.f[0] * 43.27 / diagonal,
+                           visible.count(parent.empty() ? id : parent) != 0, {}};
+        for (uint32_t i = 0; i + 3 < configs->count; i += 4) {
+            const auto* v = configs->data.i32 + i;
+            if (v[3] != ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT ||
+                (v[0] != AIMAGE_FORMAT_RAW16 && v[0] != AIMAGE_FORMAT_RAW10)) continue;
+            lens.streams.push_back({v[0] == AIMAGE_FORMAT_RAW16 ? geometry::RawPixelFormat::Raw16 : geometry::RawPixelFormat::Raw10,
+                                    uint32_t(v[1]), uint32_t(v[2])});
+        }
+        candidates.push_back(std::move(lens));
+    };
+    for (const auto& id : cameraDiscoveryCandidates(manager.get())) {
+        const auto camera = characteristics(manager.get(), id);
+        if (!camera) continue;
+        inspect(id, "", camera.get());
+        for (const auto& physical : physicalIds(camera.get())) {
+            const auto sensor = characteristics(manager.get(), physical);
+            if (sensor) inspect(physical, id, sensor.get());
+        }
+    }
+    for (const auto& raw : x300Routes(candidates)) {
+        LensRoute lens;
+        lens.lensId = raw.label;
+        lens.cameraId = raw.camera;
+        lens.physicalCameraId = raw.physical;
+        lens.preferredStream = {raw.raw.format, raw.raw.width, raw.raw.height};
+        profile.lenses.push_back(std::move(lens));
+    }
+    return profile;
+}
 
 std::string probeCamerasJson() {
     ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);

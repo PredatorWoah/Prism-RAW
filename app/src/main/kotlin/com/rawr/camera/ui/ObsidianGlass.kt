@@ -103,9 +103,47 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-// Apple iOS dark-mode Camera yellow.
-internal val Sun = Color(0xFFFFD60A)
+// Prism iridescent spectrum (cool-violet -> orchid-pink -> crystalline sky-blue).
+internal val PrismViolet = Color(0xFF9B7BFF)
+internal val PrismPink = Color(0xFFF472B6)
+internal val PrismBlue = Color(0xFF5CC8FF)
+// Luminous lavender accent replacing yellow for high-contrast icons/markers/badges.
+internal val PrismAccent = Color(0xFFC4A7FF)
+internal val Sun = PrismAccent
 internal val LocalGlass = staticCompositionLocalOf<GlassCamera?> { null }
+
+internal fun prismGlassBorderBrush(alphaScale: Float = 1f): Brush {
+    val a = alphaScale.coerceIn(0f, 1f)
+    return Brush.linearGradient(
+        colors = listOf(
+            PrismViolet.copy(alpha = 0.92f * a),
+            PrismPink.copy(alpha = 0.80f * a),
+            PrismBlue.copy(alpha = 0.90f * a)
+        )
+    )
+}
+
+internal fun prismGlassFillBrush(alphaScale: Float = 1f): Brush {
+    val a = alphaScale.coerceIn(0f, 1f)
+    return Brush.linearGradient(
+        colors = listOf(
+            PrismViolet.copy(alpha = 0.25f * a),
+            PrismPink.copy(alpha = 0.17f * a),
+            PrismBlue.copy(alpha = 0.22f * a)
+        )
+    )
+}
+
+internal fun prismTrackBrush(alphaScale: Float = 1f): Brush {
+    val a = alphaScale.coerceIn(0f, 1f)
+    return Brush.horizontalGradient(
+        colors = listOf(
+            Color(0xFF835CF6).copy(alpha = a),
+            Color(0xFFE0529D).copy(alpha = a),
+            Color(0xFF3BA8F6).copy(alpha = a)
+        )
+    )
+}
 
 internal enum class GlassStyle { Clear, Frosted, Chrome, Tinted }
 
@@ -122,6 +160,7 @@ internal class GlassCamera {
     var thumbnailReaders = 0
     var dockReaders = 0
     var ambient by mutableStateOf<BitmapShader?>(null)
+    var idlePowerSave by mutableStateOf(false)
 
     fun needsFrame(): Boolean {
         if (thumbnailReaders > 0) return true
@@ -137,8 +176,8 @@ private fun Bitmap.clampedShader() = BitmapShader(this, Shader.TileMode.CLAMP, S
     setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
 }
 
-private const val SampleWidth = 240
-private const val SampleHeight = 320
+private const val SampleWidth = 160
+private const val SampleHeight = 214
 private const val DefaultLightAngle = -2.3561945f // -135 deg (top-left overhead)
 
 @Composable
@@ -175,7 +214,8 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
         val destination = android.graphics.Rect(0, 0, 8, 6)
         val canvases = swatches.map { android.graphics.Canvas(it) }
         var activeIndex = 0
-        val callback = Handler(Looper.getMainLooper())
+        val copyThread = android.os.HandlerThread("PrismGlassCopy").apply { start() }
+        val callback = Handler(copyThread.looper)
         val loc = IntArray(2)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
@@ -197,14 +237,19 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         val nextBounds = IntSize(view.width, view.height)
                         val nextIndex = 1 - activeIndex
                         val back = if (tintOnly) swatches[nextIndex] else bitmaps[nextIndex]
+                        val needDockTint = detail && target.dockReaders > 0
                         val ok = withContext(Dispatchers.Default) {
-                            suspendCancellableCoroutine<Boolean> { cont ->
+                            val copied = suspendCancellableCoroutine<Boolean> { cont ->
                                 try {
                                     PixelCopy.request(surface, back, { cont.resume(it == PixelCopy.SUCCESS) }, callback)
                                 } catch (_: IllegalArgumentException) {
                                     cont.resume(false)
                                 }
                             }
+                            if (copied && needDockTint) {
+                                canvases[nextIndex].drawBitmap(back, null, destination, paint)
+                            }
+                            copied
                         }
                         if (ok) {
                             activeIndex = nextIndex
@@ -214,9 +259,6 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                                 target.frame = shaders[activeIndex]
                                 target.thumbnail = imageBitmaps[activeIndex]
                                 target.frameVersion++
-                                if (target.dockReaders > 0) {
-                                    canvases[activeIndex].drawBitmap(back, null, destination, paint)
-                                }
                             } else {
                                 target.frame = null
                                 target.thumbnail = null
@@ -227,12 +269,13 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         target.frame = null
                         target.thumbnail = null
                     }
-                    delay(if (tintOnly) 130 else 48)
+                    delay(if (tintOnly) 120 else if (target.idlePowerSave) 200 else 40)
                 }
             } finally {
                 target.ambient = null
                 target.frame = null
                 target.thumbnail = null
+                copyThread.quitSafely()
             }
         }
     }
@@ -264,7 +307,7 @@ internal fun rememberLiquidPress(interactionSource: InteractionSource): State<Fl
     val pressed by interactionSource.collectIsPressedAsState()
     return animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 560f),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
         label = "liquidPress"
     )
 }
@@ -290,7 +333,7 @@ internal fun Modifier.glass(
 ): Modifier {
     val position = remember { mutableStateOf(Offset.Zero) }
     val lens = remember { lazy { RuntimeShader(LiquidLens) } }
-    val rim = if (selected) Modifier.border(1.25.dp, Sun, shape) else Modifier
+    val rim = if (selected) Modifier.border(1.3.dp, prismGlassBorderBrush(0.95f), shape) else Modifier
     val reflection = source.takeIf { dock }
     DisposableEffect(reflection) {
         if (reflection != null) reflection.dockReaders++
@@ -353,14 +396,14 @@ internal fun Modifier.glass(
             null, Shader.TileMode.CLAMP
         )
         val blurPx = when (style) {
-            GlassStyle.Clear -> 3.2.dp.toPx()
+            GlassStyle.Clear -> 4.5.dp.toPx()
             GlassStyle.Frosted -> 10.dp.toPx()
             GlassStyle.Chrome -> 0f
-            GlassStyle.Tinted -> 2.dp.toPx()
+            GlassStyle.Tinted -> 3.dp.toPx()
         }
         val refractionHeightPx = minOf(
             when (style) {
-                GlassStyle.Frosted -> 16.dp.toPx()
+                GlassStyle.Frosted -> 22.dp.toPx()
                 GlassStyle.Chrome -> 10.dp.toPx()
                 GlassStyle.Clear, GlassStyle.Tinted -> 12.dp.toPx()
             },
@@ -368,7 +411,7 @@ internal fun Modifier.glass(
         ).coerceAtLeast(1f)
         val refractionAmountPx = when (style) {
             GlassStyle.Clear -> -14.dp.toPx()
-            GlassStyle.Frosted -> -10.dp.toPx()
+            GlassStyle.Frosted -> -18.dp.toPx()
             GlassStyle.Chrome -> -6.dp.toPx()
             GlassStyle.Tinted -> -8.dp.toPx()
         }
@@ -435,6 +478,20 @@ internal fun Modifier.glass(
                 val pPos = pressOffset ?: Offset(size.width * 0.5f, size.height * 0.5f)
                 shader.setFloatUniform("pressPos", pPos.x, pPos.y)
                 drawOutline(outline, ShaderBrush(shader))
+            }
+            if (selected) {
+                drawOutline(
+                    outline,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            PrismViolet.copy(alpha = 0.22f),
+                            PrismPink.copy(alpha = 0.14f),
+                            PrismBlue.copy(alpha = 0.19f)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                )
             }
         }
     }.then(rim)
@@ -660,13 +717,14 @@ internal fun LiquidSegmentedPill(
             val pillSize = androidx.compose.ui.geometry.Size(width, radius * 2f)
             val corner = androidx.compose.ui.geometry.CornerRadius(radius)
             drawRoundRect(
-                brush = Brush.verticalGradient(
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.23f * resting),
-                        Color.White.copy(alpha = 0.13f * resting)
+                        PrismViolet.copy(alpha = 0.30f * resting),
+                        PrismPink.copy(alpha = 0.20f * resting),
+                        PrismBlue.copy(alpha = 0.26f * resting)
                     ),
-                    startY = top,
-                    endY = top + pillSize.height
+                    start = Offset(left, top),
+                    end = Offset(left + width, top + pillSize.height)
                 ),
                 topLeft = Offset(left, top),
                 size = pillSize,
@@ -675,9 +733,9 @@ internal fun LiquidSegmentedPill(
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.42f * resting),
-                        Color.White.copy(alpha = 0.06f * resting),
-                        Color.White.copy(alpha = 0.20f * resting)
+                        PrismViolet.copy(alpha = 0.88f * resting),
+                        PrismPink.copy(alpha = 0.74f * resting),
+                        PrismBlue.copy(alpha = 0.84f * resting)
                     ),
                     start = Offset(left, top),
                     end = Offset(left + width, top + pillSize.height)
@@ -685,7 +743,7 @@ internal fun LiquidSegmentedPill(
                 topLeft = Offset(left, top),
                 size = pillSize,
                 cornerRadius = corner,
-                style = Stroke(width = 0.75.dp.toPx())
+                style = Stroke(width = 1.0.dp.toPx())
             )
         }
     }.selectableGroup()) {

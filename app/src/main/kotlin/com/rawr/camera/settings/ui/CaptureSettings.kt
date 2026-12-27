@@ -80,6 +80,23 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             ) { dispatch.invoke(SetFaceDetectionEnabled(it)) }
             SettingDivider()
             SettingsSwitchRow(
+                title = "Wait for Focus Lock",
+                checked = state.values.afReadyShutterGate,
+                supportingText = "In Autofocus, wait up to 300 ms if focus is still scanning before firing. Bypassed in Manual Focus and AF Lock.",
+                testTag = SettingsTestTags.row("Capture", "af_ready_shutter_gate")
+            ) { dispatch.invoke(SetAfReadyShutterGate(it)) }
+            SettingDivider()
+            DropdownChoiceRow(
+                title = "Idle Power Save",
+                selected = state.values.idlePowerSave,
+                values = IdlePowerSave.entries,
+                label = { it.label },
+                supportingText = "Reduces live glass and telemetry polling after inactivity to save battery and heat. Wakes immediately on touch or shutter.",
+                testTag = SettingsTestTags.row("Capture", "idle_power_save"),
+                onSelect = { dispatch.invoke(SetIdlePowerSave(it)) }
+            )
+            SettingDivider()
+            SettingsSwitchRow(
                 title = "Location Tagging",
                 checked = state.values.locationTagging && locationGranted,
                 testTag = SettingsTestTags.row("Capture", "location_tagging")

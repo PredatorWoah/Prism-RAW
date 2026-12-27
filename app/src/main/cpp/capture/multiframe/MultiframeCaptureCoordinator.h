@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <functional>
+#include <mutex>
 #include <optional>
 
 #include "capture/CaptureRequest.h"
@@ -67,6 +68,7 @@ class MultiframeCaptureCoordinator final {
         const auto done = bracketHold_->done.load(std::memory_order_acquire);
         return {bracketHold_->opened.load(std::memory_order_acquire), done};
     }
+    [[nodiscard]] rawr::zsl_ring::RawImageRing::Stats zslRingStats() const noexcept;
     // The camera rejected the bracket requests: stop waiting for them.
     void abandonBracket(std::uint64_t bracketRequestId) noexcept;
     // Long exposure burst (shutter past the viewfinder cap): a collector for
@@ -106,6 +108,8 @@ class MultiframeCaptureCoordinator final {
     bool fullSizeExpected_ = false;
     bool experimentalMultiframeEnabled_ = false;
     std::unique_ptr<MultiframeFrameRing> multiframeFrameRing_;
+    mutable std::mutex ringHandleMutex_;
+    std::shared_ptr<rawr::zsl_ring::RawImageRing> ringHandle_;
     std::size_t ringCapacity_ = 0;
     bool rextureBracketEnabled_ = false;
     std::unique_ptr<MfsrCaptureService> mfsrService_;

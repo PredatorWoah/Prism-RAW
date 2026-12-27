@@ -27,6 +27,8 @@ class NativeCaptureScreenController(
     private val onRawCpuIngress: () -> Unit = {},
     /** A lens switch was accepted (persisted as the next launch's lens). */
     private val onLensSelected: (String) -> Unit = {},
+    private val afReadyShutterGate: () -> Boolean = { false },
+    uptimeMs: () -> Long = android.os.SystemClock::uptimeMillis,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val foregroundToken: () -> Any?
 ) : CaptureScreenController {
@@ -57,6 +59,19 @@ class NativeCaptureScreenController(
     private val selfTimer = CaptureSelfTimer(scope, state, ::update, ::enqueueStillCapture, foregroundToken)
     // Once per process: the CPU path is a device/stream property, not a per-frame event.
     private var rawCpuIngressNotified = false
+    @Volatile private var idlePowerSaveActive = false
+    @Volatile private var lensSwitchPending = false
+    @Volatile private var lastObservedAfState: Int? = null
+    private val shutterGuard = ShutterGuard(
+        scope = scope,
+        state = state,
+        isLensSwitchPending = { lensSwitchPending },
+        afReadyGateEnabled = afReadyShutterGate,
+        latestAfState = { lastObservedAfState },
+        uptimeMs = uptimeMs,
+        foregroundToken = foregroundToken,
+        onReady = ::dispatchEnqueuedStill
+    )
 
     init {
         // Native starts on the first lens of its profile; the snapshot's
@@ -79,8 +94,13 @@ class NativeCaptureScreenController(
                 // 10 Hz is responsive enough and avoids unnecessary JNI/JSON/UI churn;
                 // a bracket hold, a long exposure, or preview recovery polls faster
                 // so the shutter ring start/end is shown promptly.
-                delay(if (state.value.bracketHoldActive || state.value.restoringPreview ||
-                    state.value.longExposure.active) 33 else 100)
+                delay(
+                    when {
+                        state.value.bracketHoldActive || state.value.restoringPreview || state.value.longExposure.active -> 33L
+                        idlePowerSaveActive -> 250L
+                        else -> 100L
+                    }
+                )
             }
         }
         scope.launch {
@@ -91,6 +111,10 @@ class NativeCaptureScreenController(
                 delay(if (state.value.pendingCaptures.any { !it.terminal }) 15 else 100)
             }
         }
+    }
+
+    override fun setIdlePowerSaveActive(active: Boolean) {
+        idlePowerSaveActive = active
     }
 
     override fun dispatch(action: CaptureAction) {
@@ -275,6 +299,7 @@ class NativeCaptureScreenController(
             }
 
             TriggerCapture -> {
+                idlePowerSaveActive = false
                 selfTimer.trigger()
             }
         }
@@ -293,6 +318,7 @@ class NativeCaptureScreenController(
     private fun syncOverlayArming() {
         overlayTriggers.setArmed(state.value.armedOverlays)
         overlayTriggers.setFalseColor(state.value.falseColorManual)
+        overlayTriggers.setManualFocusActive(state.value.focus.mode == FocusMode.Mf)
     }
 
     private fun setExposureMode(mode: ExposureMode) {
@@ -390,6 +416,8 @@ class NativeCaptureScreenController(
         ) {
             return
         }
+        idlePowerSaveActive = false
+        lensSwitchPending = true
         snapshotPresentation.invalidate()
         // Invalidate pending gestures and acknowledge their clear before the
         // new lens is selected. Older tap snapshots cannot reopen its box.
@@ -418,6 +446,7 @@ class NativeCaptureScreenController(
     }
 
     private fun focusAt(point: NormalizedPoint) {
+        idlePowerSaveActive = false
         if (!state.value.capabilities.tapAfSupported) return
         val p = point.clamped(0f)
         val requestId = focusRequestIds.incrementAndGet()
@@ -459,24 +488,31 @@ class NativeCaptureScreenController(
         val target = state.focus.target.clamped(0f)
         coordinator.setFocusMode(nativeMode, target.x, target.y, requestId)
         if (mode == FocusMode.AfLock) overlayTriggers.autofocusStart()
+        overlayTriggers.setManualFocusActive(mode == FocusMode.Mf)
         update { NativeFocusPresentation.requestMode(it, mode) }
     }
 
     private fun setManualFocus(normalized: Float) {
+        idlePowerSaveActive = false
         if (!state.value.capabilities.manualFocus.supported) return
         val requestId = focusRequestIds.incrementAndGet()
         update { NativeFocusPresentation.requestManualFocus(it, normalized) }
         coordinator.setManualFocusNormalized(normalized, requestId)
+        overlayTriggers.setManualFocusActive(true)
         overlayTriggers.pulsePeakManual()
     }
 
-    private fun enqueueStillCapture(token: Any) {
+    private fun dispatchEnqueuedStill(token: Any) {
         val format = CaptureOutputFormat.from(state.value.dngEnabled, state.value.jpegEnabled,
                                               state.value.capabilities.dngOnly)
         // Hold starts at the press; the capture serial hands ownership to native when submission begins.
         if (state.value.fullSizeCapture) update { it.copy(bracketHoldPresses = it.bracketHoldPresses + 1, fullSizePressSerial = it.fullSizeCaptureSerial) }
         capturePresentation.pressed()
         captureQueue.enqueue(format) { foregroundToken() === token }
+    }
+
+    private fun enqueueStillCapture(token: Any) {
+        shutterGuard.submit(token)
     }
 
     private fun captureStill(format: CaptureOutputFormat) {
@@ -511,6 +547,23 @@ class NativeCaptureScreenController(
     }
 
     private fun applyNativeSnapshot(snapshot: NativeCameraUiSnapshot) {
+        lastObservedAfState = snapshot.afState
+        val physId = snapshot.profileLenses.firstOrNull { it.id == snapshot.lensId }?.physicalCameraId.orEmpty()
+        val diag = DiagnosticsTelemetry(
+            cameraId = snapshot.cameraId,
+            physicalCameraId = physId,
+            rawWidth = snapshot.rawWidth,
+            rawHeight = snapshot.rawHeight,
+            keptWidth = snapshot.keptWidth,
+            keptHeight = snapshot.keptHeight,
+            rawCpuIngress = snapshot.rawCpuIngress,
+            afState = snapshot.afState,
+            zslTotal = snapshot.zslRingTotal,
+            zslReady = snapshot.zslRingReady,
+            zslPinned = snapshot.zslRingPinned,
+            zslFree = snapshot.zslRingFree,
+            zslUsedBytes = snapshot.zslRingUsedBytes
+        )
         // Capture progress, independent of lens/mode reconciliation below. The
         // counters only grow; a snapshot read before settleBracketHoldPress must
         // not roll them back.
@@ -526,13 +579,20 @@ class NativeCaptureScreenController(
                 fullSizeCapture = snapshot.fullSizeCapture,
                 fullSizeCapturePending = snapshot.fullSizeCapturePending,
                 fullSizeBinnedStills = maxOf(current.fullSizeBinnedStills, snapshot.fullSizeBinnedStills),
-                fullSizeBurstsToSingle = maxOf(current.fullSizeBurstsToSingle, snapshot.fullSizeBurstsToSingle)
+                fullSizeBurstsToSingle = maxOf(current.fullSizeBurstsToSingle, snapshot.fullSizeBurstsToSingle),
+                diagnostics = diag
             )
         }
         val prepared = snapshotPresentation.prepare(state.value, snapshot) ?: return
         update { current ->
-            prepared.project(current, focusRequestIds.get(), whiteBalanceRequestIds.get())
+            prepared.project(current, focusRequestIds.get(), whiteBalanceRequestIds.get()).copy(diagnostics = diag)
         }
+        if (lensSwitchPending && snapshot.lensId == state.value.selectedLensId &&
+            !snapshot.restoringPreview && snapshot.appliedExposureTimeNs != null
+        ) {
+            lensSwitchPending = false
+        }
+        overlayTriggers.setManualFocusActive(state.value.focus.mode == FocusMode.Mf)
         selfTimer.reconcile()
     }
 
@@ -545,6 +605,7 @@ class NativeCaptureScreenController(
     }
 
     override fun close() {
+        shutterGuard.cancel()
         selfTimer.close()
         capturePresentation.close()
         scope.cancel()

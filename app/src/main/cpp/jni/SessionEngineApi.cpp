@@ -254,6 +254,7 @@ std::string cameraControlSnapshot(EngineHandle h) {
 
         const auto [previewGeneration, previewTimestamp] = engine(h)->livePreviewState();
         const auto [fullSize, acquiring] = engine(h)->fullSizeCaptureState();
+        const auto ring = engine(h)->zslRingStats();
         json += std::string(",\"rawCpuIngress\":") + (engine(h)->rawCpuIngressActive() ? "true" : "false") +
                 ",\"livePreviewGeneration\":" + std::to_string(previewGeneration) +
                 ",\"livePreviewTimestamp\":" + std::to_string(previewTimestamp) +
@@ -264,7 +265,12 @@ std::string cameraControlSnapshot(EngineHandle h) {
                 ",\"fullSizeBinnedStills\":" +
                 std::to_string(rawrcam::capture::fullSizeFallbacks().binnedStills.load(std::memory_order_relaxed)) +
                 ",\"fullSizeBurstsToSingle\":" +
-                std::to_string(rawrcam::capture::fullSizeFallbacks().burstsToSingle.load(std::memory_order_relaxed)) + "}";
+                std::to_string(rawrcam::capture::fullSizeFallbacks().burstsToSingle.load(std::memory_order_relaxed)) +
+                ",\"zslRingTotal\":" + std::to_string(ring.capacity) +
+                ",\"zslRingReady\":" + std::to_string(ring.ready) +
+                ",\"zslRingPinned\":" + std::to_string(ring.pinned) +
+                ",\"zslRingFree\":" + std::to_string(ring.free) +
+                ",\"zslRingUsedBytes\":" + std::to_string(ring.usedBytes) + "}";
     }
     return json;
 }

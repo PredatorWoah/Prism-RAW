@@ -3,7 +3,6 @@ package com.rawr.camera
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.MediaStore
 import com.rawr.camera.model.CaptureMode
 
 /**
@@ -17,10 +16,7 @@ import com.rawr.camera.model.CaptureMode
 class CameraIntentActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        CameraIntentRequest.mode = when (intent?.action) {
-            MediaStore.INTENT_ACTION_VIDEO_CAMERA -> CaptureMode.Video
-            else -> CaptureMode.Photo
-        }
+        CameraIntentRequest.mode = CaptureMode.Photo
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
         val locked = keyguard?.isKeyguardLocked == true
         android.util.Log.i("RawrCamCapture", "CAMERA_INTENT action=${intent?.action} mode=${CameraIntentRequest.mode} locked=$locked")

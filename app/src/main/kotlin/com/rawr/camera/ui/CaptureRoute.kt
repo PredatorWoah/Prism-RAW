@@ -18,7 +18,6 @@ import com.rawr.camera.model.controlProjection
 import com.rawr.camera.model.monitorProjection
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import com.rawr.camera.ui.controls.VideoControlState
 import com.rawr.camera.ui.viewfinder.ExposureMonitor
 import com.rawr.camera.ui.viewfinder.FaceBoxes
 
@@ -30,7 +29,7 @@ fun CaptureRoute(
     onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     onOpenSettings: () -> Unit,
     latestImageUri: Uri? = null,
-    onOpenLatestImage: () -> Unit,
+    onGalleryChanged: () -> Unit,
     onOpenRenderer: () -> Unit,
     onOpenFilmSimSettings: () -> Unit,
     onOpenMultiframeSettings: () -> Unit = {},
@@ -39,9 +38,7 @@ fun CaptureRoute(
     filmQuick: FilmSimQuickState? = null,
     onFilmEvent: (CaptureFilmEvent) -> Unit,
     quick: ViewfinderQuickState = ViewfinderQuickState(),
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
 ) {
     val controlFlow = androidx.compose.runtime.remember(controller) {
         controller.state.map { it.controlProjection().withoutLiveReadouts() }.distinctUntilChanged()
@@ -52,17 +49,8 @@ fun CaptureRoute(
     val liveFlow = androidx.compose.runtime.remember(controller) {
         controller.state.map { it.liveReadouts() }.distinctUntilChanged()
     }
-    val live = liveFlow.collectAsStateWithLifecycle(controller.state.value.liveReadouts())
-    val monitor: @Composable () -> Unit = androidx.compose.runtime.remember(controller) {
-        {
-            val monitorFlow = androidx.compose.runtime.remember(controller) {
-                controller.state.map { it.monitorProjection() }.distinctUntilChanged()
-            }
-            val initialMonitor = androidx.compose.runtime.remember(controller) { controller.state.value.monitorProjection() }
-            val readouts by monitorFlow.collectAsStateWithLifecycle(initialMonitor)
-            ExposureMonitor(readouts)
-        }
-    }
+    val initialLive = androidx.compose.runtime.remember(controller) { controller.state.value.liveReadouts() }
+    val live = liveFlow.collectAsStateWithLifecycle(initialLive)
     var deviceRotationDegrees by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableIntStateOf(previewCoordinator.captureDeviceRotationDegrees)
     }
@@ -114,12 +102,11 @@ fun CaptureRoute(
         state = state,
         dispatch = controller::dispatch,
         preview = preview,
-        monitor = monitor,
         renderProfiles = renderProfiles,
         onSelectRenderProfile = onSelectRenderProfile,
         onOpenSettings = onOpenSettings,
         latestImageUri = latestImageUri,
-        onOpenLatestImage = onOpenLatestImage,
+        onGalleryChanged = onGalleryChanged,
         onOpenRenderer = onOpenRenderer,
         onOpenFilmSimSettings = onOpenFilmSimSettings,
         onOpenMultiframeSettings = onOpenMultiframeSettings,
@@ -129,8 +116,7 @@ fun CaptureRoute(
         onFilmEvent = onFilmEvent,
         quick = quick,
         onQuickEvent = onQuickEvent,
-        videoControls = videoControls,
-        onToggleVideoRecording = onToggleVideoRecording
+        onIdlePowerSaveChanged = controller::setIdlePowerSaveActive
     )
     }
 }

@@ -1,6 +1,10 @@
 package com.rawr.camera.settings.ui
 
 import com.rawr.camera.i18n.tr
+import com.rawr.camera.ui.LocalObsidianTooltip
+import com.rawr.camera.ui.ObsidianTooltipBanner
+import com.rawr.camera.ui.ObsidianTooltipState
+import com.rawr.camera.ui.holdDetail
 import com.rawr.camera.ui.obsidianBackdrop
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
@@ -98,6 +102,7 @@ fun SettingsScreen(
     val backdrop = remember { SettingsBackdrop() }
     val scrollMemory = remember { SettingsScrollMemory() }
     val highlight = remember { SettingsHighlight() }
+    val tooltipState = remember { ObsidianTooltipState() }
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
 
     CompositionLocalProvider(
@@ -105,7 +110,8 @@ fun SettingsScreen(
         LocalSettingsTopBarInset provides topInset,
         LocalSettingsScrollSession provides
             SettingsScrollSession(settingsDestinationKey(state.presentation.destination), scrollMemory),
-        LocalSettingsHighlight provides highlight
+        LocalSettingsHighlight provides highlight,
+        LocalObsidianTooltip provides tooltipState
     ) {
         Box(modifier = modifier.fillMaxSize().obsidianBackdrop()) {
             Box(
@@ -192,7 +198,9 @@ fun SettingsScreen(
                         },
                         size = 42.dp,
                         useBackdrop = true,
-                        modifier = Modifier.testTag(SettingsTestTags.TOPBAR_BACK)
+                        modifier = Modifier
+                            .holdDetail("Back", "Return to the previous settings page or live camera viewfinder.")
+                            .testTag(SettingsTestTags.TOPBAR_BACK)
                     ) {
                         androidx.compose.material3.Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
@@ -222,6 +230,14 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            ObsidianTooltipBanner(
+                state = tooltipState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = navBottom + 20.dp, start = 16.dp, end = 16.dp)
+                    .zIndex(100f)
+            )
         }
     }
 
@@ -264,7 +280,6 @@ private fun SettingsHome(
         "Output" to listOf(
             SettingsHomeEntry(SettingsSection.Dng, Icons.Rounded.Description),
             SettingsHomeEntry(SettingsSection.Jpeg, Icons.Rounded.Image),
-            SettingsHomeEntry(SettingsSection.VideoEncoder, Icons.Rounded.Videocam),
             SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder)
         ),
         "Advanced" to listOf(

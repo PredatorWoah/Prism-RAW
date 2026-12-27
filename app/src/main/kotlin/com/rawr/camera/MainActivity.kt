@@ -1,29 +1,32 @@
 package com.rawr.camera
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.rawr.camera.architecture.TriggerCapture
 import com.rawr.camera.integration.NativeCameraUiSnapshot
-import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.settings.SettingsActivity
 import com.rawr.camera.ui.CaptureRoute
 import com.rawr.camera.ui.CaptureTheme
-import com.rawr.camera.ui.controls.VideoControlState
+import com.rawr.camera.update.PrismReleaseInfo
+import com.rawr.camera.update.PrismUpdateDialog
+import com.rawr.camera.update.PrismUpdater
+import com.rawr.camera.update.UpdateCheckResult
 import com.rawr.camera.video.AvSyncProbe
 import com.rawr.camera.video.P010WriterProbe
 import com.rawr.camera.video.VideoCapabilityProbe
@@ -32,8 +35,6 @@ import com.rawr.camera.video.VideoResolutionMode
 import com.rawr.camera.video.VideoVulkanProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -47,18 +48,6 @@ class MainActivity : ComponentActivity() {
     private var highlightReplayInputPath: String? = null
     private var diagnosticTargetCameraId: String? = null
     private var autoVideoSeconds = 0
-
-    private val microphonePermissionLauncher: androidx.activity.result.ActivityResultLauncher<String> =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            microphoneRecordingPermission.onResult(granted)
-        }
-    private val microphoneRecordingPermission: com.rawr.camera.video.MicrophoneRecordingPermission =
-        com.rawr.camera.video.MicrophoneRecordingPermission(
-        lifecycle,
-        { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
-        { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-        { ticket -> captureViewModel.recording.startAfterMicrophonePermission(ticket) }
-    )
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -183,21 +172,25 @@ class MainActivity : ComponentActivity() {
             val filmSimQuick by captureViewModel.filmSimQuick.collectAsStateWithLifecycle()
             val viewfinderQuick by captureViewModel.viewfinderQuick.collectAsStateWithLifecycle()
             val latestGalleryImage by captureViewModel.latestGalleryImage.collectAsStateWithLifecycle()
-            val videoSelection = androidx.compose.runtime.remember(captureViewModel) {
-                captureViewModel.controller.state.map { it.videoResolution to it.videoFps }.distinctUntilChanged()
-            }
-            val initialVideoSelection = androidx.compose.runtime.remember(captureViewModel) {
-                captureViewModel.controller.state.value.let { it.videoResolution to it.videoFps }
-            }
-            val selectedVideo by videoSelection.collectAsStateWithLifecycle(initialVideoSelection)
-            val recording by captureViewModel.recording.state.collectAsStateWithLifecycle()
-            val videoAudioInput by captureViewModel.videoAudioInput.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                captureViewModel.recording.errors.collect { message ->
-                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                }
-            }
             CaptureTheme {
+                var availableUpdate by remember { mutableStateOf<PrismReleaseInfo?>(null) }
+                LaunchedEffect(Unit) {
+                    delay(1500)
+                    if (PrismUpdater.shouldAutoCheckOnBoot(this@MainActivity)) {
+                        when (val result = PrismUpdater.checkForUpdate()) {
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                PrismUpdater.recordChecked(this@MainActivity)
+                                if (!PrismUpdater.isTagDismissed(this@MainActivity, result.release.tagName)) {
+                                    availableUpdate = result.release
+                                }
+                            }
+                            is UpdateCheckResult.UpToDate -> {
+                                PrismUpdater.recordChecked(this@MainActivity)
+                            }
+                            is UpdateCheckResult.Error -> Unit
+                        }
+                    }
+                }
                 CaptureRoute(
                     controller = captureViewModel.controller,
                     previewCoordinator = captureViewModel.previewCoordinator,
@@ -232,23 +225,23 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     latestImageUri = latestGalleryImage,
-                    onOpenLatestImage = { latestGalleryImage?.let(::openGalleryImage) },
+                    onGalleryChanged = { captureViewModel.refreshLatestGalleryImage() },
                     onOpenRenderer = { startActivity(Intent(this@MainActivity, com.rawr.camera.renderer.RendererActivity::class.java)) },
                     filmQuick = filmSimQuick,
                     onFilmEvent = captureViewModel::onFilmEvent,
                     quick = viewfinderQuick,
-                    onQuickEvent = captureViewModel::onQuickEvent,
-                    videoControls = VideoControlState(
-                        resolution = selectedVideo.first.label,
-                        fps = selectedVideo.second,
-                        recording = recording.recording,
-                        busy = recording.busy,
-                        status = recording.status,
-                        timing = recording.timing,
-                        audio = videoAudioInput
-                    ),
-                    onToggleVideoRecording = ::toggleVideoRecording
+                    onQuickEvent = captureViewModel::onQuickEvent
                 )
+                availableUpdate?.let { release ->
+                    PrismUpdateDialog(
+                        release = release,
+                        onDismiss = { availableUpdate = null },
+                        onSkipVersion = { tag ->
+                            PrismUpdater.dismissTag(this@MainActivity, tag)
+                            availableUpdate = null
+                        }
+                    )
+                }
             }
         }
     }
@@ -343,19 +336,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openGalleryImage(uri: Uri) {
-        val intent =
-            Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "image/jpeg")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            // No compatible gallery/photo viewer is installed; keep the camera usable.
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         // Opened as Android's camera (CameraIntentActivity): Photo, or Video for the video camera action.
@@ -397,22 +377,7 @@ class MainActivity : ComponentActivity() {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) true else super.onKeyUp(keyCode, event)
 
     private fun triggerShutter() {
-        if (captureViewModel.controller.state.value.captureMode == CaptureMode.Video) {
-            toggleVideoRecording()
-        } else {
-            captureViewModel.controller.dispatch(TriggerCapture)
-        }
-    }
-
-    private fun toggleVideoRecording() {
-        val state = captureViewModel.recording.state.value
-        if (state.recording || captureViewModel.controller.state.value.selfTimerRemainingMs != null ||
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        ) {
-            captureViewModel.recording.toggle()
-        } else {
-            captureViewModel.recording.permissionTicket()?.let(microphoneRecordingPermission::request)
-        }
+        captureViewModel.controller.dispatch(TriggerCapture)
     }
 
     private companion object {

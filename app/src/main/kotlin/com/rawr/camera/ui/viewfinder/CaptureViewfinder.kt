@@ -1,6 +1,7 @@
 package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -216,9 +217,10 @@ internal fun CaptureViewfinder(
             )
         }
         // Modal palettes morph cleanly out from their trigger button corner on the deck.
+        val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
         val modalScrimAlpha by animateFloatAsState(
             targetValue = if (modalOpen) 0.16f else 0f,
-            animationSpec = tween(160),
+            animationSpec = tween(180, easing = smoothOut),
             label = "modalScrim"
         )
         if (modalScrimAlpha > 0.005f) {
@@ -227,36 +229,38 @@ internal fun CaptureViewfinder(
         Box(controlFrameModifier.zIndex(21f)) {
             val paletteModifier = Modifier.align(Alignment.BottomCenter)
                 .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
-            val enterSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 540f)
-            val enterSlide = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.78f, stiffness = 540f)
-            val exitSpec = tween<Float>(durationMillis = 135)
+            val enterSpec = spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
+            val enterSlide = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.85f, stiffness = 430f)
+            val exitScaleSpec = tween<Float>(durationMillis = 250, easing = smoothOut)
+            val exitSlideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 250, easing = smoothOut)
+            val exitFade = tween<Float>(durationMillis = 170, delayMillis = 80, easing = smoothOut)
             AnimatedVisibility(
                 visible = state.monitorPanelOpen,
                 modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.08f, 1f)) +
-                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
-                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.08f, 1f)) +
-                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.07f, 1.05f)) +
+                    slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.07f, 1.05f)) +
+                    slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
             ) {
                 MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, Modifier.fillMaxWidth())
             }
             AnimatedVisibility(
                 visible = state.aspectPanelOpen,
                 modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.92f, 1f)) +
-                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
-                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.92f, 1f)) +
-                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.93f, 1.05f)) +
+                    slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.93f, 1.05f)) +
+                    slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
             ) {
                 AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, Modifier.fillMaxWidth())
             }
             AnimatedVisibility(
                 visible = state.whiteBalancePanelOpen && !state.monitorPanelOpen && !state.aspectPanelOpen,
                 modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.82f, 1f)) +
-                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
-                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.82f, 1f)) +
-                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
+                    slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
+                    slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
             ) {
                 WhiteBalancePalette(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, Modifier.fillMaxWidth())
             }

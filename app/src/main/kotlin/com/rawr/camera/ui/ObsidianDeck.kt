@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,7 +80,8 @@ internal fun ObsidianViewfinderRow(
     editLens: (String) -> Unit,
     profiles: RenderProfileQuickState,
     onOpenLooks: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focalLengthLabels: Boolean = false
 ) {
     val source = LocalGlass.current
     val haptics = LocalCaptureHaptics.current
@@ -180,8 +187,9 @@ internal fun ObsidianViewfinderRow(
                     // The liquid selection and its shadow extend past the rail during a drag.
                     // Only the scrollable variant picker needs a circular mask.
                     modifier = if (variantOpen) Modifier.widthIn(max = 480.dp).clip(CircleShape)
-                        else Modifier.widthIn(max = 216.dp),
-                    obsidian = true
+                        else Modifier.widthIn(max = 244.dp),
+                    obsidian = true,
+                    focalLengthLabels = focalLengthLabels
                 )
             }
         }
@@ -212,10 +220,27 @@ internal fun ObsidianDeck(
     monitoring: () -> Unit,
     aspect: () -> Unit,
     roomForExposure: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focalLengthLabels: Boolean = false
 ) {
-    val accent = CaptureColors.Accent
     val haptics = LocalCaptureHaptics.current
+    val density = LocalDensity.current.density
+    val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val deckVisibility by animateFloatAsState(
+        targetValue = if (panel) 0f else 1f,
+        animationSpec = if (panel) tween(140, easing = smoothOut) else tween(200, delayMillis = 110, easing = smoothOut),
+        label = "deckVisibility"
+    )
+    val deckScale by animateFloatAsState(
+        targetValue = if (panel) 0.94f else 1f,
+        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 110, easing = smoothOut),
+        label = "deckScale"
+    )
+    val deckOffsetY by animateFloatAsState(
+        targetValue = if (panel) 10f else 0f,
+        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 110, easing = smoothOut),
+        label = "deckOffsetY"
+    )
     val monitorInteraction = remember { MutableInteractionSource() }
     val monitorPress = rememberLiquidPress(monitorInteraction)
     val aspectInteraction = remember { MutableInteractionSource() }
@@ -230,80 +255,100 @@ internal fun ObsidianDeck(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AnimatedContent(
-            targetState = when {
-                panel -> 0
-                looks -> 1
-                else -> 2
-            },
-            transitionSpec = {
-                val enter = if (targetState == 1) {
-                    scaleIn(
-                        spring(0.78f, 500f),
-                        initialScale = 0.34f,
-                        transformOrigin = TransformOrigin(0.28f, 0.92f)
-                    ) + fadeIn(tween(150))
-                } else {
-                    scaleIn(
-                        spring(0.84f, 540f),
-                        initialScale = 0.92f,
-                        transformOrigin = TransformOrigin(0.5f, 0.85f)
-                    ) + fadeIn(tween(150))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = deckVisibility
+                    scaleX = deckScale
+                    scaleY = deckScale
+                    translationY = deckOffsetY * density
                 }
-                val exit = if (initialState == 1) {
-                    scaleOut(tween(130), targetScale = 0.42f, transformOrigin = TransformOrigin(0.28f, 0.92f)) +
-                        fadeOut(tween(120))
-                } else {
-                    fadeOut(tween(110))
-                }
-                (enter togetherWith exit).using(SizeTransform(clip = false))
-            },
-            label = "looksDeckMorph"
-        ) { stage ->
-            when (stage) {
-                1 -> ObsidianLooks(profiles, select) { setLooks(false) }
-                2 -> Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ObsidianViewfinderRow(
-                        state = state,
-                        dispatch = dispatch,
-                        groups = groups,
-                        preferred = preferred,
-                        picker = picker,
-                        showPicker = showPicker,
-                        pick = pick,
-                        editLens = editLens,
-                        profiles = profiles,
-                        onOpenLooks = { setLooks(true) }
+                .then(
+                    if (panel) Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    } else Modifier
+                )
+        ) {
+            AnimatedContent(
+                targetState = looks,
+                transitionSpec = {
+                    val enter = if (targetState) {
+                        scaleIn(
+                            spring(dampingRatio = 0.84f, stiffness = 440f),
+                            initialScale = 0.78f,
+                            transformOrigin = TransformOrigin(0.28f, 0.92f)
+                        ) + fadeIn(tween(170, easing = smoothOut))
+                    } else {
+                        scaleIn(
+                            spring(dampingRatio = 0.86f, stiffness = 420f),
+                            initialScale = 0.90f,
+                            transformOrigin = TransformOrigin(0.5f, 0.85f)
+                        ) + fadeIn(tween(170, easing = smoothOut))
+                    }
+                    val exit = if (initialState) {
+                        scaleOut(tween(150, easing = smoothOut), targetScale = 0.82f, transformOrigin = TransformOrigin(0.28f, 0.92f)) +
+                            fadeOut(tween(130, easing = smoothOut))
+                    } else {
+                        scaleOut(tween(150, easing = smoothOut), targetScale = 0.92f) +
+                            fadeOut(tween(130, easing = smoothOut))
+                    }
+                    (enter togetherWith exit).using(
+                        SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.88f, stiffness = 420f) }
                     )
-                    AnimatedContent(
-                        targetState = pro,
-                        transitionSpec = {
-                            (scaleIn(
-                                spring(0.80f, 520f),
-                                initialScale = 0.82f,
-                                transformOrigin = TransformOrigin(0.68f, 1f)
-                            ) + fadeIn(tween(150))) togetherWith
-                                (scaleOut(
-                                    tween(120),
-                                    targetScale = 0.88f,
+                },
+                label = "looksDeckMorph"
+            ) { showLooks ->
+                if (showLooks) {
+                    ObsidianLooks(profiles, select) { setLooks(false) }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ObsidianViewfinderRow(
+                            state = state,
+                            dispatch = dispatch,
+                            groups = groups,
+                            preferred = preferred,
+                            picker = picker,
+                            showPicker = showPicker,
+                            pick = pick,
+                            editLens = editLens,
+                            profiles = profiles,
+                            onOpenLooks = { setLooks(true) },
+                            focalLengthLabels = focalLengthLabels
+                        )
+                        AnimatedContent(
+                            targetState = pro,
+                            transitionSpec = {
+                                (scaleIn(
+                                    spring(0.84f, 460f),
+                                    initialScale = 0.88f,
                                     transformOrigin = TransformOrigin(0.68f, 1f)
-                                ) + fadeOut(tween(110)))
-                        },
-                        modifier = Modifier.fillMaxWidth().animateContentSize(tween(190), Alignment.BottomCenter),
-                        label = "proPanelMorph"
-                    ) { isPro ->
-                        if (isPro) {
-                            PrecisionPanel(state, dispatch)
-                        } else if (roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
-                            ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                                ) + fadeIn(tween(160, easing = smoothOut))) togetherWith
+                                    (scaleOut(
+                                        tween(135, easing = smoothOut),
+                                        targetScale = 0.90f,
+                                        transformOrigin = TransformOrigin(0.68f, 1f)
+                                    ) + fadeOut(tween(120, easing = smoothOut)))
+                            },
+                            modifier = Modifier.fillMaxWidth().animateContentSize(tween(190), Alignment.BottomCenter),
+                            label = "proPanelMorph"
+                        ) { isPro ->
+                            if (isPro) {
+                                PrecisionPanel(state, dispatch)
+                            } else if (roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
+                                ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                            }
                         }
                     }
                 }
-                else -> Unit
             }
         }
 
@@ -317,6 +362,7 @@ internal fun ObsidianDeck(
                 ) {
                     haptics.selection()
                     setPro(false)
+                    showPicker(false)
                 },
                 LiquidSegmentItem(
                     tr("Pro"),
@@ -326,6 +372,7 @@ internal fun ObsidianDeck(
                 ) {
                     haptics.selection()
                     setPro(true)
+                    showPicker(false)
                 }
             )
             Row(
@@ -341,7 +388,14 @@ internal fun ObsidianDeck(
                     modifier = Modifier
                         .size(44.dp)
                         .liquidPressScale({ monitorPress.value })
-                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { monitorPress.value }, dock = true, elevation = 3.dp)
+                        .glass(
+                            CircleShape,
+                            style = GlassStyle.Chrome,
+                            selected = state.monitorPanelOpen,
+                            pressProgress = { monitorPress.value },
+                            dock = true,
+                            elevation = 3.dp
+                        )
                         .clip(CircleShape)
                         .holdDetail(
                             "Monitoring Tools",
@@ -368,12 +422,12 @@ internal fun ObsidianDeck(
                 LiquidSegmentedPill(
                     items = modeItems,
                     selectedIndex = if (pro) 1 else 0,
-                    modifier = Modifier.width(192.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                     glassStyle = GlassStyle.Chrome,
                     height = 48.dp,
-                    fontSize = 15.sp,
-                    activeTextColor = accent,
-                    inactiveTextColor = Color.White.copy(alpha = 0.78f),
+                    fontSize = 14.sp,
+                    activeTextColor = Color.White,
+                    inactiveTextColor = Color.White.copy(alpha = 0.74f),
                     role = Role.Tab
                 )
 
@@ -381,7 +435,14 @@ internal fun ObsidianDeck(
                     modifier = Modifier
                         .size(44.dp)
                         .liquidPressScale({ aspectPress.value })
-                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { aspectPress.value }, dock = true, elevation = 3.dp)
+                        .glass(
+                            CircleShape,
+                            style = GlassStyle.Chrome,
+                            selected = state.aspectPanelOpen,
+                            pressProgress = { aspectPress.value },
+                            dock = true,
+                            elevation = 3.dp
+                        )
                         .clip(CircleShape)
                         .holdDetail(
                             "Aspect Ratio",
@@ -432,7 +493,7 @@ internal fun ObsidianDeck(
                     .clip(CircleShape)
                     .holdDetail(
                         "All Camera Tools",
-                        "Open full classic controls tray, customizable drawers, and live exposure sliders."
+                        "Open the Control Center for quick tools, exposure, image, memory and appearance."
                     )
                     .testTag("obsidian_tools")
                     .clickable(

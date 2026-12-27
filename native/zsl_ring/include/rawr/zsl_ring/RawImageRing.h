@@ -2,6 +2,7 @@
 #include <functional>
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -45,6 +46,22 @@ class RawImageRing final : public std::enable_shared_from_this<RawImageRing> {
     void markReady(RawFrameId frameId) noexcept;
     std::size_t frameCount() const;
     std::uint64_t usedBytes() const noexcept { return usedBytes_; }
+    struct Stats {
+        std::uint32_t capacity = 0;
+        std::uint32_t ready = 0;
+        std::uint32_t pinned = 0;
+        std::uint32_t free = 0;
+        std::uint64_t usedBytes = 0;
+    };
+    [[nodiscard]] Stats stats() const noexcept {
+        return {
+            statCapacity_.load(std::memory_order_relaxed),
+            statReady_.load(std::memory_order_relaxed),
+            statPinned_.load(std::memory_order_relaxed),
+            statFree_.load(std::memory_order_relaxed),
+            statUsedBytes_.load(std::memory_order_relaxed),
+        };
+    }
     class Snapshot final {
        public:
         ~Snapshot();
@@ -84,11 +101,14 @@ class RawImageRing final : public std::enable_shared_from_this<RawImageRing> {
     std::uint32_t memoryType(std::uint32_t bits, VkMemoryPropertyFlags flags) const;
     void createEntry(Entry&);
     void destroyEntry(Entry&) noexcept;
+    void publishStatsLocked() noexcept;
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
     std::uint32_t width_ = 0, height_ = 0;
     std::size_t maxFrames_ = 0, next_ = 0;
     std::uint64_t usedBytes_ = 0;
+    std::atomic<std::uint32_t> statCapacity_{0}, statReady_{0}, statPinned_{0}, statFree_{0};
+    std::atomic<std::uint64_t> statUsedBytes_{0};
     mutable std::mutex mutex_;
     std::vector<Entry> entries_;
 };

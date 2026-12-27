@@ -107,28 +107,29 @@ half4 main(float2 coord) {
 
     half3 liveRgb = obsidianAmbient;
     if (liveMask > 0.001) {
-        float r = max(0.0, blurRadius);
-        float cOff = r * 0.55;
-        float dOff = r * 0.7071;
-        liveRgb = sampleClamped(p) * 0.24;
-        liveRgb += (
-            sampleClamped(p + float2(cOff, 0.0)) +
-            sampleClamped(p - float2(cOff, 0.0)) +
-            sampleClamped(p + float2(0.0, cOff)) +
-            sampleClamped(p - float2(0.0, cOff))
-        ) * 0.11;
-        liveRgb += (
-            sampleClamped(p + float2(dOff, dOff)) +
-            sampleClamped(p + float2(-dOff, dOff)) +
-            sampleClamped(p + float2(dOff, -dOff)) +
-            sampleClamped(p + float2(-dOff, -dOff))
-        ) * 0.08;
+        // 8-tap Golden-Angle Fibonacci Gaussian disc with clear refractive rim taper + 12% sharp core mix.
+        float r = max(0.0, blurRadius) * (1.0 - 0.68 * pow(edgeT, 1.5));
+        half3 acc = half3(0.0);
+        float wSum = 0.0;
+        for (int i = 0; i < 8; i++) {
+            float f = (float(i) + 0.5) / 8.0;
+            float rad = sqrt(f) * r;
+            float ang = (float(i) + 0.5) * 2.39996323;
+            float2 off = float2(cos(ang), sin(ang)) * rad;
+            float w = exp(-1.5 * f);
+            acc += sampleClamped(p + off) * w;
+            wSum += w;
+        }
+        half3 blurred = acc / max(wSum, 0.001);
+        half3 sharp = sampleClamped(p);
+        liveRgb = mix(sharp, blurred, 0.88);
 
-        // Kyant corner-weighted spectral dispersion on clear curved corners only.
+        // Edge & corner-weighted spectral dispersion across clear & frosted glass rims.
         if (edgeT > 0.05 && materialMode < 1.5) {
             float cornerFactor = (centeredCoord.x * centeredCoord.y) / max(1.0, halfSize.x * halfSize.y);
-            float2 disp = d * grad * (0.28 * cornerFactor);
-            float w = 0.32 * edgeT * liveMask;
+            float edgeDisp = 0.14 + 0.24 * abs(cornerFactor);
+            float2 disp = d * grad * edgeDisp;
+            float w = 0.34 * edgeT * liveMask;
             liveRgb.r += (sampleClamped(p + disp).r - liveRgb.r) * w;
             liveRgb.b += (sampleClamped(p - disp).b - liveRgb.b) * w;
         }
@@ -140,16 +141,16 @@ half4 main(float2 coord) {
 
     if (materialMode < 0.5) {
         // Clear liquid glass over live viewfinder.
-        rgb = mix(half3(luma), rgb, 1.20);
-        rgb = rgb * 0.72 + half3(0.052, 0.055, 0.062) + half3(topLift);
+        rgb = mix(half3(luma), rgb, 1.38);
+        rgb = rgb * 0.78 + half3(0.038, 0.041, 0.048) + half3(topLift);
     } else if (materialMode < 1.5) {
-        // Frosted sheet / drawer glass for crisp foreground legibility.
-        rgb = mix(half3(luma), rgb, 1.10);
-        rgb = rgb * 0.42 + half3(0.078, 0.082, 0.090) + half3(topLift * 0.7);
+        // Creamy translucent smoked drawer/sheet glass with vivid background bleed.
+        rgb = mix(half3(luma), rgb, 1.32);
+        rgb = rgb * 0.54 + half3(0.056, 0.060, 0.070) + half3(topLift * 0.8);
     } else if (materialMode < 2.5) {
         // Smoked chrome dock / top bar glass.
-        rgb = mix(half3(luma), rgb, 1.05);
-        rgb = rgb * 0.50 + half3(0.092, 0.095, 0.105) + half3(topLift * 0.9);
+        rgb = mix(half3(luma), rgb, 1.18);
+        rgb = rgb * 0.58 + half3(0.074, 0.078, 0.088) + half3(topLift * 1.0);
     } else {
         // Tinted active glass (e.g. active Control Center tile).
         rgb = mix(rgb * 0.35, half3(tintColor.rgb), tintColor.a);
@@ -165,20 +166,20 @@ half4 main(float2 coord) {
     }
 
     // Dual-directional Apple specular rim lighting + meniscus caustic + bottom depth.
-    float rimBand = smoothstep(-1.35 * density, -0.35 * density, sd) *
-                    (1.0 - smoothstep(-0.15 * density, 0.35 * density, sd));
+    float rimBand = smoothstep(-1.15 * density, -0.30 * density, sd) *
+                    (1.0 - smoothstep(-0.12 * density, 0.30 * density, sd));
     float2 lightDir = float2(cos(angle), sin(angle));
     float primarySpec = pow(max(0.0, dot(grad, lightDir)), 2.2);
     float secondarySpec = pow(max(0.0, dot(grad, -lightDir)), 3.0);
 
-    float rimStrength = materialMode < 0.5 ? 1.0 : (materialMode < 2.5 ? 0.72 : 0.55);
+    float rimStrength = materialMode < 0.5 ? 1.0 : (materialMode < 1.5 ? 0.92 : (materialMode < 2.5 ? 0.76 : 0.58));
     float rimLight = rimBand * rimStrength * (
-        0.065 +
-        (0.44 + 0.18 * press) * primarySpec +
-        (0.19 + 0.08 * press) * secondarySpec
+        0.075 +
+        (0.48 + 0.18 * press) * primarySpec +
+        (0.20 + 0.08 * press) * secondarySpec
     );
-    float caustic = pow(edgeT, 3.6) * (0.015 + 0.095 * primarySpec) * rimStrength;
-    float innerDepth = smoothstep(-5.0 * density, 0.0, sd) * max(0.0, grad.y) * 0.075;
+    float caustic = pow(edgeT, 3.6) * (0.018 + 0.105 * primarySpec) * rimStrength;
+    float innerDepth = smoothstep(-5.0 * density, 0.0, sd) * max(0.0, grad.y) * 0.065;
 
     float touchGlow = 0.0;
     if (press > 0.001) {

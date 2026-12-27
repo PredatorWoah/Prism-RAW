@@ -3,7 +3,6 @@ package com.rawr.camera.settings.ui
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.view.View
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -86,10 +85,15 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.rawr.camera.i18n.tr
+import com.rawr.camera.ui.PrismBlue
+import com.rawr.camera.ui.PrismPink
+import com.rawr.camera.ui.PrismViolet
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.ArrowDropDown
 import com.rawr.camera.ui.icons.rounded.Check
 import com.rawr.camera.ui.liquidPressScale
+import com.rawr.camera.ui.prismGlassBorderBrush
+import com.rawr.camera.ui.prismGlassFillBrush
 import com.rawr.camera.ui.rememberLiquidPress
 import kotlin.math.roundToInt
 
@@ -144,6 +148,7 @@ internal fun Modifier.lightweightGlass(
     shape: Shape,
     fillColor: Color = Color(0xD417181E),
     accentRim: Color? = null,
+    prismSelected: Boolean = false,
     pressProgress: () -> Float = { 0f },
     enabled: Boolean = true,
 ): Modifier = clip(shape).drawBehind {
@@ -151,7 +156,23 @@ internal fun Modifier.lightweightGlass(
     val press = pressProgress().coerceIn(0f, 1f)
     val alphaScale = if (enabled) 1f else 0.55f
 
-    drawOutline(outline, fillColor.copy(alpha = (fillColor.alpha + press * 0.08f).coerceAtMost(0.98f)))
+    if (prismSelected) {
+        drawOutline(outline, Color(0xD416161F))
+        drawOutline(
+            outline,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    PrismViolet.copy(alpha = (0.28f + press * 0.08f) * alphaScale),
+                    PrismPink.copy(alpha = (0.19f + press * 0.06f) * alphaScale),
+                    PrismBlue.copy(alpha = (0.24f + press * 0.07f) * alphaScale)
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+        )
+    } else {
+        drawOutline(outline, fillColor.copy(alpha = (fillColor.alpha + press * 0.08f).coerceAtMost(0.98f)))
+    }
 
     // Soft overhead zenith sheen + lower depth (Apple iOS 26 glass curve).
     drawOutline(
@@ -165,20 +186,36 @@ internal fun Modifier.lightweightGlass(
         )
     )
 
-    // Directional diagonal specular rim (stronger top-left & bottom-right highlights).
-    val rimPeak = accentRim?.copy(alpha = (0.62f + press * 0.20f) * alphaScale)
-        ?: Color.White.copy(alpha = (0.36f + press * 0.18f) * alphaScale)
-    val rimTail = accentRim?.copy(alpha = (0.28f + press * 0.10f) * alphaScale)
-        ?: Color.White.copy(alpha = (0.18f + press * 0.10f) * alphaScale)
-    drawOutline(
-        outline,
-        brush = Brush.linearGradient(
-            colors = listOf(rimPeak, Color.White.copy(alpha = 0.06f * alphaScale), rimTail),
-            start = Offset.Zero,
-            end = Offset(size.width, size.height)
-        ),
-        style = Stroke(width = 0.85.dp.toPx())
-    )
+    if (prismSelected) {
+        drawOutline(
+            outline,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    PrismViolet.copy(alpha = (0.94f + press * 0.06f).coerceAtMost(1f) * alphaScale),
+                    PrismPink.copy(alpha = 0.82f * alphaScale),
+                    PrismBlue.copy(alpha = (0.90f + press * 0.06f).coerceAtMost(1f) * alphaScale)
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            ),
+            style = Stroke(width = 1.05.dp.toPx())
+        )
+    } else {
+        // Directional diagonal specular rim (stronger top-left & bottom-right highlights).
+        val rimPeak = accentRim?.copy(alpha = (0.62f + press * 0.20f) * alphaScale)
+            ?: Color.White.copy(alpha = (0.36f + press * 0.18f) * alphaScale)
+        val rimTail = accentRim?.copy(alpha = (0.28f + press * 0.10f) * alphaScale)
+            ?: Color.White.copy(alpha = (0.18f + press * 0.10f) * alphaScale)
+        drawOutline(
+            outline,
+            brush = Brush.linearGradient(
+                colors = listOf(rimPeak, Color.White.copy(alpha = 0.06f * alphaScale), rimTail),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            ),
+            style = Stroke(width = 0.85.dp.toPx())
+        )
+    }
 }
 
 /**
@@ -301,15 +338,22 @@ internal fun IosSwitch(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
         label = "iosSwitchStretch",
     )
-    val accent = MaterialTheme.colorScheme.primary
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) accent else Color(0xFF28292F),
-        label = "iosSwitchTrack",
+    val trackProgress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        label = "iosSwitchTrackProgress",
     )
-    val rimColor by animateColorAsState(
-        targetValue = if (checked) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f),
-        label = "iosSwitchRim",
+    val trackBrush = Brush.horizontalGradient(
+        colors = listOf(
+            Color(0xFF835CF6).copy(alpha = 0.92f * trackProgress),
+            Color(0xFFE0529D).copy(alpha = 0.86f * trackProgress),
+            Color(0xFF3BA8F6).copy(alpha = 0.92f * trackProgress)
+        )
     )
+    val rimBrush = if (checked) {
+        prismGlassBorderBrush(0.95f)
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f)))
+    }
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val haptics = LocalSettingsHaptics.current
 
@@ -338,10 +382,11 @@ internal fun IosSwitch(
             )
             .size(trackWidth, trackHeight)
             .clip(CircleShape)
-            .background(trackColor)
+            .background(Color(0xFF28292F))
+            .background(trackBrush)
             .border(
-                0.75.dp,
-                Brush.verticalGradient(listOf(rimColor, rimColor.copy(alpha = 0.25f))),
+                0.85.dp,
+                rimBrush,
                 CircleShape
             ),
         contentAlignment = Alignment.CenterStart,
@@ -383,9 +428,9 @@ internal fun SettingsGlassButton(
 
     val (fill, rim, ink) = when (tone) {
         GlassButtonTone.Primary -> Triple(
-            accent.copy(alpha = 0.22f),
-            accent.copy(alpha = 0.85f),
-            accent
+            Color(0xD4171822),
+            null,
+            Color.White
         )
         GlassButtonTone.Destructive -> Triple(
             error.copy(alpha = 0.18f),
@@ -412,6 +457,7 @@ internal fun SettingsGlassButton(
                 shape = CircleShape,
                 fillColor = fill,
                 accentRim = rim,
+                prismSelected = tone == GlassButtonTone.Primary,
                 pressProgress = { press.value },
                 enabled = enabled
             )
@@ -470,7 +516,7 @@ internal fun SettingsGlassIconButton(
     val press = rememberLiquidPress(interaction)
 
     val (fill, rim, ink) = when (tone) {
-        GlassButtonTone.Primary -> Triple(accent.copy(alpha = 0.22f), accent.copy(alpha = 0.85f), accent)
+        GlassButtonTone.Primary -> Triple(Color(0xD4171822), null, Color.White)
         GlassButtonTone.Destructive -> Triple(error.copy(alpha = 0.18f), error.copy(alpha = 0.80f), error)
         GlassButtonTone.Subtle -> Triple(Color(0xA616171C), Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.86f))
         GlassButtonTone.Default -> Triple(Color(0xCC1E2026), Color.White.copy(alpha = 0.85f), Color.White)
@@ -489,6 +535,7 @@ internal fun SettingsGlassIconButton(
             shape = CircleShape,
             fillColor = fill,
             accentRim = rim,
+            prismSelected = tone == GlassButtonTone.Primary,
             pressProgress = { press.value },
             enabled = enabled
         )
@@ -539,7 +586,7 @@ internal fun GlassSelectionPill(
             .lightweightGlass(
                 shape = CircleShape,
                 fillColor = if (expanded) Color(0xE0252730) else Color(0xCC1E2027),
-                accentRim = if (expanded) accent.copy(alpha = 0.72f) else null,
+                prismSelected = expanded,
                 enabled = enabled
             )
             .padding(
@@ -573,7 +620,6 @@ internal fun GlassSelectionPill(
 /** Circular Liquid Glass check badge replacing flat M3 checkmarks on selected options. */
 @Composable
 internal fun GlassCheckBadge(selected: Boolean, enabled: Boolean = true) {
-    val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
         if (selected) {
             val alpha = if (enabled) 1f else 0.38f
@@ -582,8 +628,7 @@ internal fun GlassCheckBadge(selected: Boolean, enabled: Boolean = true) {
                     .size(22.dp)
                     .lightweightGlass(
                         shape = CircleShape,
-                        fillColor = accent.copy(alpha = 0.22f * alpha),
-                        accentRim = accent.copy(alpha = 0.85f * alpha),
+                        prismSelected = true,
                         enabled = enabled
                     ),
                 contentAlignment = Alignment.Center
@@ -591,7 +636,7 @@ internal fun GlassCheckBadge(selected: Boolean, enabled: Boolean = true) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Selected",
-                    tint = accent.copy(alpha = alpha),
+                    tint = Color.White.copy(alpha = alpha),
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -698,16 +743,11 @@ internal fun <T> GlassDropdownMenu(
                         .fillMaxWidth()
                         .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier)
                         .clip(rowShape)
-                        .background(
-                            when {
-                                option.selected -> accent.copy(alpha = 0.14f)
-                                else -> Color.Transparent
-                            },
-                            rowShape
-                        )
                         .then(
                             if (option.selected) {
-                                Modifier.border(0.6.dp, accent.copy(alpha = 0.40f), rowShape)
+                                Modifier
+                                    .background(prismGlassFillBrush(0.95f), rowShape)
+                                    .border(0.8.dp, prismGlassBorderBrush(0.80f), rowShape)
                             } else {
                                 Modifier
                             }

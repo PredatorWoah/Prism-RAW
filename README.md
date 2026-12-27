@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW based camera application with GPU image processing, film simulation, JPEG/DNG capture, video recording, and DNG renderer, rebuilt with an **Apple iOS 26 / Liquid Glass inspired interface**, **Pro Mode Manual Focus (`NEAR → ∞`) slider**, **universal resolution switching**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models.
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro** stills experience (**Prism RAW 0.6** removes video recording UI clutter in favor of speed and precision), **Prism Purple/Pink/Blue iridescent Liquid Glass**, a **borderless floating Control Center**, an **in-app Swipe Gallery & EXIF viewer**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -43,17 +43,29 @@ These earlier interface previews show the original Rawr branding.
   </tr>
 </table>
 
-## Liquid Glass UI Overhaul
+## Liquid Glass UI Overhaul (Prism 0.6)
 
-- **Viewfinder-first obsidian & refractive glass design:** Floating translucent control islands keep the live preview, RGB histogram/waveform, and composition grid unobstructed while adapting cleanly across bright and dark scenes.
-- **Refractive lens & mode selectors (`LiquidSegmentedPill`):** Drag across lenses (`0.6×`, `1×`, `3.5×`, etc.) or swipe between `Photo` and `Pro` with a live AGSL magnifying glass droplet, chromatic dispersion fringe, spring lift, and haptic boundary detents.
-- **Pro Mode 5-tab Precision Dock (`ISO · Shutter · EV · WB · Focus`):**
-  - Includes a dedicated **Focus** tab displaying `AF`, `AFL`, or live manual focus distance (`0.39 m`, `∞`, `%`).
-  - Tactile **`NEAR → ∞`** manual focus ruler auto-enters `MF` on touch/drag with hyperfocal/anchor haptics, paired with a compact Liquid Glass **`AF` / `AFL` / `Auto`** pill to snap back to autofocus.
-- **Universal resolution / sensor-mode badge:** Top-bar badge (`12.5 MP`, `25 MP`, `50 MP`, `200 MP`, `DCG`, `DSG`, `ISZ`) works across all multi-variant vivo, OPPO, and Xiaomi flagship profiles alongside the `RAW` / `RAW+JPG` / `JPG` toggle.
-- **Origin-anchored spring popouts:** Monitoring scopes, Aspect Ratio, White Balance, Looks/LUTs, Lens Variants, and Pro Precision Dock smoothly expand from their trigger controls inside frosted `22 dp` glass sheets.
-- **2-second press-and-hold contextual help (`holdDetail`):** Press and hold any capture button, lens segment, mode pill, or pro control for 2 seconds to reveal an unobtrusive frosted explanation banner.
-- **Settings Liquid Glass overhaul:** All 21 Settings screens updated with live `GraphicsLayer` backdrop blur, Apple iOS 26 switches, frosted glass dropdown menus, glass selection pills, and glass dialogs/buttons.
+- **Prism Iridescent Glass Selection:** Selected controls, active toggles (`Flash`, `HL`, `50 MP`), `Photo · Pro` and lens pills, Control Center tiles, Looks cards, and Settings switches/sliders/QuickTiles use a cohesive **Violet → Pink → Blue** iridescent gradient rim and translucent tinted glass fill on deep obsidian surfaces.
+- **Borderless Floating Control Center (`Quick · Exposure · Image · MEM · Customize`):** Triggered from bottom-right `...` or swiping down on the viewfinder — floats cleanly over the preview in a height-capped, vertically scrollable 5-tab sheet with 8-tap rim-tapered Fibonacci frost blur, removing legacy fallback drawer transitions and jitter.
+- **Photo · Pro Stills Focus:** Video recording controls are removed across the capture deck, drawers, and Settings search so stills capture stays fast and unobstructed.
+- **Built-in Liquid Glass Swipe Gallery & EXIF Viewer:** Tap the gallery thumbnail for an in-app swipeable review sheet (`GalleryReviewSheet`) pairing matching `.dng` + `.jpg` captures, `1×–8×` pinch zoom & `1:1` double-tap loupe, expandable EXIF + live luma histogram, one-tap Rextone Lab launch, and explicit in-app delete confirmation.
+- **Refractive Lens & Mode Selectors (`LiquidSegmentedPill`):** Drag across lenses (`0.6×` / `15mm`, `1×` / `24mm`, `3.5×` / `85mm`) or swipe `Photo · Pro` with an AGSL droplet lens, spring lift, chromatic fringe, and haptic detents — with a toggleable **Zoom ratio / 35 mm focal-length (`mm`)** display in Customize.
+- **Floating Viewfinder HUD & Pro Ergonomics:**
+  - Compact/extended floating **Viewfinder HUD pill** (`focal length · f/stop · shutter · ISO · EV`, expands to show WB & focus distance) that dodges compact scopes automatically.
+  - One-tap **`HL` Highlight Protection** chip in the top bar for instant highlight-weighted metering.
+  - Pro Mode 5-tab Precision Dock (`ISO · Shutter · EV · WB · Focus`) with continuous **green Focus Peaking in `MF`** and a tactile **`NEAR → ∞`** manual focus ruler.
+  - Smooth origin-anchored spring popouts for Monitoring, Aspect Ratio, Looks/LUTs (with collapsible strength slider), and White Balance.
+- **Universal Hold-for-Detail Tooltips (`holdDetail`):** Press and hold controls across Capture, Control Center, Gallery, and all Settings pages (~1.2 s) for a concise frosted explanation banner.
+- **Settings Liquid Glass Overhaul:** Frosted `GraphicsLayer` headers/menus, Apple iOS 26 gradient capsule switches, glass QuickTiles (`Grid`, `Level`, `Zebra`, `Timer`), glass selection pills, and sliders.
+
+## Performance, Flash, Diagnostics & Pro Tools
+
+- **Flash Fixed Across All Lenses (12.5 MP & 50 MP):** Full-size capture-stream lenses (`H1x` 50 MP, `H3.5x` 50 MP) now fire `FLASH_MODE_SINGLE` and `TORCH` reliably alongside standard `1x`/`UW`/`3.5x` single and multiframe captures. On vivo's Pro-mode high-res session, repeating requests keep `rawrAe` / live AE and AWB unlocked when Flash is active and use brief live torch pre-metering (~420 ms, scaled for strobe headroom) instead of freezing ISO/WB or saving black 50 MP frames.
+- **Live HAL & ZSL Burst Ring Diagnostics:** Inspect active camera/physical IDs, sensor/kept RAW dimensions, ZSL burst ring slot usage (`ready / pinned / free / MB`), live RAW & viewfinder FPS, AF engine state, and output mode via `Control Center → Quick → HAL & ZSL Diagnostics`.
+- **Idle Preview Power-Save (`Off / 15 s / 30 s`):** Throttles background glass sampling (~5 Hz) and telemetry polling when idle and wakes in `0 ms` on touch or shutter press (`Settings → Capture`).
+- **Shutter Guard & Optional AF-Ready Gate:** Always-on `350 ms` lens-switch guard buffers taps until a live frame arrives; optional **Wait for Focus Lock** (`Settings → Capture`, default off) waits up to `300 ms` while AF is actively scanning in `AF` mode.
+- **Per-Lens AWB Tint Calibration (`-15` to `+15`):** Independent Green ↔ Magenta white-balance tint trim per lens (`Settings → Lens → Colour`), applied consistently across viewfinder preview and JPEG renders without modifying raw DNG pixels.
+- **In-App GitHub Releases Auto-Updater:** Automatically checks `PredatorWoah/Prism-RAW` releases at first boot / launch (every 6 hours) and prompts with an obsidian Liquid Glass **Update Available** dialog with changelog, in-app APK download progress, and package installer handoff — plus on-demand checks under `Settings → About → Check for updates`.
 
 ## Supported Device Models
 
@@ -61,8 +73,9 @@ Built-in Camera2/HAL profiles preserved from upstream `v0.5.2` alongside expande
 
 | Device | Models (`ro.product.model`) | Status | Key Camera / RAW Capabilities |
 | --- | --- | --- | --- |
-| **vivo X300 Pro (Global)** | `V2514` (`PD2502BF_EX`) | Verified | `UW`, `1x`, `3.5x` (12.5 MP) + **`H1x` (8192×6144)** & **`H3.5x` (8160×6144)** 50 MP RAW + low-ISO decision wait |
+| **vivo X300 Pro (Global)** | `V2514` (`PD2502BF_EX`) | Verified | `UW`, `1x`, `3.5x` (12.5 MP) + **`H1x` (8192×6144)** & **`H3.5x` (8160×6144)** 50 MP RAW + low-ISO decision wait + 50 MP flash pre-metering |
 | **vivo X300 Pro (China)** | `V2502A` (verified), `V2502DA`, `PD2502*` | Verified (`V2502A`) | `UW`, `1x`, `3.5x`, `SELF` (`4080×3060`) + **`H1x` (8192×6144)** & **`H3.5x` (8160×6144)** 50 MP RAW + low-ISO decision wait |
+| **vivo X300 (Base)** | `V2515` | Synthetic routing | Dynamic rear Camera2 `RAW10`/`RAW16` discovery for `UW`, `1x`, and `3x` |
 | **vivo X300 Ultra** | `V2562` (verified), `V2547A`, `V2547DA` | Upstream built-in | 14/35/85 mm (`RAW10` & `RAW16` DCG), `H14`/`H35`/`H85` 50 MP, **`F35`/`F85` 200 MP**, `Z170`/`Z340` ISZ crops |
 | **vivo X200 Ultra** | `V2454DA` (verified), `V2454A`, `V2454` | Upstream built-in | 14/35/85 mm, `H14` (50 MP), `Q35`/`Q85` (50 MP Quad), `F85` (200 MP), `SELF` |
 | **vivo S50 Pro mini** | `V2527A` (verified) | Upstream built-in | `uw`, `1x`, `3x`, `H1x`/`H3x` (50 MP), `H1x25`/`H3x25` (25 MP), `f` front |

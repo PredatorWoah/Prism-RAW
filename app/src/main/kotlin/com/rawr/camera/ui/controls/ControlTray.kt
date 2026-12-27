@@ -37,6 +37,7 @@ import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.TileColor
+import com.rawr.camera.ui.holdDetail
 
 internal val CameraRowHeight = 40.dp
 internal val ClusterSlotHeight = 40.dp
@@ -386,7 +387,12 @@ internal fun ControlTray(
             }
             LiquidSegmentedPill(
                 items = CaptureMode.entries.map { mode ->
-                    LiquidSegmentItem(mode.name, CaptureTestTags.captureMode(mode.name)) {
+                    val (title, detail) = if (mode == CaptureMode.Photo) {
+                        "Photo Mode" to "High-resolution computational and RAW still photography."
+                    } else {
+                        "Video Mode" to "Record video with live exposure scopes, LOG profile, and manual focus."
+                    }
+                    LiquidSegmentItem(mode.name, CaptureTestTags.captureMode(mode.name), hintTitle = title, hintDetail = detail) {
                         if (!videoLocked && state.captureMode != mode) dispatch(SetCaptureMode(mode))
                     }
                 },
@@ -402,12 +408,18 @@ internal fun ControlTray(
             // They stay while customizing, so showing or hiding them is seen at once, but do nothing then.
             if (arrangement.drawerArrows) Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
                 if (arrangement.bottomDrawer.isNotEmpty()) {
-                    DrawerChevron(CaptureTestTags.BOTTOM_DRAWER_OPEN, "Bottom drawer", up = true, enabled = !videoLocked && editing == null) {
+                    DrawerChevron(
+                        CaptureTestTags.BOTTOM_DRAWER_OPEN, "Bottom drawer", up = true, enabled = !videoLocked && editing == null,
+                        hintTitle = "Bottom Drawer", hintDetail = "Open Looks and quick bottom-drawer pages."
+                    ) {
                         context.onOpenDrawer(DrawerEdge.Bottom, null)
                     }
                 }
                 run {
-                    DrawerChevron(CaptureTestTags.TOP_DRAWER_OPEN, "Top drawer", up = false, enabled = editing == null) {
+                    DrawerChevron(
+                        CaptureTestTags.TOP_DRAWER_OPEN, "Top drawer", up = false, enabled = editing == null,
+                        hintTitle = "Top Drawer", hintDetail = "Open Exposure, Image, Tools, and Customize pages."
+                    ) {
                         context.onOpenDrawer(DrawerEdge.Top, null)
                     }
                 }
@@ -432,12 +444,20 @@ private fun DrawScope.drawInsertionLine(drag: TrayDrag, color: Color) {
 
 /** A bare chevron with a generous touch target: no box, so it stays quiet next to the Photo/Video selector. */
 @Composable
-private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun DrawerChevron(
+    tag: String,
+    description: String,
+    up: Boolean,
+    enabled: Boolean,
+    hintTitle: String,
+    hintDetail: String,
+    onClick: () -> Unit
+) {
     CaptureButton(
         tag = tag,
         description = description,
         enabled = enabled,
-        modifier = Modifier.size(width = 44.dp, height = 48.dp),
+        modifier = Modifier.size(width = 44.dp, height = 48.dp).holdDetail(hintTitle, hintDetail),
         onClick = onClick
     ) { DrawerChevronGlyph(up) }
 }

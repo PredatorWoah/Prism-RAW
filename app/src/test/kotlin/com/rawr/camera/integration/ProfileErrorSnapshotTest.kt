@@ -22,4 +22,20 @@ class ProfileErrorSnapshotTest {
         assertEquals("", assertNotNull(parse("")).profileError)
         assertEquals("", assertNotNull(parse(""","profileError":""""")).profileError)
     }
+
+    @Test
+    fun zslRingAndRawDimensionsParseCleanly() {
+        val parsed = assertNotNull(
+            parse(""","rawWidth":4096,"rawHeight":3072,"keptWidth":4080,"keptHeight":3060,"zslRingTotal":39,"zslRingReady":34,"zslRingPinned":5,"zslRingFree":34,"zslRingUsedBytes":981467136""")
+        )
+        assertEquals(4096, parsed.rawWidth)
+        assertEquals(3072, parsed.rawHeight)
+        assertEquals(4080, parsed.keptWidth)
+        assertEquals(3060, parsed.keptHeight)
+        assertEquals(39, parsed.zslRingTotal)
+        assertEquals(34, parsed.zslRingReady)
+        assertEquals(5, parsed.zslRingPinned)
+        assertEquals(34, parsed.zslRingFree)
+        assertEquals(981467136L, parsed.zslRingUsedBytes)
+    }
 }

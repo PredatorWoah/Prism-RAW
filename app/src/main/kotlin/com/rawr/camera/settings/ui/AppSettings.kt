@@ -5,16 +5,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.net.toUri
 import com.rawr.camera.BuildConfig
 import com.rawr.camera.settings.architecture.*
 import com.rawr.camera.settings.model.*
+import com.rawr.camera.update.PrismReleaseInfo
+import com.rawr.camera.update.PrismUpdateDialog
+import com.rawr.camera.update.PrismUpdater
+import com.rawr.camera.update.UpdateCheckResult
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AboutSettings() {
     var showLicenses by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf("Tap to check GitHub Releases") }
+    var checking by remember { mutableStateOf(false) }
+    var availableRelease by remember { mutableStateOf<PrismReleaseInfo?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("About")) {
         SettingsGroup {
@@ -22,6 +34,36 @@ internal fun AboutSettings() {
                 "Prism RAW",
                 "Version ${BuildConfig.VERSION_NAME}",
                 testTag = SettingsTestTags.row("About", "app_version")
+            )
+            SettingDivider()
+            SettingsRow(
+                "Check for updates",
+                updateStatus,
+                enabled = !checking,
+                testTag = SettingsTestTags.row("About", "check_updates"),
+                onClick = {
+                    if (checking) return@SettingsRow
+                    checking = true
+                    updateStatus = "Checking GitHub Releases…"
+                    scope.launch {
+                        when (val result = PrismUpdater.checkForUpdate()) {
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                PrismUpdater.recordChecked(context)
+                                PrismUpdater.clearDismissed(context)
+                                updateStatus = "Update available: ${result.release.tagName}"
+                                availableRelease = result.release
+                            }
+                            is UpdateCheckResult.UpToDate -> {
+                                PrismUpdater.recordChecked(context)
+                                updateStatus = "Up to date (${result.currentVersion})"
+                            }
+                            is UpdateCheckResult.Error -> {
+                                updateStatus = "Check failed (${result.message})"
+                            }
+                        }
+                        checking = false
+                    }
+                }
             )
             SettingDivider()
             SettingsRow(
@@ -61,6 +103,16 @@ internal fun AboutSettings() {
     }
     if (showLicenses) {
         LicensesDialog(onDismiss = { showLicenses = false })
+    }
+    availableRelease?.let { release ->
+        PrismUpdateDialog(
+            release = release,
+            onDismiss = { availableRelease = null },
+            onSkipVersion = { tag ->
+                PrismUpdater.dismissTag(context, tag)
+                availableRelease = null
+            }
+        )
     }
 }
 

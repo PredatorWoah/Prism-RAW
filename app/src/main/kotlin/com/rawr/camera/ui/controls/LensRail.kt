@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.LensOpticsResolver
 import com.rawr.camera.ui.LiquidSegmentItem
 import com.rawr.camera.ui.LiquidSegmentedPill
 import com.rawr.camera.ui.LocalCaptureHaptics
@@ -65,7 +67,8 @@ internal fun LensRail(
     onSelectLens: (String) -> Unit,
     onOpenLensSettings: (String) -> Unit,
     modifier: Modifier,
-    obsidian: Boolean = false
+    obsidian: Boolean = false,
+    focalLengthLabels: Boolean = false
 ) {
     val profileId = state.capabilities.cameraProfileId
     val lenses = remember(groups, state.selectedLensId, profileId, preferredVariants) {
@@ -89,12 +92,15 @@ internal fun LensRail(
         return
     }
     if (obsidian && lenses.size in 2..5) {
+        val context = LocalContext.current
         val haptics = LocalCaptureHaptics.current
         val selectedSlot = lenses.indexOfFirst { it.id == state.selectedLensId }.coerceAtLeast(0)
         val items = lenses.mapIndexed { index, lens ->
             val group = groups[index]
             val active = lens.id == state.selectedLensId
-            val shortLabel = labels.getValue(lens.id).removePrefix("H").let { if (it == "UW") "0.6×" else it }
+            val zoomLabel = labels.getValue(lens.id).removePrefix("H").let { if (it == "UW") "0.6×" else it }
+            val optics = remember(lens) { LensOpticsResolver.resolve(context, lens) }
+            val shortLabel = LensOpticsResolver.formatLensLabel(zoomLabel, optics, focalLengthLabels)
             val variantsDetail = if (group.lenses.size > 1) {
                 "Tap or slide across lenses. Tap the active lens again for ${group.lenses.joinToString(" / ") { it.displayName }} variants."
             } else {
@@ -111,7 +117,7 @@ internal fun LensRail(
                 if (!active) onSelectLens(lens.id) else if (group.lenses.size > 1) onOpenPicker()
             }
         }
-        val pillWidth = (lenses.size * 56).dp.coerceAtMost(216.dp)
+        val pillWidth = (lenses.size * if (focalLengthLabels) 62 else 56).dp.coerceAtMost(244.dp)
         Box(
             modifier = modifier
                 .width(pillWidth)
@@ -126,8 +132,8 @@ internal fun LensRail(
                 glassStyle = null,
                 height = 36.dp,
                 fontSize = androidx.compose.ui.unit.TextUnit(12.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-                activeTextColor = CaptureColors.Accent,
-                inactiveTextColor = Color.White.copy(alpha = 0.90f),
+                activeTextColor = Color.White,
+                inactiveTextColor = Color.White.copy(alpha = 0.82f),
                 role = Role.RadioButton,
                 pulseOnTap = true,
                 enabled = enabled

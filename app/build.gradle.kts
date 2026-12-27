@@ -423,8 +423,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.5.2-prism.1"
+        versionCode = 31
+        versionName = "0.6.0"
+        buildConfigField("String", "RELEASE_VERSION_NAME", "\"${versionName}\"")
     }
 
     ndkVersion = "29.0.14206865"
@@ -572,6 +573,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")

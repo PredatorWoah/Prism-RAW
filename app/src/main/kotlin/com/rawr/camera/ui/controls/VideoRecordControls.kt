@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.rawr.camera.ui.glass
+import com.rawr.camera.ui.GlassStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +101,7 @@ internal fun VideoRecordTimer(
     Row(
         modifier
             .testTag(CaptureTestTags.VIDEO_RECORD_TIMER)
+            .glass(CircleShape, style = GlassStyle.Frosted, dock = true)
             .semantics { contentDescription = "Video recording $status" }
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

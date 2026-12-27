@@ -2,24 +2,32 @@ package com.rawr.camera.settings.ui
 
 import com.rawr.camera.i18n.tr
 import com.rawr.camera.ui.obsidianBackdrop
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
-import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.automirrored.rounded.ArrowBack
-import com.rawr.camera.ui.icons.rounded.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import com.rawr.camera.ui.icons.Icons
+import com.rawr.camera.ui.icons.automirrored.rounded.ArrowBack
+import com.rawr.camera.ui.icons.rounded.*
 import com.rawr.camera.settings.architecture.*
 import com.rawr.camera.settings.model.*
 
@@ -54,7 +62,6 @@ fun SettingsRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -83,17 +90,97 @@ fun SettingsScreen(
     // One hierarchy for toolbar Up and Android system/predictive Back.
     BackHandler(enabled = handleBack && state.presentation.pendingReset == null, onBack = navigateUp)
 
-    Scaffold(
-        modifier = modifier.fillMaxSize().obsidianBackdrop(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = if (embedded) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
-        topBar = {
+    val isRextone = (state.presentation.destination as? SettingsDestination.Section)?.section == SettingsSection.Rextone
+    val statusTop = if (embedded) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = if (embedded) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topBarContentHeight = 56.dp
+    val topInset = if (isRextone) 0.dp else statusTop + topBarContentHeight
+    val backdrop = remember { SettingsBackdrop() }
+    val scrollMemory = remember { SettingsScrollMemory() }
+    val highlight = remember { SettingsHighlight() }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+
+    CompositionLocalProvider(
+        LocalSettingsBackdrop provides backdrop,
+        LocalSettingsTopBarInset provides topInset,
+        LocalSettingsScrollSession provides
+            SettingsScrollSession(settingsDestinationKey(state.presentation.destination), scrollMemory),
+        LocalSettingsHighlight provides highlight
+    ) {
+        Box(modifier = modifier.fillMaxSize().obsidianBackdrop()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .recordSettingsBackdrop(backdrop)
+                    .padding(bottom = navBottom)
+                    .testTag(settingsDestinationKey(state.presentation.destination)),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                when (val destination = state.presentation.destination) {
+                    SettingsDestination.Home -> {
+                        SettingsHome(
+                            state,
+                            dispatch,
+                            searchQuery,
+                            state.values.lookEngineEnabled && state.values.isLookModified()
+                        ) { searchQuery = it }
+                    }
+
+                    is SettingsDestination.Section -> {
+                        SettingsSectionContent(
+                            state,
+                            destination.section,
+                            dispatch,
+                            onImportLut,
+                            onImportGpuDriver,
+                            onPickSaveDirectory,
+                            onExportDiagnosticsBundle,
+                            onExportBackup,
+                            onImportBackup,
+                            onRequestSaveNotificationPermission
+                        )
+                    }
+
+                    is SettingsDestination.ChoiceSelector -> {
+                        ChoiceSelectorScreen(state, destination.kind, dispatch)
+                    }
+
+                    is SettingsDestination.FilmSimSubPage -> {
+                        FilmSimSubPageScreen(state, destination.section, dispatch)
+                    }
+
+                    is SettingsDestination.FilmSimDetailPage -> {
+                        FilmSimDetailScreen(state, destination.detail, dispatch)
+                    }
+
+                    is SettingsDestination.LensEditor -> {
+                        LensEditorScreen(state, destination.lensName, dispatch)
+                    }
+                }
+            }
+
             // Rextone has its own header with back and the look's name.
-            if ((state.presentation.destination as? SettingsDestination.Section)?.section != SettingsSection.Rextone) TopAppBar(
-                title = { Text(tr(destinationTitle(state.presentation.destination))) },
-                windowInsets = if (embedded) WindowInsets(0) else TopAppBarDefaults.windowInsets,
-                navigationIcon = {
-                    IconButton(
+            if (!isRextone) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(2f)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xE60A0A0D),
+                                    Color(0xB308080A),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        .padding(top = statusTop)
+                        .height(topBarContentHeight)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SettingsGlassIconButton(
                         onClick = {
                             // Let the lens editor's BackHandler protect its unsaved draft,
                             // just as it does for the system back gesture.
@@ -103,70 +190,37 @@ fun SettingsScreen(
                                 navigateUp()
                             }
                         },
+                        size = 42.dp,
+                        useBackdrop = true,
                         modifier = Modifier.testTag(SettingsTestTags.TOPBAR_BACK)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        androidx.compose.material3.Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface
-                    )
-            )
-        }
-    ) { padding ->
-        // Each destination keeps its own scroll offset (in-memory accessory
-        // state), so Back returns to the previous scroll position.
-        val scrollMemory = androidx.compose.runtime.remember { SettingsScrollMemory() }
-        // Settings search: the query survives opening a result; the highlight marks its row.
-        val highlight = androidx.compose.runtime.remember { SettingsHighlight() }
-        var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-        Box(
-            Modifier.fillMaxSize().padding(padding).testTag(settingsDestinationKey(state.presentation.destination)),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            CompositionLocalProvider(
-                LocalSettingsScrollSession provides
-                    SettingsScrollSession(settingsDestinationKey(state.presentation.destination), scrollMemory),
-                LocalSettingsHighlight provides highlight
-            ) {
-            when (val destination = state.presentation.destination) {
-                SettingsDestination.Home -> {
-                    SettingsHome(state, dispatch, searchQuery, state.values.lookEngineEnabled && state.values.isLookModified()) { searchQuery = it }
+                    Box(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .settingsBackdropGlass(
+                                shape = CircleShape,
+                                tint = Color(0x9E16171C),
+                                blurRadius = 18.dp
+                            )
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = tr(destinationTitle(state.presentation.destination)),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-
-                is SettingsDestination.Section -> {
-                    SettingsSectionContent(
-                        state,
-                        destination.section,
-                        dispatch,
-                        onImportLut,
-                        onImportGpuDriver,
-                        onPickSaveDirectory,
-                        onExportDiagnosticsBundle,
-                        onExportBackup,
-                        onImportBackup,
-                        onRequestSaveNotificationPermission
-                    )
-                }
-
-                is SettingsDestination.ChoiceSelector -> {
-                    ChoiceSelectorScreen(state, destination.kind, dispatch)
-                }
-
-                is SettingsDestination.FilmSimSubPage -> {
-                    FilmSimSubPageScreen(state, destination.section, dispatch)
-                }
-
-                is SettingsDestination.FilmSimDetailPage -> {
-                    FilmSimDetailScreen(state, destination.detail, dispatch)
-                }
-
-                is SettingsDestination.LensEditor -> {
-                    LensEditorScreen(state, destination.lensName, dispatch)
-                }
-            }
             }
         }
     }
@@ -221,12 +275,14 @@ private fun SettingsHome(
             SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info)
         )
     )
-    Column(Modifier.fillMaxSize().imePadding()) {
+    val topBarInset = LocalSettingsTopBarInset.current
+    Column(Modifier.fillMaxSize().padding(top = topBarInset).imePadding()) {
         Box(Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.CenterHorizontally)
-            .padding(horizontal = 16.dp, vertical = 4.dp)) {
+            .padding(horizontal = 16.dp, vertical = 6.dp)) {
             SettingsSearchField(searchQuery, onSearchQueryChange)
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        CompositionLocalProvider(LocalSettingsTopBarInset provides 0.dp) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (searchQuery.isNotBlank()) {
                 SettingsSearchResults(searchQuery, dispatch)
             } else {
@@ -259,6 +315,7 @@ private fun SettingsHome(
                 }
             }
         }
+        }
     }
 }
 
@@ -266,12 +323,26 @@ private data class SettingsHomeEntry(val section: SettingsSection, val icon: Ima
 
 @Composable
 private fun ResetConfirmation(target: ResetTarget, dispatch: SettingsDispatch) {
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = { dispatch.invoke(DismissReset) },
         title = { Text(tr(resetTitle(target))) },
         text = { Text(tr("Reset to defaults?")) },
-        confirmButton = { TextButton(onClick = { dispatch.invoke(ConfirmReset(target)) }) { Text(tr("Reset")) } },
-        dismissButton = { TextButton(onClick = { dispatch.invoke(DismissReset) }) { Text(tr("Cancel")) } }
+        confirmButton = {
+            SettingsGlassButton(
+                text = "Reset",
+                tone = GlassButtonTone.Destructive,
+                compact = true,
+                onClick = { dispatch.invoke(ConfirmReset(target)) }
+            )
+        },
+        dismissButton = {
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
+                onClick = { dispatch.invoke(DismissReset) }
+            )
+        }
     )
 }
 

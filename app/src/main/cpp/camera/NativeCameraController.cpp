@@ -1036,11 +1036,11 @@ struct NativeCameraController::Impl final : CameraEventSink {
         auto metering = meteringRequestLocked();
         const auto trigger = metering.trigger;
         metering.trigger = CameraFocusTrigger::Idle;
-        // V2514 has a separate full-size capture stream. Keep the AE solution
+        // X300 Pro models have a separate full-size capture stream. Keep the AE solution
         // for that shot, but spend spare ISO headroom on preview cadence.
         std::optional<CameraControlState> preview;
         constexpr int64_t targetNs = 30'000'000;
-        if (deviceModel == "V2514" && deviceSession.stillGate() == "vivoFullSize" &&
+        if (isVivoX300ProModel(deviceModel) && deviceSession.stillGate() == "vivoFullSize" &&
             deviceSession.hasCaptureStream() && !control.videoMode && control.recordingFps <= 0 &&
             control.exposureMode == ExposureControlMode::Auto && control.rawrAeActive &&
             control.rawrAeExposureTimeNs > targetNs && control.rawrAeSensitivity > 0 &&

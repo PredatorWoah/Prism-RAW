@@ -172,15 +172,16 @@ internal fun LevelsRows(levels: LensLevels, camera: ProbedCamera?, tagPrefix: St
             }
             LevelField("White", levels.white) { v -> onChange(levels.copy(white = v)) }
             if (cameraLevels != null && cameraLevels != levels) {
-                TextButton(
+                SettingsGlassButton(
+                    text = "Use camera values (black ${cameraLevels.blackRggb.joinToString("/") { formatLevel(it) }}, white ${formatLevel(cameraLevels.white)})",
+                    tone = GlassButtonTone.Subtle,
+                    compact = true,
                     onClick = {
                         perChannel = cameraLevels.blackRggb.distinct().size > 1
                         onChange(cameraLevels)
                     },
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                ) {
-                    Text(tr("Use camera values (black ${cameraLevels.blackRggb.joinToString("/") { formatLevel(it) }}, white ${formatLevel(cameraLevels.white)})"))
-                }
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
             }
         }
     }

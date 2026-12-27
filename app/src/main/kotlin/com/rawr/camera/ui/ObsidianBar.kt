@@ -1,8 +1,10 @@
 package com.rawr.camera.ui
 
 import com.rawr.camera.i18n.tr
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,22 +45,88 @@ import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CycleOutputFormat
 import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.SetFlashMode
+import com.rawr.camera.architecture.SetFocusMode
+import com.rawr.camera.architecture.SetManualFocus
 import com.rawr.camera.architecture.SetWhiteBalanceMode
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.CaptureOutputFormat
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.ExposureParameter
+import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.exposureOwners
+import com.rawr.camera.model.focusDistanceLabel
+import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.settings.model.FlashMode
 import com.rawr.camera.ui.controls.ExposureScrub
+import com.rawr.camera.ui.controls.MfExposureScrub
 import com.rawr.camera.ui.controls.WhiteBalanceTemperatureRail
 import com.rawr.camera.ui.controls.WhiteBalanceTintRail
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.FlashOn
 import com.rawr.camera.ui.icons.outlined.Settings
 import com.rawr.camera.ui.icons.rounded.ChevronRight
+
+internal data class ResolutionToggleModel(
+    val label: String,
+    val highlighted: Boolean,
+    val nextLensId: String?,
+    val detail: String
+)
+
+private val Mp200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
+private val Mp25Pattern = Regex("""50>25|\b25\s*MP\b""", RegexOption.IGNORE_CASE)
+private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
+private val DualGainPattern = Regex("""\b(DCG|DSG)\b|^D\d{2,3}$""", RegexOption.IGNORE_CASE)
+private val CropZoomPattern = Regex("""^Z\d+$|\bISZ\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * Resolves the top-bar resolution/mode badge and next cycle target for any device profile
+ * (vivo X300 Pro/Ultra, vivo X200 Ultra, OPPO Find X8/X9 Ultra, Xiaomi 15/17 Ultra, or generic).
+ */
+internal fun resolveResolutionToggle(state: CaptureUiState): ResolutionToggleModel {
+    val selectedId = state.selectedLensId
+    val lenses = state.capabilities.lenses
+    val groups = physicalLensGroups(lenses)
+    val group = groups.firstOrNull { g -> g.lenses.any { it.id == selectedId } }
+    val activeLens = lenses.firstOrNull { it.id == selectedId }
+    val displayName = activeLens?.displayName?.trim().orEmpty().ifBlank { selectedId }
+    val profile = state.capabilities.cameraProfileId
+    val groupedVariants = group?.lenses?.takeIf { it.size > 1 }.orEmpty()
+
+    val (label, highlighted) = when {
+        Mp200Pattern.containsMatchIn(selectedId) || Mp200Pattern.containsMatchIn(displayName) -> "200 MP" to true
+        Mp25Pattern.containsMatchIn(selectedId) || Mp25Pattern.containsMatchIn(displayName) -> "25 MP" to true
+        Mp50Pattern.containsMatchIn(selectedId) || Mp50Pattern.containsMatchIn(displayName) -> "50 MP" to true
+        DualGainPattern.containsMatchIn(selectedId) || DualGainPattern.containsMatchIn(displayName) -> {
+            val tag = if (selectedId.contains("DSG", ignoreCase = true) || displayName.contains("DSG", ignoreCase = true)) "DSG" else "DCG"
+            tag to true
+        }
+        CropZoomPattern.containsMatchIn(selectedId) || CropZoomPattern.containsMatchIn(displayName) -> {
+            displayName to true
+        }
+        groupedVariants.isNotEmpty() ||
+            profile.contains("vivo", ignoreCase = true) ||
+            profile.contains("oppo", ignoreCase = true) ||
+            profile.contains("xiaomi", ignoreCase = true) -> "12.5 MP" to false
+        else -> displayName to false
+    }
+
+    val nextId = if (groupedVariants.isNotEmpty()) {
+        val idx = groupedVariants.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+        groupedVariants[(idx + 1) % groupedVariants.size].id
+    } else null
+
+    val detail = if (nextId != null) {
+        val variantList = groupedVariants.joinToString(" · ") { it.displayName }
+        "Tap to cycle this camera's RAW resolution or sensor mode ($variantList)."
+    } else {
+        "Active resolution for the selected lens. Multi-resolution modes aren't listed on this sensor."
+    }
+
+    return ResolutionToggleModel(label, highlighted, nextId, detail)
+}
 
 @Composable
 internal fun ObsidianBar(
@@ -69,21 +137,8 @@ internal fun ObsidianBar(
     onFullControls: () -> Unit,
     onLens: (String) -> Unit
 ) {
-    val selected = state.selectedLensId
-    val profile = state.capabilities.cameraProfileId
-    val pair = when (selected) {
-        "H1x", "1x" -> listOf("1x", "H1x")
-        "H3.5x", "3.5x" -> listOf("3.5x", "H3.5x")
-        else -> emptyList()
-    }.takeIf { it.isNotEmpty() && it.all { id -> state.capabilities.lenses.any { lens -> lens.id == id } } }
+    val toggle = resolveResolutionToggle(state)
     val format = CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, state.capabilities.dngOnly)
-    val high = selected.startsWith("H")
-    val resolution = when {
-        pair != null && high -> "50 MP"
-        pair != null -> "12.5 MP"
-        selected == "UW" && profile.contains("vivo", true) -> "12.5 MP"
-        else -> selected
-    }
     val formatLabel = when (format) {
         CaptureOutputFormat.Dng -> "RAW"
         CaptureOutputFormat.DngAndJpeg -> "RAW+JPG"
@@ -112,8 +167,12 @@ internal fun ObsidianBar(
                 modifier = Modifier
                     .height(34.dp)
                     .liquidPressScale({ controlsPress.value })
-                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { controlsPress.value }, elevation = 3.dp)
+                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { controlsPress.value }, dock = true, elevation = 3.dp)
                     .clip(CircleShape)
+                    .holdDetail(
+                        "Full Controls (RAWR)",
+                        "Expand all camera controls, manual focus, sliders, and custom racks."
+                    )
                     .testTag("obsidian_all_controls")
                     .clickable(
                         interactionSource = controlsInteraction,
@@ -153,7 +212,7 @@ internal fun ObsidianBar(
             Row(
                 modifier = Modifier
                     .height(34.dp)
-                    .glass(CircleShape, style = GlassStyle.Chrome, elevation = 3.dp)
+                    .glass(CircleShape, style = GlassStyle.Chrome, dock = true, elevation = 3.dp)
                     .clip(CircleShape),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -161,17 +220,18 @@ internal fun ObsidianBar(
                     modifier = Modifier
                         .height(34.dp)
                         .widthIn(min = 50.dp)
+                        .holdDetail("Sensor Mode (${toggle.label})", toggle.detail)
                         .testTag("obsidian_resolution")
-                        .clickable(enabled = enabled && pair != null, role = Role.Button) {
+                        .clickable(enabled = enabled && toggle.nextLensId != null, role = Role.Button) {
                             haptics.selection()
-                            pair?.let { onLens(if (high) it.first() else it.last()) }
+                            toggle.nextLensId?.let(onLens)
                         }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = resolution,
-                        color = if (pair != null && high) CaptureColors.Accent else Color.White,
+                        text = toggle.label,
+                        color = if (toggle.highlighted) CaptureColors.Accent else Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -188,6 +248,10 @@ internal fun ObsidianBar(
                     modifier = Modifier
                         .height(34.dp)
                         .widthIn(min = 48.dp)
+                        .holdDetail(
+                            "Output Format ($formatLabel)",
+                            "Tap to cycle RAW (DNG), RAW+JPG, or JPG capture output."
+                        )
                         .testTag(CaptureTestTags.TOPBAR_JPEG)
                         .clickable(enabled = enabled && !state.capabilities.dngOnly, role = Role.Button) {
                             haptics.selection()
@@ -211,8 +275,9 @@ internal fun ObsidianBar(
                 modifier = Modifier
                     .size(34.dp)
                     .liquidPressScale({ settingsPress.value })
-                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { settingsPress.value }, elevation = 3.dp)
+                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { settingsPress.value }, dock = true, elevation = 3.dp)
                     .clip(CircleShape)
+                    .holdDetail("Settings", "Configure lenses, image pipeline, LUTs, DNG/JPEG, and storage.")
                     .testTag(CaptureTestTags.TOPBAR_SETTINGS)
                     .semantics { contentDescription = "Open Settings" }
                     .clickable(
@@ -235,6 +300,7 @@ internal fun ObsidianBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ObsidianFlashButton(
     state: CaptureUiState,
@@ -246,17 +312,29 @@ private fun ObsidianFlashButton(
     val lit = flashMode != FlashMode.Off
     val label = flashMode.label.uppercase()
     val tint = if (lit) CaptureColors.Accent else Color.White.copy(alpha = 0.90f)
+    val flashInteraction = remember { MutableInteractionSource() }
+    val flashPress = rememberLiquidPress(flashInteraction)
     Box(
         modifier = Modifier
             .size(34.dp)
-            .glass(CircleShape, style = GlassStyle.Chrome, elevation = 3.dp)
+            .liquidPressScale({ flashPress.value })
+            .glass(
+                CircleShape,
+                style = GlassStyle.Chrome,
+                selected = lit,
+                pressProgress = { flashPress.value },
+                dock = true,
+                elevation = 3.dp
+            )
             .clip(CircleShape)
+            .holdDetail("Flash ($label)", "Tap to cycle Off, Auto, and On. Hold briefly for continuous Torch.")
             .testTag(CaptureTestTags.TOPBAR_FLASH)
             .semantics {
                 contentDescription = "Flash $label. Tap to change. Hold for the torch."
             }
-            .captureCombinedClickable(
-                shape = CircleShape,
+            .combinedClickable(
+                interactionSource = flashInteraction,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onLongClickLabel = "Torch",
@@ -299,19 +377,22 @@ private fun ObsidianFlashButton(
     }
 }
 
+private enum class PrecisionTab { Exposure, WhiteBalance, Focus }
+
 @Composable
 internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
     var param by rememberSaveable { mutableStateOf(state.exposureOwners().first()) }
-    var wb by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(PrecisionTab.Exposure) }
     val live = state.withLiveReadouts()
     val applied = live.exposureApplied
     val owners = state.exposureOwners()
+    val haptics = LocalCaptureHaptics.current
     // The lens follows the user's choice while the camera confirms the new mode.
     val active = param
     val accent = CaptureColors.Accent
 
     fun choose(p: ExposureParameter, mode: ExposureMode) {
-        wb = false
+        tab = PrecisionTab.Exposure
         if (state.exposureControl.mode != mode && (p !in owners || p == ExposureParameter.Ev)) {
             dispatch(SetExposureMode(mode))
         }
@@ -319,31 +400,73 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
     }
 
     val selectedIndex = when {
-        wb -> 3
+        tab == PrecisionTab.WhiteBalance -> 3
+        tab == PrecisionTab.Focus -> 4
         active == ExposureParameter.Iso -> 0
         active == ExposureParameter.Shutter -> 1
         else -> 2
     }
+    val focusLabel = when (live.focus.mode) {
+        FocusMode.Mf -> live.focusDistanceLabel()
+        FocusMode.AfLock -> "AFL"
+        FocusMode.Af -> "AF"
+    }
     val items = listOf(
-        LiquidSegmentItem(applied.iso?.displayLabel ?: "Auto", "precision_iso", "ISO") {
+        LiquidSegmentItem(
+            applied.iso?.displayLabel ?: "Auto",
+            "precision_iso",
+            "ISO",
+            hintTitle = "ISO Sensitivity",
+            hintDetail = "Lock sensor ISO priority manually or tap again / slide left for Auto ISO."
+        ) {
             choose(ExposureParameter.Iso, ExposureMode.IsoPriority)
         },
-        LiquidSegmentItem(applied.shutter?.displayLabel ?: "Auto", "precision_shutter", tr("Shutter")) {
+        LiquidSegmentItem(
+            applied.shutter?.displayLabel ?: "Auto",
+            "precision_shutter",
+            tr("Shutter"),
+            hintTitle = "Shutter Speed",
+            hintDetail = "Set exposure time in Shutter Priority mode to freeze motion or capture light trails."
+        ) {
             choose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
         },
-        LiquidSegmentItem(applied.evOrMeter?.displayLabel ?: "0", "precision_ev", "EV") {
+        LiquidSegmentItem(
+            applied.evOrMeter?.displayLabel ?: "0",
+            "precision_ev",
+            "EV",
+            hintTitle = "Exposure Compensation (EV)",
+            hintDetail = "Bias auto exposure brighter or darker across -3.0 to +3.0 stops."
+        ) {
             choose(ExposureParameter.Ev, ExposureMode.Auto)
         },
-        LiquidSegmentItem(live.whiteBalanceTemperatureK.toString() + " K", "precision_wb", "WB") {
-            if (wb || !state.capabilities.manualWhiteBalanceSupported) dispatch(ToggleWhiteBalancePanel)
-            else wb = true
+        LiquidSegmentItem(
+            live.whiteBalanceTemperatureK.toString() + "K",
+            "precision_wb",
+            "WB",
+            hintTitle = "White Balance",
+            hintDetail = "Adjust Kelvin temperature & green/magenta tint manually, or open preset palettes."
+        ) {
+            if (tab == PrecisionTab.WhiteBalance || !state.capabilities.manualWhiteBalanceSupported) {
+                dispatch(ToggleWhiteBalancePanel)
+            } else {
+                tab = PrecisionTab.WhiteBalance
+            }
+        },
+        LiquidSegmentItem(
+            focusLabel,
+            "precision_mf",
+            tr("Focus"),
+            hintTitle = "Manual Focus (MF)",
+            hintDetail = "Drag the focus ruler from near to infinity (∞) for manual focus, or tap AF to return to autofocus."
+        ) {
+            tab = PrecisionTab.Focus
         }
     )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, elevation = 8.dp)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 8.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -352,7 +475,7 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             selectedIndex = selectedIndex,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             activeTextColor = accent,
             inactiveTextColor = Color.White.copy(alpha = 0.80f),
             role = Role.Button
@@ -363,26 +486,109 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
                 .height(0.5.dp)
                 .background(Color.White.copy(alpha = 0.10f))
         )
-        if (wb) {
-            Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (state.whiteBalanceMode == WhiteBalanceMode.Auto) "AWB" else "Auto",
-                    color = accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .testTag("precision_auto_wb")
-                        .clip(CircleShape)
-                        .clickable { dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto)) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f).testTag("precision_kelvin"))
-                WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f).testTag("precision_tint"))
+        when (tab) {
+            PrecisionTab.WhiteBalance -> {
+                val awbInteraction = remember { MutableInteractionSource() }
+                val awbPress = rememberLiquidPress(awbInteraction)
+                Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .liquidPressScale({ awbPress.value })
+                            .glass(
+                                CircleShape,
+                                source = null,
+                                style = GlassStyle.Chrome,
+                                selected = state.whiteBalanceMode == WhiteBalanceMode.Auto,
+                                pressProgress = { awbPress.value },
+                                elevation = 0.dp
+                            )
+                            .clip(CircleShape)
+                            .holdDetail("Auto White Balance", "Reset white balance temperature and tint back to Automatic.")
+                            .testTag("precision_auto_wb")
+                            .clickable(
+                                interactionSource = awbInteraction,
+                                indication = null,
+                                role = Role.Button
+                            ) { dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto)) }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (state.whiteBalanceMode == WhiteBalanceMode.Auto) "AWB" else "Auto",
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f).testTag("precision_kelvin"))
+                    WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f).testTag("precision_tint"))
+                }
             }
-        } else {
-            key(active) {
-                ExposureScrub(active, state, dispatch, Modifier.fillMaxWidth())
+            PrecisionTab.Focus -> {
+                val afInteraction = remember { MutableInteractionSource() }
+                val afPress = rememberLiquidPress(afInteraction)
+                val latestFocusMode by rememberUpdatedState(state.focus.mode)
+                val latestDispatch by rememberUpdatedState(dispatch)
+                val focusDispatch: CaptureDispatch = remember {
+                    { action ->
+                        if (action is SetManualFocus && latestFocusMode != FocusMode.Mf) {
+                            latestDispatch(SetFocusMode(FocusMode.Mf))
+                        }
+                        latestDispatch(action)
+                    }
+                }
+                val afLabel = when (state.focus.mode) {
+                    FocusMode.Af -> "AF"
+                    FocusMode.AfLock -> "AFL"
+                    FocusMode.Mf -> "Auto"
+                }
+                Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .liquidPressScale({ afPress.value })
+                            .glass(
+                                CircleShape,
+                                source = null,
+                                style = GlassStyle.Chrome,
+                                selected = state.focus.mode != FocusMode.Mf,
+                                pressProgress = { afPress.value },
+                                elevation = 0.dp
+                            )
+                            .clip(CircleShape)
+                            .holdDetail("Autofocus (AF)", "Return to continuous autofocus, or toggle AF Lock while in autofocus.")
+                            .testTag("precision_auto_focus")
+                            .clickable(
+                                interactionSource = afInteraction,
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                haptics.selection()
+                                val next = if (state.focus.mode == FocusMode.Af) FocusMode.AfLock else FocusMode.Af
+                                dispatch(SetFocusMode(next))
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = afLabel,
+                            color = if (state.focus.mode == FocusMode.Mf) Color.White.copy(alpha = 0.90f) else accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.weight(1f).testTag("precision_mf_rail")) {
+                        MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            PrecisionTab.Exposure -> {
+                key(active) {
+                    ExposureScrub(active, state, dispatch, Modifier.fillMaxWidth())
+                }
             }
         }
     }

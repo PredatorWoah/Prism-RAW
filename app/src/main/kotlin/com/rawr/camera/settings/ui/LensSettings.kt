@@ -7,10 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,7 +90,11 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                                     canDisable = lenses.count { it.enabled } > 1,
                                     dragHandle = {
                                         IconButton(onClick = {}, modifier = Modifier.draggableHandle().testTag(SettingsTestTags.row("Lens", "reorder_${lens.name}"))) {
-                                            Icon(Icons.Rounded.DragHandle, contentDescription = "Reorder ${lens.name}")
+                                            Icon(
+                                                Icons.Rounded.DragHandle,
+                                                contentDescription = "Reorder ${lens.name}",
+                                                tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.62f)
+                                            )
                                         }
                                     },
                                     onEnabledChange = { enabled ->
@@ -147,7 +152,7 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     }
     deleteTarget?.let { target ->
         val lastEnabled = target.enabled && lenses.count { it.enabled } <= 1
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(tr("Delete lens ${target.name}?")) },
             text = {
@@ -157,16 +162,29 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                 )
             },
             confirmButton = {
-                TextButton(enabled = !lastEnabled, onClick = {
-                    dispatch.invoke(SetLensProfiles(lenses.removeLens(target.name)))
-                    deleteTarget = null
-                }) { Text(tr("Delete")) }
+                SettingsGlassButton(
+                    text = "Delete",
+                    tone = GlassButtonTone.Destructive,
+                    compact = true,
+                    enabled = !lastEnabled,
+                    onClick = {
+                        dispatch.invoke(SetLensProfiles(lenses.removeLens(target.name)))
+                        deleteTarget = null
+                    }
+                )
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(tr("Cancel")) } }
+            dismissButton = {
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { deleteTarget = null }
+                )
+            }
         )
     }
     if (showProfiles) {
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { showProfiles = false },
             title = { Text(tr("Load device profile")) },
             text = {
@@ -186,41 +204,69 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showProfiles = false },
-                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_cancel"))) { Text(tr("Cancel")) }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_cancel")),
+                    onClick = { showProfiles = false }
+                )
             }
         )
     }
     profileTarget?.let { profile ->
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { profileTarget = null },
             title = { Text(tr("Load ${profile.name}?")) },
             text = { Text(tr(listOf(profile.description, "This replaces your current lens list and its custom settings.")
                 .filter { it.isNotBlank() }.joinToString("\n\n"))) },
             confirmButton = {
-                TextButton(onClick = {
-                    dispatch.invoke(SetLensProfiles(if (profile.isDefault) null else profile.lenses))
-                    profileTarget = null
-                }, modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_confirm"))) { Text(tr("Load")) }
+                SettingsGlassButton(
+                    text = "Load",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_confirm")),
+                    onClick = {
+                        dispatch.invoke(SetLensProfiles(if (profile.isDefault) null else profile.lenses))
+                        profileTarget = null
+                    }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { profileTarget = null },
-                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_load_cancel"))) { Text(tr("Cancel")) }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_load_cancel")),
+                    onClick = { profileTarget = null }
+                )
             }
         )
     }
     if (confirmReset) {
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text(tr("Reset lenses?")) },
             text = { Text(tr("Your lens list is replaced with this phone's built-in lenses.")) },
             confirmButton = {
-                TextButton(onClick = {
-                    dispatch.invoke(SetLensProfiles(null))
-                    confirmReset = false
-                }) { Text(tr("Reset")) }
+                SettingsGlassButton(
+                    text = "Reset",
+                    tone = GlassButtonTone.Destructive,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(SetLensProfiles(null))
+                        confirmReset = false
+                    }
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel")) } }
+            dismissButton = {
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { confirmReset = false }
+                )
+            }
         )
     }
 }
@@ -273,11 +319,22 @@ private fun LensRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onCopy, modifier = Modifier.testTag(SettingsTestTags.row("Lens", "copy_${lens.name}"))) {
-            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy ${lens.name}")
+        SettingsGlassIconButton(
+            onClick = onCopy,
+            size = 34.dp,
+            tone = GlassButtonTone.Subtle,
+            modifier = Modifier.testTag(SettingsTestTags.row("Lens", "copy_${lens.name}"))
+        ) {
+            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy ${lens.name}", modifier = Modifier.size(16.dp))
         }
-        IconButton(onClick = onDelete, modifier = Modifier.testTag(SettingsTestTags.row("Lens", "delete_${lens.name}"))) {
-            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${lens.name}")
+        Spacer(Modifier.width(6.dp))
+        SettingsGlassIconButton(
+            onClick = onDelete,
+            size = 34.dp,
+            tone = GlassButtonTone.Destructive,
+            modifier = Modifier.padding(end = 8.dp).testTag(SettingsTestTags.row("Lens", "delete_${lens.name}"))
+        ) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${lens.name}", modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -292,7 +349,7 @@ private fun CopyLensDialog(
     var name by remember { mutableStateOf("") }
     val duplicate = target.copy(name = name.trim())
     val problem = validateLensProfile(duplicate, lenses).firstOrNull()
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Copy lens ${target.name}")) },
         text = {
@@ -310,9 +367,22 @@ private fun CopyLensDialog(
             )
         },
         confirmButton = {
-            TextButton(enabled = problem == null, onClick = { onCopy(duplicate) }) { Text(tr("Copy")) }
+            SettingsGlassButton(
+                text = "Copy",
+                tone = GlassButtonTone.Primary,
+                compact = true,
+                enabled = problem == null,
+                onClick = { onCopy(duplicate) }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
+        dismissButton = {
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
+                onClick = onDismiss
+            )
+        }
     )
 }
 

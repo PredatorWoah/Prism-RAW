@@ -7,10 +7,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -160,24 +158,53 @@ private fun toast(context: Context, text: String) = Toast.makeText(context, text
 @Composable
 internal fun LookNameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(title)) },
         text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(tr("Name")) }) },
-        confirmButton = { TextButton(onClick = { onConfirm(name); onDismiss() }, enabled = name.isNotBlank()) { Text(tr(confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
+        confirmButton = {
+            SettingsGlassButton(
+                text = confirm,
+                tone = GlassButtonTone.Primary,
+                compact = true,
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name); onDismiss() }
+            )
+        },
+        dismissButton = {
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
+                onClick = onDismiss
+            )
+        }
     )
 }
 
 /** Yes/no confirmation shared by the delete and overwrite flows. */
 @Composable
 internal fun LookConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(title)) },
         text = { Text(tr(text)) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(tr(confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
+        confirmButton = {
+            SettingsGlassButton(
+                text = confirm,
+                tone = if (confirm.equals("Delete", ignoreCase = true)) GlassButtonTone.Destructive else GlassButtonTone.Primary,
+                compact = true,
+                onClick = { onConfirm(); onDismiss() }
+            )
+        },
+        dismissButton = {
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
+                onClick = onDismiss
+            )
+        }
     )
 }
 
@@ -186,11 +213,16 @@ internal fun LookConfirmDialog(title: String, text: String, confirm: String, onD
 internal fun LookActionsMenu(label: String, actions: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
-        TextButton(onClick = { open = true }) { Text(tr(label)) }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            actions.forEach { (title, action) ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(tr(title)) }, onClick = { open = false; action() })
-            }
-        }
+        SettingsGlassButton(
+            text = label,
+            tone = GlassButtonTone.Subtle,
+            compact = true,
+            onClick = { open = true }
+        )
+        GlassActionDropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            actions = actions
+        )
     }
 }

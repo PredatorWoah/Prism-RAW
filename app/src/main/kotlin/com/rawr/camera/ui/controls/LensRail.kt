@@ -29,7 +29,11 @@ import kotlinx.coroutines.flow.first
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.LiquidSegmentItem
+import com.rawr.camera.ui.LiquidSegmentedPill
+import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.MutedLabelColor
+import com.rawr.camera.ui.holdDetail
 
 private val TrailingNormal = Regex("""^(\d+(?:\.\d+)?[x×])\s+Normal$""", RegexOption.IGNORE_CASE)
 
@@ -82,6 +86,53 @@ internal fun LensRail(
             modifier = modifier,
             obsidian = obsidian
         )
+        return
+    }
+    if (obsidian && lenses.size in 2..5) {
+        val haptics = LocalCaptureHaptics.current
+        val selectedSlot = lenses.indexOfFirst { it.id == state.selectedLensId }.coerceAtLeast(0)
+        val items = lenses.mapIndexed { index, lens ->
+            val group = groups[index]
+            val active = lens.id == state.selectedLensId
+            val shortLabel = labels.getValue(lens.id).removePrefix("H").let { if (it == "UW") "0.6×" else it }
+            val variantsDetail = if (group.lenses.size > 1) {
+                "Tap or slide across lenses. Tap the active lens again for ${group.lenses.joinToString(" / ") { it.displayName }} variants."
+            } else {
+                "Tap or slide to switch to the ${lens.displayName} lens."
+            }
+            LiquidSegmentItem(
+                label = shortLabel,
+                testTag = CaptureTestTags.lens(lens.id),
+                contentDescription = "Lens ${lens.displayName}",
+                hintTitle = "Lens ${lens.displayName}",
+                hintDetail = variantsDetail
+            ) {
+                haptics.selection()
+                if (!active) onSelectLens(lens.id) else if (group.lenses.size > 1) onOpenPicker()
+            }
+        }
+        val pillWidth = (lenses.size * 56).dp.coerceAtMost(216.dp)
+        Box(
+            modifier = modifier
+                .width(pillWidth)
+                .height(42.dp)
+                .testTag(CaptureTestTags.LENS_RAIL),
+            contentAlignment = Alignment.Center
+        ) {
+            LiquidSegmentedPill(
+                items = items,
+                selectedIndex = selectedSlot,
+                modifier = Modifier.fillMaxWidth(),
+                glassStyle = null,
+                height = 36.dp,
+                fontSize = androidx.compose.ui.unit.TextUnit(12.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                activeTextColor = CaptureColors.Accent,
+                inactiveTextColor = Color.White.copy(alpha = 0.90f),
+                role = Role.RadioButton,
+                pulseOnTap = true,
+                enabled = enabled
+            )
+        }
         return
     }
     LaunchedEffect(rail, lenses, position) {
@@ -197,7 +248,10 @@ private fun LensVariantRow(
         CaptureButton(
             tag = CaptureTestTags.panelItem("lens_group_close"),
             description = "Close ${group.label} lens variants",
-            modifier = Modifier.height(rowHeight).widthIn(min = if (obsidian) 42.dp else 48.dp),
+            modifier = Modifier
+                .height(rowHeight)
+                .widthIn(min = if (obsidian) 42.dp else 48.dp)
+                .then(if (obsidian) Modifier.holdDetail("Back to Lenses", "Return to the main lens switcher.") else Modifier),
             onClick = onClose
         ) {
             if (obsidian) {
@@ -241,7 +295,17 @@ private fun LensVariantRow(
                     description = "Lens ${lens.displayName}",
                     active = active,
                     role = Role.RadioButton,
-                    modifier = Modifier.widthIn(min = if (obsidian) 40.dp else 48.dp).height(rowHeight),
+                    modifier = Modifier
+                        .widthIn(min = if (obsidian) 40.dp else 48.dp)
+                        .height(rowHeight)
+                        .then(
+                            if (obsidian) {
+                                Modifier.holdDetail(
+                                    "Variant ${lens.displayName}",
+                                    "Select the ${lens.displayName} capture stream for this lens."
+                                )
+                            } else Modifier
+                        ),
                     onClick = { onPick(lens.id) }
                 ) {
                     if (obsidian) {

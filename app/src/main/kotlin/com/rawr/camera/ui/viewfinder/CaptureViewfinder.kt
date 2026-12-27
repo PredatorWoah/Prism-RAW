@@ -1,5 +1,15 @@
 package com.rawr.camera.ui.viewfinder
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -8,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -204,19 +215,50 @@ internal fun CaptureViewfinder(
                     }
             )
         }
-        if (modalOpen) {
-            // Palettes share the photo control frame, even when the video preview
-            // bleeds below it. Keep the wrapper above the full-preview dismiss scrim.
-            Box(controlFrameModifier.zIndex(21f)) {
-                val paletteModifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
-                if (state.monitorPanelOpen) {
-                    MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
-                } else if (state.aspectPanelOpen) {
-                    AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, paletteModifier)
-                } else {
-                    WhiteBalancePalette(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
-                }
+        // Modal palettes morph cleanly out from their trigger button corner on the deck.
+        val modalScrimAlpha by animateFloatAsState(
+            targetValue = if (modalOpen) 0.16f else 0f,
+            animationSpec = tween(160),
+            label = "modalScrim"
+        )
+        if (modalScrimAlpha > 0.005f) {
+            Box(Modifier.matchParentSize().zIndex(19f).background(Color.Black.copy(alpha = modalScrimAlpha)))
+        }
+        Box(controlFrameModifier.zIndex(21f)) {
+            val paletteModifier = Modifier.align(Alignment.BottomCenter)
+                .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
+            val enterSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 540f)
+            val enterSlide = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.78f, stiffness = 540f)
+            val exitSpec = tween<Float>(durationMillis = 135)
+            AnimatedVisibility(
+                visible = state.monitorPanelOpen,
+                modifier = paletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.08f, 1f)) +
+                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
+                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.08f, 1f)) +
+                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+            ) {
+                MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, Modifier.fillMaxWidth())
+            }
+            AnimatedVisibility(
+                visible = state.aspectPanelOpen,
+                modifier = paletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.92f, 1f)) +
+                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
+                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.92f, 1f)) +
+                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+            ) {
+                AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, Modifier.fillMaxWidth())
+            }
+            AnimatedVisibility(
+                visible = state.whiteBalancePanelOpen && !state.monitorPanelOpen && !state.aspectPanelOpen,
+                modifier = paletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.28f, transformOrigin = TransformOrigin(0.82f, 1f)) +
+                    slideInVertically(enterSlide) { it / 4 } + fadeIn(tween(150)),
+                exit = scaleOut(exitSpec, targetScale = 0.34f, transformOrigin = TransformOrigin(0.82f, 1f)) +
+                    slideOutVertically(tween(135)) { it / 4 } + fadeOut(exitSpec)
+            ) {
+                WhiteBalancePalette(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, Modifier.fillMaxWidth())
             }
         }
         if (state.captureFlash) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = .12f)))

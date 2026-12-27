@@ -1,14 +1,6 @@
 package com.rawr.camera.settings.ui
 
-import com.rawr.camera.i18n.tr
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import com.rawr.camera.model.ControlSurfaceStyle
 import com.rawr.camera.model.GridMode
 import com.rawr.camera.settings.architecture.*
@@ -94,7 +86,6 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
 
 @Composable
 private fun GridModeSettingsRow(selected: GridMode, onSelect: (GridMode) -> Unit) {
-    val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val labels =
         mapOf(
             GridMode.Off to "Off",
@@ -102,46 +93,27 @@ private fun GridModeSettingsRow(selected: GridMode, onSelect: (GridMode) -> Unit
             GridMode.FourByFour to "4 × 4",
             GridMode.Cross to "Crosshair"
         )
-    Box {
-        SettingsRow("Grid", labels.getValue(selected), onClick = { expanded.value = true })
-        DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
-            GridMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(tr(labels.getValue(mode))) },
-                    onClick = {
-                        onSelect(mode)
-                        expanded.value = false
-                    }
-                )
-            }
-        }
-    }
+    DropdownChoiceRow(
+        title = "Grid",
+        selected = selected,
+        values = GridMode.entries,
+        label = { labels.getValue(it) },
+        onSelect = onSelect
+    )
 }
 
 @Composable
 private fun ViewfinderResolutionRow(divisor: Int, onSelect: (Int) -> Unit) {
-    val expanded = remember { mutableStateOf(false) }
     // Divisor of the preview size the viewfinder look renders at. Film sim
     // never renders above High, so Full and High look the same there.
     val labels = mapOf(1 to "Full", 2 to "High", 3 to "Balanced", 4 to "Fast")
-    Box {
-        SettingsRow(
-            "Viewfinder Resolution",
-            labels.getValue(divisor.coerceIn(1, 4)),
-            supportingText = "Lower resolution reduces GPU load and heat. Photos and video are not affected.",
-            testTag = SettingsTestTags.row("DisplayControls", "viewfinder_resolution"),
-            onClick = { expanded.value = true }
-        )
-        DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }) {
-            labels.forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(tr(label)) },
-                    onClick = {
-                        onSelect(value)
-                        expanded.value = false
-                    }
-                )
-            }
-        }
-    }
+    DropdownChoiceRow(
+        title = "Viewfinder Resolution",
+        selected = divisor.coerceIn(1, 4),
+        values = labels.keys.toList(),
+        label = { labels.getValue(it) },
+        supportingText = "Lower resolution reduces GPU load and heat. Photos and video are not affected.",
+        testTag = SettingsTestTags.row("DisplayControls", "viewfinder_resolution"),
+        onSelect = onSelect
+    )
 }

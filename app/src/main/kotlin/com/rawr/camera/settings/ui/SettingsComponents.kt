@@ -1,33 +1,38 @@
 package com.rawr.camera.settings.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import com.rawr.camera.i18n.tr
+import com.rawr.camera.ui.liquidPressScale
+import com.rawr.camera.ui.rememberLiquidPress
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.rounded.ArrowDropDown
-import com.rawr.camera.ui.icons.rounded.Check
 import com.rawr.camera.ui.icons.rounded.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -46,11 +51,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -66,8 +71,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val SettingsContentWidth = 720.dp
-internal val SettingsSectionSpacing = 8.dp
-internal val SettingsCardShape = RoundedCornerShape(20.dp)
+internal val SettingsSectionSpacing = 10.dp
+internal val SettingsCardShape = RoundedCornerShape(22.dp)
 
 /**
  * Single rhythm for every settings row. Every item in a card sits on the
@@ -103,6 +108,9 @@ internal val LocalSettingsScrollSession = compositionLocalOf<SettingsScrollSessi
 /** True inside Rextone: rows, groups and sliders draw in the capture screen's compact style. */
 internal val LocalCompactControls = compositionLocalOf { false }
 
+/** Top padding reserved below the floating frosted Settings top bar so pages scroll underneath it. */
+internal val LocalSettingsTopBarInset = compositionLocalOf { 0.dp }
+
 /** Tag of the enclosing row or slider, so its ⓘ / −/+ / value children can derive `<tag>_info` etc. */
 internal val LocalSettingsControlTag = compositionLocalOf<String?> { null }
 
@@ -124,7 +132,7 @@ internal fun controlTag(kind: String, name: String, explicit: String? = null): S
  */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun settingsHighlightModifier(title: String?): Modifier {
+internal fun Modifier.settingsHighlight(title: String?): Modifier {
     val highlight = LocalSettingsHighlight.current
     val target = highlight?.title
     val on = title != null && target != null && target.equals(title, ignoreCase = true)
@@ -141,7 +149,7 @@ internal fun settingsHighlightModifier(title: String?): Modifier {
             if (highlight?.title.equals(title, ignoreCase = true)) highlight?.title = null
         }
     }
-    return Modifier.bringIntoViewRequester(requester).background(color)
+    return this.bringIntoViewRequester(requester).background(color)
 }
 
 @Composable
@@ -172,6 +180,7 @@ internal fun SettingsPageContainer(
         } else {
             androidx.compose.foundation.rememberScrollState()
         }
+    val topInset = LocalSettingsTopBarInset.current
     Column(
         modifier =
             modifier
@@ -179,7 +188,7 @@ internal fun SettingsPageContainer(
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .widthIn(max = SettingsContentWidth)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = topInset + 10.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing),
         content = content
     )
@@ -196,7 +205,7 @@ internal fun SettingsGroup(
             if (title != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().then(settingsHighlightModifier(title)).padding(top = 10.dp, bottom = 2.dp)
+                    modifier = Modifier.fillMaxWidth().settingsHighlight(title).padding(top = 10.dp, bottom = 2.dp)
                 ) {
                     Text(
                         tr(title).uppercase(),
@@ -215,7 +224,7 @@ internal fun SettingsGroup(
         if (title != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().then(settingsHighlightModifier(title)).padding(start = SettingsRowHorizontalPadding)
+                modifier = Modifier.fillMaxWidth().settingsHighlight(title).padding(start = SettingsRowHorizontalPadding)
             ) {
                 Text(
                     tr(title).uppercase(),
@@ -235,10 +244,16 @@ internal fun SettingsGroup(
         }
         Surface(
             shape = SettingsCardShape,
-            color = androidx.compose.ui.graphics.Color(0xFF161618),
-            border = androidx.compose.foundation.BorderStroke(
-                0.5.dp,
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)
+            color = Color(0xD915161B),
+            border = BorderStroke(
+                0.65.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.09f)
+                    )
+                )
             ),
             tonalElevation = 0.dp
         ) {
@@ -268,7 +283,7 @@ internal fun SettingsRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .then(settingsHighlightModifier(title))
+                .settingsHighlight(title)
                 .testTag(tag)
                 .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .heightIn(min = if (compact) 40.dp else SettingsRowMinHeight)
@@ -346,16 +361,19 @@ internal fun SettingsSelectionRow(
     testTag: String? = null,
     onClick: () -> Unit
 ) {
-    SettingsRow(
-        title = title,
-        supportingText = supportingText,
-        enabled = enabled,
-        testTag = testTag,
-        onClick = onClick,
-        trailing = {
-            SelectedCheck(selected, enabled)
-        }
-    )
+    val bg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent
+    Box(Modifier.fillMaxWidth().background(bg)) {
+        SettingsRow(
+            title = title,
+            supportingText = supportingText,
+            enabled = enabled,
+            testTag = testTag,
+            onClick = onClick,
+            trailing = {
+                SelectedCheck(selected, enabled)
+            }
+        )
+    }
 }
 
 @Composable
@@ -463,7 +481,7 @@ internal fun StandaloneNumericSliderRow(
     CompositionLocalProvider(LocalSettingsControlTag provides tag) {
     Column(
         Modifier.fillMaxWidth()
-            .then(settingsHighlightModifier(label))
+            .settingsHighlight(label)
             .testTag(tag)
             .padding(
                 start = if (compact) 0.dp else SettingsSliderHorizontalPadding,
@@ -537,7 +555,7 @@ internal fun StandaloneNumericSliderRow(
                     }
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             SettingsSliderTrack(
                 label = label,
                 value = value,
@@ -555,11 +573,11 @@ internal fun StandaloneNumericSliderRow(
                 }
                 onValueChange((minimum + nextStep * step).coerceIn(minimum, maximum))
             }
-            SliderNudge("−", compact, enabled && currentStepIndex > 0, Modifier.testTag("${tag}_minus")) {
+            SliderNudge("−", compact, enabled && currentStepIndex > 0, modifier = Modifier.testTag("${tag}_minus")) {
                 haptics.sliderTick()
                 onValueChange((minimum + (currentStepIndex - 1) * step).coerceIn(minimum, maximum))
             }
-            SliderNudge("+", compact, enabled && currentStepIndex < stepCount, Modifier.testTag("${tag}_plus")) {
+            SliderNudge("+", compact, enabled && currentStepIndex < stepCount, modifier = Modifier.testTag("${tag}_plus")) {
                 haptics.sliderTick()
                 onValueChange((minimum + (currentStepIndex + 1) * step).coerceIn(minimum, maximum))
             }
@@ -569,7 +587,7 @@ internal fun StandaloneNumericSliderRow(
     entry?.let { text ->
         val parsed = textEntry?.parse?.invoke(text)
             ?: if (textEntry != null) null else text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { entry = null },
             title = { Text(tr(label)) },
             text = {
@@ -586,14 +604,22 @@ internal fun StandaloneNumericSliderRow(
                 )
             },
             confirmButton = {
-                TextButton(
+                SettingsGlassButton(
+                    text = "Set",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
                     enabled = parsed != null,
                     onClick = { parsed?.let { onValueChange(snapped(it)) }; entry = null }
-                ) { Text(tr("Set")) }
+                )
             },
             dismissButton = {
                 if (defaultValue != null) {
-                    TextButton(onClick = { onValueChange(defaultValue); entry = null }) { Text(tr("Reset")) }
+                    SettingsGlassButton(
+                        text = "Reset",
+                        tone = GlassButtonTone.Default,
+                        compact = true,
+                        onClick = { onValueChange(defaultValue); entry = null }
+                    )
                 }
             }
         )
@@ -697,71 +723,99 @@ private fun SettingsSliderTrack(
     }
 }
 
-/** One-step fine adjustment beside a slider. */
+/** One-step fine adjustment beside a slider, rendered as a circular Liquid Glass stepper button. */
 @Composable
-private fun SliderNudge(symbol: String, compact: Boolean, enabled: Boolean, tag: Modifier, onClick: () -> Unit) {
-    TextButton(
+private fun SliderNudge(
+    symbol: String,
+    compact: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    SettingsGlassIconButton(
         onClick = onClick,
         enabled = enabled,
-        contentPadding = PaddingValues(0.dp),
-        modifier = tag.size(if (compact) 26.dp else 36.dp, if (compact) 22.dp else 32.dp)
+        size = if (compact) 24.dp else 30.dp,
+        tone = GlassButtonTone.Subtle,
+        modifier = modifier
     ) {
-        Text(tr(symbol), style = MaterialTheme.typography.titleSmall)
+        Text(
+            tr(symbol),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = LocalContentColor.current
+        )
     }
 }
 
-/** Switch at 75% so it sits inside a compact row; the row keeps the touch target. */
+/** Apple iOS 26 stretching capsule switch; the enclosing row or switch owns its interaction cleanly. */
 @Composable
 internal fun CompactSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+    val compact = LocalCompactControls.current
+    val tagMod = LocalSettingsControlTag.current?.let { Modifier.testTag("${it}_switch") } ?: Modifier
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Box(Modifier.size(40.dp, 24.dp), contentAlignment = Alignment.Center) {
-            Switch(
+        Box(
+            Modifier.size(if (compact) 46.dp else 56.dp, 28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            IosSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,
-                modifier = Modifier
-                    .then(LocalSettingsControlTag.current?.let { Modifier.testTag("${it}_switch") } ?: Modifier)
-                    .scale(.75f)
+                compact = compact,
+                modifier = tagMod
             )
         }
     }
 }
 
-/** Single-choice marker: a check on the selected row, nothing elsewhere. */
+/** Single-choice marker: a glowing Liquid Glass check badge on the selected row. */
 @Composable
 internal fun SelectedCheck(selected: Boolean, enabled: Boolean = true) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        if (selected) {
-            Icon(
-                Icons.Rounded.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
+    GlassCheckBadge(selected = selected, enabled = enabled)
 }
 
-/** Small ⓘ that shows a row's help text in a dialog instead of inline. */
+/** Small Liquid Glass ⓘ badge that shows a row's help text in a frosted glass dialog. */
 @Composable
 internal fun SettingsInfoButton(title: String, text: String) {
     var open by remember { mutableStateOf(false) }
     val tag = LocalSettingsControlTag.current ?: controlTag("row", title)
-    Text(
-        "ⓘ",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f),
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress(interaction)
+    Box(
         modifier = Modifier
+            .padding(horizontal = 6.dp)
+            .size(20.dp)
+            .liquidPressScale({ press.value }, maxScale = 1.08f)
+            .lightweightGlass(CircleShape, fillColor = Color(0xCC22242B), pressProgress = { press.value })
             .testTag("${tag}_info")
-            .clickable(onClickLabel = "About $title") { open = true }
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClickLabel = "About $title"
+            ) { open = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            "i",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.84f)
+        )
+    }
     if (open) {
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { open = false },
             title = { Text(tr(title)) },
             text = { Text(tr(text)) },
-            confirmButton = { TextButton(onClick = { open = false }) { Text(tr("OK")) } }
+            confirmButton = {
+                SettingsGlassButton(
+                    text = "OK",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    onClick = { open = false }
+                )
+            }
         )
     }
 }
@@ -794,54 +848,149 @@ internal fun <T> CompactChoiceRow(values: List<T>, selected: T, label: (T) -> St
  * tinted fill + accent text on selected segments. Stands in for Material
  * segmented buttons, chips and button rows, which run 36-40dp tall.
  */
+/**
+ * Liquid Glass segmented bar: capsule smoked-glass track with either a spring-animated
+ * sliding refractive selection pill (single-select) or glowing glass toggles (multi-select).
+ */
 @Composable
 internal fun CompactSegments(
     labels: List<String>,
     isSelected: (Int) -> Boolean,
     onClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    multiSelect: Boolean = false
 ) {
-    val shape = RoundedCornerShape(6.dp)
-    val outline = MaterialTheme.colorScheme.outlineVariant
-    // Segment bars have no title of their own, so the group is identified by its labels.
+    if (labels.isEmpty()) return
+    val compact = LocalCompactControls.current
     val tag = controlTag("seg", labels.joinToString("_"))
+    val haptics = LocalSettingsHaptics.current
+    val accent = MaterialTheme.colorScheme.primary
+    val count = labels.size
+    val selectedIndex = labels.indices.firstOrNull { isSelected(it) } ?: -1
+    val thumbPos by animateFloatAsState(
+        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 660f),
+        label = "compactSegThumb"
+    )
+    val barHeight = if (compact) 32.dp else 38.dp
+    val horizontalPad = if (compact) 0.dp else SettingsSliderHorizontalPadding
+    val verticalPad = if (compact) 6.dp else SettingsSliderVerticalPadding
+
     Row(
         modifier
             .testTag(tag)
             .fillMaxWidth()
-            .padding(horizontal = SettingsSliderHorizontalPadding, vertical = SettingsSliderVerticalPadding)
-            .height(28.dp)
-            .clip(shape)
-            .border(1.dp, outline, shape)
+            .padding(horizontal = horizontalPad, vertical = verticalPad)
+            .height(barHeight)
+            .lightweightGlass(
+                shape = CircleShape,
+                fillColor = Color(0xCC111216),
+                enabled = enabled
+            )
+            .then(
+                if (!multiSelect && selectedIndex >= 0) {
+                    Modifier.drawBehind {
+                        val inset = 3.dp.toPx()
+                        val cellW = (size.width - inset * 2f) / count
+                        val pillH = size.height - inset * 2f
+                        val pillLeft = inset + cellW * thumbPos
+                        val corner = CornerRadius(pillH * 0.5f)
+                        val pillSize = Size(cellW, pillH)
+                        val alphaScale = if (enabled) 1f else 0.45f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.28f * alphaScale),
+                                    accent.copy(alpha = 0.16f * alphaScale)
+                                ),
+                                startY = inset,
+                                endY = inset + pillH
+                            ),
+                            topLeft = Offset(pillLeft, inset),
+                            size = pillSize,
+                            cornerRadius = corner
+                        )
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.80f * alphaScale),
+                                    Color.White.copy(alpha = 0.14f * alphaScale),
+                                    accent.copy(alpha = 0.35f * alphaScale)
+                                ),
+                                start = Offset(pillLeft, inset),
+                                end = Offset(pillLeft + cellW, inset + pillH)
+                            ),
+                            topLeft = Offset(pillLeft, inset),
+                            size = pillSize,
+                            cornerRadius = corner,
+                            style = Stroke(width = 0.85.dp.toPx())
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (multiSelect) Arrangement.spacedBy(4.dp) else Arrangement.Start
     ) {
         labels.forEachIndexed { index, text ->
-            if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(outline))
-            CompactSegmentCell(text, isSelected(index), enabled, Modifier.weight(1f).testTag("${tag}_${SettingsTestTags.slug(text)}")) { onClick(index) }
+            val selected = isSelected(index)
+            CompactSegmentCell(
+                text = text,
+                selected = selected,
+                enabled = enabled,
+                paintOwnPill = multiSelect,
+                modifier = Modifier.weight(1f).testTag("${tag}_${SettingsTestTags.slug(text)}")
+            ) {
+                haptics.detent()
+                onClick(index)
+            }
         }
     }
 }
 
-/** Standalone 28dp pill for wrapped chip groups (film stocks, presets). */
+/** Standalone Liquid Glass capsule pill for wrapped chip groups (film stocks, presets). */
 @Composable
 internal fun CompactPill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(6.dp)
-    CompactSegmentCell(
-        text,
-        selected,
-        true,
-        modifier
+    val accent = MaterialTheme.colorScheme.primary
+    val haptics = LocalSettingsHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress(interaction)
+    Box(
+        modifier = modifier
             .testTag(controlTag("pill", text))
-            .height(28.dp)
-            .clip(shape)
-            .border(
-                1.dp,
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .6f) else MaterialTheme.colorScheme.outlineVariant,
-                shape
-            ),
-        horizontalPadding = 10.dp,
-        onClick = onClick
-    )
+            .height(if (LocalCompactControls.current) 28.dp else 32.dp)
+            .liquidPressScale({ press.value }, maxScale = 1.05f)
+            .lightweightGlass(
+                shape = CircleShape,
+                fillColor = if (selected) accent.copy(alpha = 0.22f) else Color(0xCC1A1B21),
+                accentRim = if (selected) accent.copy(alpha = 0.88f) else null,
+                pressProgress = { press.value }
+            )
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = {
+                    haptics.detent()
+                    onClick()
+                }
+            )
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            tr(text),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) accent else Color.White.copy(alpha = 0.86f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -849,27 +998,46 @@ private fun CompactSegmentCell(
     text: String,
     selected: Boolean,
     enabled: Boolean,
+    paintOwnPill: Boolean,
     modifier: Modifier,
-    horizontalPadding: Dp = 4.dp,
+    horizontalPadding: Dp = 6.dp,
     onClick: () -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
+    val pillModifier = if (paintOwnPill && selected) {
+        Modifier.lightweightGlass(
+            shape = CircleShape,
+            fillColor = primary.copy(alpha = 0.24f),
+            accentRim = primary.copy(alpha = 0.82f),
+            enabled = enabled
+        )
+    } else {
+        Modifier.clip(CircleShape)
+    }
     Box(
         modifier
             .fillMaxHeight()
-            .background(if (selected) primary.copy(alpha = .16f) else androidx.compose.ui.graphics.Color.Transparent)
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .then(pillModifier)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.Center
     ) {
         Text(
             tr(text),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else null,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = when {
-                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                !enabled -> Color.White.copy(alpha = 0.36f)
                 selected -> primary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> Color.White.copy(alpha = 0.78f)
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -931,7 +1099,8 @@ internal fun PhotoVideoTargetSelector(
         labels = listOf(if (photoOn) "✓ Photo" else "Photo", if (videoOn) "✓ Video" else "Video"),
         isSelected = { if (it == 0) photoOn else videoOn },
         onClick = { if (it == 0) onPhotoChange(!photoOn) else onVideoChange(!videoOn) },
-        modifier = modifier
+        modifier = modifier,
+        multiSelect = true
     )
 }
 
@@ -975,6 +1144,7 @@ internal fun <T> DropdownChoiceRow(
     onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val compact = LocalCompactControls.current
     SettingsRow(
         title,
         supportingText = supportingText,
@@ -982,55 +1152,30 @@ internal fun <T> DropdownChoiceRow(
         testTag = testTag,
         onClick = { expanded = true },
         trailing = {
-            // Menu anchors to the value, so it opens under the arrow at the row's end.
+            // Menu anchors to the glass selection pill, opening cleanly below/above the trailing edge.
             Box {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        tr(label(selected)).let { if (LocalCompactControls.current) it.uppercase() else it },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .45f),
-                        maxLines = 1
-                    )
-                    Icon(
-                        Icons.Rounded.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) .8f else .3f)
-                    )
-                }
-                DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-                    values.forEach { value ->
-                        val isSelected = value == selected
-                        val detail = optionText?.invoke(value)
-                        DropdownMenuItem(
-                            text = {
-                                Column(Modifier.widthIn(max = 280.dp)) {
-                                    Text(
-                                        tr(label(value)),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color =
-                                            if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                    )
-                                    if (detail != null) {
-                                        Text(
-                                            tr(detail),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            },
-                            trailingIcon = { SelectedCheck(isSelected) },
-                            onClick = {
-                                onSelect(value)
-                                expanded = false
-                            }
+                GlassSelectionPill(
+                    label = tr(label(selected)).let { if (compact) it.uppercase() else it },
+                    enabled = enabled,
+                    compact = compact,
+                    expanded = expanded && enabled
+                )
+                GlassDropdownMenu(
+                    expanded = expanded && enabled,
+                    onDismissRequest = { expanded = false },
+                    options = values.map { value ->
+                        GlassMenuOption(
+                            value = value,
+                            label = tr(label(value)),
+                            supportingText = optionText?.invoke(value)?.let(::tr),
+                            selected = value == selected
                         )
+                    },
+                    onSelect = { value ->
+                        onSelect(value)
+                        expanded = false
                     }
-                }
+                )
             }
         }
     )

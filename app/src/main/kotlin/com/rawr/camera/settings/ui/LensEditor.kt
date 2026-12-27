@@ -193,9 +193,12 @@ internal fun LensEditorScreen(state: SettingsUiState, lensName: String?, dispatc
                 Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
                 horizontalArrangement = Arrangement.End
             ) {
-                Button(onClick = { showAdvanced = false }, modifier = Modifier.testTag(lensEditorTag("advanced_done"))) {
-                    Text(tr("Done"))
-                }
+                SettingsGlassButton(
+                    text = "Done",
+                    tone = GlassButtonTone.Primary,
+                    modifier = Modifier.testTag(lensEditorTag("advanced_done")),
+                    onClick = { showAdvanced = false }
+                )
             }
         }
     } else SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("LensEditor")) {
@@ -280,15 +283,21 @@ internal fun LensEditorScreen(state: SettingsUiState, lensName: String?, dispatc
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (original != null) {
-                TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete")) }
+                SettingsGlassButton(
+                    text = "Delete",
+                    tone = GlassButtonTone.Destructive,
+                    onClick = { confirmDelete = true }
+                )
                 Box(Modifier.weight(1f))
             }
-            OutlinedButton(onClick = requestBack) { Text(tr("Cancel")) }
-            Button(
+            SettingsGlassButton(text = "Cancel", tone = GlassButtonTone.Default, onClick = requestBack)
+            SettingsGlassButton(
+                text = "Save",
+                tone = GlassButtonTone.Primary,
                 enabled = canSave,
                 modifier = Modifier.testTag(lensEditorTag("save")),
                 onClick = saveAndLeave
-            ) { Text(tr("Save")) }
+            )
         }
     }
 
@@ -340,7 +349,7 @@ internal fun LensEditorScreen(state: SettingsUiState, lensName: String?, dispatc
         )
     }
     if (confirmDiscard) {
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text(tr("Save changes?")) },
             text = {
@@ -351,38 +360,67 @@ internal fun LensEditorScreen(state: SettingsUiState, lensName: String?, dispatc
                 }))
             },
             confirmButton = {
-                TextButton(enabled = canSave, onClick = {
-                    confirmDiscard = false
-                    saveAndLeave()
-                }) { Text(tr("Save")) }
+                SettingsGlassButton(
+                    text = "Save",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    enabled = canSave,
+                    onClick = {
+                        confirmDiscard = false
+                        saveAndLeave()
+                    }
+                )
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { confirmDiscard = false }) { Text(tr("Keep editing")) }
-                    TextButton(onClick = {
-                        confirmDiscard = false
-                        dispatch.invoke(NavigateBack)
-                    }) { Text(tr("Discard")) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsGlassButton(
+                        text = "Keep editing",
+                        tone = GlassButtonTone.Default,
+                        compact = true,
+                        onClick = { confirmDiscard = false }
+                    )
+                    SettingsGlassButton(
+                        text = "Discard",
+                        tone = GlassButtonTone.Destructive,
+                        compact = true,
+                        onClick = {
+                            confirmDiscard = false
+                            dispatch.invoke(NavigateBack)
+                        }
+                    )
                 }
             }
         )
     }
     if (confirmDelete && original != null) {
         val lastEnabled = original.enabled && lenses.count { it.enabled } <= 1
-        AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr("Delete lens ${original.name}?")) },
             text = {
                 Text(tr(if (lastEnabled) "This is the only enabled lens. Enable another lens first." else "The lens and its keys are removed."))
             },
             confirmButton = {
-                TextButton(enabled = !lastEnabled, onClick = {
-                    confirmDelete = false
-                    dispatch.invoke(SetLensProfiles(lenses.removeLens(original.name)))
-                    dispatch.invoke(NavigateBack)
-                }) { Text(tr("Delete")) }
+                SettingsGlassButton(
+                    text = "Delete",
+                    tone = GlassButtonTone.Destructive,
+                    compact = true,
+                    enabled = !lastEnabled,
+                    onClick = {
+                        confirmDelete = false
+                        dispatch.invoke(SetLensProfiles(lenses.removeLens(original.name)))
+                        dispatch.invoke(NavigateBack)
+                    }
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } }
+            dismissButton = {
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { confirmDelete = false }
+                )
+            }
         )
     }
 }

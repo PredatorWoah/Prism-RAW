@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,7 +70,7 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
     val libraries = request.offered.filter { it.isLibrary }
     val anyLibrary = libraries.any { checked[it] == true }
 
-    AlertDialog(
+    SettingsGlassDialog(
         modifier = Modifier.testTag(BackupDialogTags.DIALOG),
         onDismissRequest = { request.onCancel(); onDone() },
         title = {
@@ -120,7 +118,7 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        IosSwitch(
                             checked = add && anyLibrary,
                             onCheckedChange = { add = it },
                             enabled = anyLibrary,
@@ -131,7 +129,10 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(
+            SettingsGlassButton(
+                text = request.action,
+                tone = GlassButtonTone.Primary,
+                compact = true,
                 modifier = Modifier.testTag(BackupDialogTags.CONFIRM),
                 enabled = checked.values.any { it },
                 onClick = {
@@ -139,13 +140,16 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
                     onDone()
                     request.onChosen(chosen, add && chosen.any { it.isLibrary })
                 }
-            ) { Text(request.action) }
+            )
         },
         dismissButton = {
-            TextButton(
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
                 modifier = Modifier.testTag(BackupDialogTags.CANCEL),
                 onClick = { request.onCancel(); onDone() }
-            ) { Text(tr("Cancel")) }
+            )
         }
     )
 }
@@ -159,7 +163,7 @@ private fun noteStyle() = MaterialTheme.typography.bodySmall.copy(fontFamily = F
 private fun SummaryCard(lines: List<String>) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 16.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .lightweightGlass(RoundedCornerShape(14.dp), fillColor = Color(0xCC1E2027))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,6 +93,8 @@ internal fun ObsidianLooks(
     val liked = current.key in favorites
     val starInteraction = remember { MutableInteractionSource() }
     val starPress = rememberLiquidPress(starInteraction)
+    val importInteraction = remember { MutableInteractionSource() }
+    val importPress = rememberLiquidPress(importInteraction)
     val closeInteraction = remember { MutableInteractionSource() }
     val closePress = rememberLiquidPress(closeInteraction)
 
@@ -107,7 +107,7 @@ internal fun ObsidianLooks(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(28.dp), source, style = GlassStyle.Frosted, elevation = 10.dp)
+            .glass(continuousShape(28.dp), source, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -136,6 +136,7 @@ internal fun ObsidianLooks(
                     .liquidPressScale({ starPress.value })
                     .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { starPress.value }, elevation = 0.dp)
                     .clip(CircleShape)
+                    .holdDetail("Favorite Look", "Pin or unpin the active look into your Favorites tab.")
                     .testTag("looks_star")
                     .semantics { contentDescription = if (liked) "Remove favorite" else "Add favorite" }
                     .clickable(
@@ -175,10 +176,17 @@ internal fun ObsidianLooks(
             Row(
                 modifier = Modifier
                     .height(34.dp)
-                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                    .liquidPressScale({ importPress.value })
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { importPress.value }, elevation = 0.dp)
                     .clip(CircleShape)
+                    .holdDetail("Import LUT", "Load a custom .cube 3D LUT file into your My LUTs library.")
                     .testTag("looks_import")
-                    .clickable(enabled = !p.locked, role = Role.Button) {
+                    .clickable(
+                        interactionSource = importInteraction,
+                        indication = null,
+                        enabled = !p.locked,
+                        role = Role.Button
+                    ) {
                         haptics.selection()
                         category = 2
                         context.startActivity(
@@ -209,6 +217,7 @@ internal fun ObsidianLooks(
                     .liquidPressScale({ closePress.value })
                     .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { closePress.value }, elevation = 0.dp)
                     .clip(CircleShape)
+                    .holdDetail("Close Looks", "Hide the Looks drawer and return to capture controls.")
                     .testTag("looks_close")
                     .semantics { contentDescription = "Close looks" }
                     .clickable(
@@ -230,9 +239,24 @@ internal fun ObsidianLooks(
 
         LiquidSegmentedPill(
             items = listOf(
-                LiquidSegmentItem(tr("Favorites"), "looks_tab_0") { category = 0 },
-                LiquidSegmentItem(tr("All"), "looks_tab_1") { category = 1 },
-                LiquidSegmentItem(tr("My LUTs"), "looks_tab_2") { category = 2 }
+                LiquidSegmentItem(
+                    tr("Favorites"),
+                    "looks_tab_0",
+                    hintTitle = "Favorite Looks",
+                    hintDetail = "Filter to looks you marked with the heart icon."
+                ) { category = 0 },
+                LiquidSegmentItem(
+                    tr("All"),
+                    "looks_tab_1",
+                    hintTitle = "All Looks",
+                    hintDetail = "Browse all built-in looks, saved presets, and imported LUTs."
+                ) { category = 1 },
+                LiquidSegmentItem(
+                    tr("My LUTs"),
+                    "looks_tab_2",
+                    hintTitle = "Imported LUTs",
+                    hintDetail = "Filter specifically to .cube 3D LUT files you imported."
+                ) { category = 2 }
             ),
             selectedIndex = category,
             modifier = Modifier.fillMaxWidth(),
@@ -346,39 +370,81 @@ internal fun ObsidianLooks(
                 )
             }
         } else {
+            val libraryInteraction = remember { MutableInteractionSource() }
+            val libraryPress = rememberLiquidPress(libraryInteraction)
+            val undoInteraction = remember { MutableInteractionSource() }
+            val undoPress = rememberLiquidPress(undoInteraction)
+            val doneInteraction = remember { MutableInteractionSource() }
+            val donePress = rememberLiquidPress(doneInteraction)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    modifier = Modifier.testTag("looks_library"),
-                    onClick = {
-                        context.startActivity(
-                            SettingsActivity.openIntent(
-                                context,
-                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
-                            )
-                        )
-                    }
-                ) {
-                    Text(tr("LUT library"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                }
-                if (p.lookDiscarded) {
-                    TextButton(
-                        modifier = Modifier.testTag("looks_undo"),
-                        onClick = { select(RenderProfileSelection.UndoLookDiscard) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .liquidPressScale({ libraryPress.value })
+                            .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { libraryPress.value }, elevation = 0.dp)
+                            .clip(CircleShape)
+                            .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
+                            .testTag("looks_library")
+                            .clickable(
+                                interactionSource = libraryInteraction,
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                haptics.selection()
+                                context.startActivity(
+                                    SettingsActivity.openIntent(
+                                        context,
+                                        if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(tr("Undo"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                        Text(tr("LUT library"), color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (p.lookDiscarded) {
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .liquidPressScale({ undoPress.value })
+                                .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { undoPress.value }, elevation = 0.dp)
+                                .clip(CircleShape)
+                                .holdDetail("Undo Discard", "Restore your previous unsaved look tweaks.")
+                                .testTag("looks_undo")
+                                .clickable(
+                                    interactionSource = undoInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    haptics.selection()
+                                    select(RenderProfileSelection.UndoLookDiscard)
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(tr("Undo"), color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
                 Box(
                     modifier = Modifier
                         .height(32.dp)
-                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                        .liquidPressScale({ donePress.value })
+                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { donePress.value }, elevation = 0.dp)
                         .clip(CircleShape)
+                        .holdDetail("Done", "Apply the selected look and close the Looks drawer.")
                         .testTag("looks_done")
-                        .clickable(role = Role.Button) { haptics.selection(); close() }
+                        .clickable(
+                            interactionSource = doneInteraction,
+                            indication = null,
+                            role = Role.Button
+                        ) { haptics.selection(); close() }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {

@@ -117,14 +117,16 @@ void testProfileMatching() {
     // An unlisted variant is caught by vivo's project code.
     m = matchBuiltInProfile(props({{"ro.product.model", "V2547X"}, {"ro.vivo.product.model", "PD2547"}}));
     assert(m.profileId == "vivo_x300_ultra" && m.rule == "property:ro.vivo.product.model" && !m.verified);
-    // X300 Pro (Dimensity 9500 / Mali): exact, tested model.
-    m = matchBuiltInProfile(props({{"ro.product.model", "V2514"}}));
+    // X300 Pro (Dimensity 9500 / Mali): Global V2514 and Chinese V2502A are exact, tested models; V2502DA and
+    // unlisted PD2502 variants are recognized but unverified.
+    m = matchBuiltInProfile(props({{"ro.product.model", "V2514"}, {"ro.vivo.product.model", "PD2502BF_EX"}}));
     assert(m.profileId == "vivo_x300_pro_v2514" && m.rule == "model" && m.verified);
-    // Chinese standard and satellite variants are recognized, but not device-tested.
-    for (const auto* model : {"V2502A", "V2502DA"}) {
-        m = matchBuiltInProfile(props({{"ro.product.model", model}}));
-        assert(m.profileId == "vivo_x300_pro" && m.rule == "model" && !m.verified);
-    }
+    m = matchBuiltInProfile(props({{"ro.product.model", "V2502A"}, {"ro.vivo.product.model", "PD2502"}}));
+    assert(m.profileId == "vivo_x300_pro" && m.rule == "model" && m.verified);
+    m = matchBuiltInProfile(props({{"ro.product.model", "V2502DA"}}));
+    assert(m.profileId == "vivo_x300_pro" && m.rule == "model" && !m.verified);
+    m = matchBuiltInProfile(props({{"ro.product.model", "V2502X"}, {"ro.vivo.product.model", "PD2502"}}));
+    assert(m.profileId == "vivo_x300_pro" && m.rule == "property:ro.vivo.product.model" && !m.verified);
     // OPPO Find X8 Ultra (PKJ110): listed, not device-tested as a built-in.
     m = matchBuiltInProfile(props({{"ro.product.model", "PKJ110"}}));
     assert(m.profileId == "oppo_x8u" && m.rule == "model" && !m.verified);
@@ -136,21 +138,27 @@ void testProfileMatching() {
     assert(x8uMain50 && x8uMain50->photoStream && x8uMain50->photoStream->width == 8192 &&
            x8uMain50->photoStream->height == 6144);
     const auto pro = builtInCameraProfile("vivo_x300_pro");
-    assert(pro.lenses.size() == 3);
+    assert(pro.lenses.size() == 6);
     const auto v2514 = builtInCameraProfile("vivo_x300_pro_v2514");
     assert(v2514.lenses.size() == 5);
     using rawrcam::camera::fullSizeDecisionReady;
     assert(!fullSizeDecisionReady("V2514", "vivoFullSize", 640, 50, 1));
+    assert(!fullSizeDecisionReady("V2502A", "vivoFullSize", 640, 50, 1));
+    assert(!fullSizeDecisionReady("V2502DA", "vivoFullSize", 640, 50, 1));
     assert(!fullSizeDecisionReady("V2514", "vivoFullSize", 0, 50, 5));
     assert(fullSizeDecisionReady("V2514", "vivoFullSize", 100, 50, 3));
     assert(fullSizeDecisionReady("V2514", "vivoFullSize", 120, 120, 1));
     assert(fullSizeDecisionReady("V2514", "vivoFullSize", 640, 50, 6));
     assert(fullSizeDecisionReady("V2514", "", 640, 50, 1));
-    assert(fullSizeDecisionReady("V2502A", "vivoFullSize", 640, 50, 1));
+    assert(fullSizeDecisionReady("V2562", "vivoFullSize", 640, 50, 1));
+    assert(routeForLens(pro, "SELF")->cameraId == "1" && routeForLens(pro, "SELF")->preferredStream.width == 4080 &&
+           routeForLens(pro, "SELF")->preferredStream.height == 3060);
     for (const auto& [label, camera, width] : {std::tuple{"H1x", "2", 8192u}, std::tuple{"H3.5x", "3", 8160u}}) {
-        const auto lens = routeForLens(v2514, label);
-        assert(lens && lens->cameraId == camera && lens->photoStream);
-        assert(lens->photoStream->width == width && lens->photoStream->height == 6144);
+        for (const auto* profile : {&v2514, &pro}) {
+            const auto lens = routeForLens(*profile, label);
+            assert(lens && lens->cameraId == camera && lens->photoStream);
+            assert(lens->photoStream->width == width && lens->photoStream->height == 6144);
+        }
     }
     assert(!routeForLens(v2514, "F3.5x"));
     assert(routeForLens(pro, "UW")->cameraId == "4" && routeForLens(pro, "1x")->cameraId == "2");

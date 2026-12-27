@@ -111,6 +111,12 @@ import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.Add
 import com.rawr.camera.ui.icons.rounded.Check
 import com.rawr.camera.ui.icons.rounded.Close
+import com.rawr.camera.ui.obsidianBackdrop
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import java.util.Locale
 
 // Lens editor: full-screen camera and stream pickers.
@@ -197,10 +203,19 @@ internal fun StreamPickerDialog(
 @Composable
 internal fun FullScreenPicker(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(
+            Modifier.fillMaxSize().obsidianBackdrop().windowInsetsPadding(WindowInsets.safeDrawing),
+            color = androidx.compose.ui.graphics.Color.Transparent
+        ) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsGlassIconButton(onClick = onDismiss, size = 38.dp) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Text(tr(title), style = MaterialTheme.typography.titleLarge)
                 }
                 content()

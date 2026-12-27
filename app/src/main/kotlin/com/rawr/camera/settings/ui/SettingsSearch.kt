@@ -1,19 +1,20 @@
 package com.rawr.camera.settings.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.settings.architecture.OpenSection
@@ -96,25 +98,45 @@ internal val LocalSettingsHighlight = staticCompositionLocalOf<SettingsHighlight
 
 @Composable
 internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = { onQueryChange(it.replace("\n", "")) },
-        placeholder = { Text(tr("Search settings")) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, contentDescription = tr("Clear search")) }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        modifier = Modifier.fillMaxWidth().testTag(SettingsTestTags.row("Home", "search"))
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .lightweightGlass(
+                shape = CircleShape,
+                fillColor = Color(0xD418191F),
+                accentRim = if (query.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else null
+            )
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { onQueryChange(it.replace("\n", "")) },
+            placeholder = { Text(tr("Search settings"), color = Color.White.copy(alpha = 0.56f)) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.72f)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    SettingsGlassIconButton(
+                        onClick = { onQueryChange("") },
+                        size = 28.dp,
+                        tone = GlassButtonTone.Subtle,
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Clear search"), modifier = Modifier.size(16.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = CircleShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                unfocusedContainerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth().testTag(SettingsTestTags.row("Home", "search"))
+        )
+    }
 }
 
 @Composable

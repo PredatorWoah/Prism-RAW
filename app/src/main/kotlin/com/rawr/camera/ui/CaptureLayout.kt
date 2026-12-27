@@ -287,6 +287,7 @@ internal fun PhysicalCaptureLayout(
     )
 
     val rowDrag = remember { TrayDrag() }
+    val tooltipState = remember { ObsidianTooltipState() }
     val drawerHeights = remember { mutableMapOf<String, Int>() }
     val slotEditing = if (editing && !minimal) SlotEditing(editSlotId?.let(ControlSlot::fromId)) { editSlotId = it.id } else null
     val onArrangement: (ControlArrangement) -> Unit = { onQuickEvent(CaptureQuickEvent.SetArrangement(it)) }
@@ -316,6 +317,7 @@ internal fun PhysicalCaptureLayout(
     val bodyShifted by remember { derivedStateOf { bodyShift() > 0 } }
 
     BoxWithConstraints(modifier) {
+        CompositionLocalProvider(LocalObsidianTooltip provides tooltipState) {
         val glassMode = !minimal && !editing && !isVideo && !fullControls && maxHeight >= 570.dp && maxWidth >= 320.dp
         val activePanel = state.focus.selectorOpen || state.whiteBalancePanelOpen || state.monitorPanelOpen || state.aspectPanelOpen
         androidx.activity.compose.BackHandler(glassMode && looks && !panelVisible) { looks = false }
@@ -453,6 +455,13 @@ internal fun PhysicalCaptureLayout(
                             showDropCount = false
                         )
                     }
+                    ObsidianTooltipBanner(
+                        state = tooltipState,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                            .zIndex(30f)
+                    )
                     // While a row from the tray is carried up, the bottom of the viewfinder shows where it can be dropped.
                     val carrying = rowDrag.row != null && !rowDrag.fromViewfinder
                     if (carrying || (slotEditing != null && arrangement.viewfinderRows.isEmpty())) {
@@ -580,6 +589,7 @@ internal fun PhysicalCaptureLayout(
                 if (isVideo && videoControls.recording) VideoTimingMonitor(videoControls, showAudioMeter = false)
                 else if (!minimal) monitor()
             }
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +56,7 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
     val grid = v.gridMode != GridMode.Off
     val zebra = OverlayMode.RawHighlights in v.armedOverlays
     val delay = v.selfTimer
-    val shape = RoundedCornerShape(20.dp)
+    val shape = remember { RoundedCornerShape(20.dp) }
     val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
@@ -63,7 +65,11 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
             "Zebra" to zebra,
             "Timer" to (delay != SelfTimer.Off)
         ).forEach { (name, active) ->
-            val ink = if (active) Color.Black else Color.White
+            val ink by animateColorAsState(if (active) Color.Black else Color.White, label = "quickInk")
+            val tileTint by animateColorAsState(
+                if (active) accent.copy(alpha = 0.94f) else Color.Transparent,
+                label = "quickTint"
+            )
             val interaction = remember { MutableInteractionSource() }
             val press = rememberLiquidPress(interaction)
             Column(
@@ -75,7 +81,7 @@ internal fun QuickTiles(state: SettingsUiState, dispatch: SettingsDispatch) {
                         shape = shape,
                         source = null,
                         style = if (active) GlassStyle.Tinted else GlassStyle.Chrome,
-                        tint = if (active) accent.copy(alpha = 0.92f) else Color.Transparent,
+                        tint = tileTint,
                         pressProgress = { press.value },
                         elevation = 0.dp
                     )

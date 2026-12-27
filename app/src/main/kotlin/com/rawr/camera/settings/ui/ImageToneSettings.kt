@@ -1,7 +1,6 @@
 package com.rawr.camera.settings.ui
 
 import com.rawr.camera.i18n.tr
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +31,7 @@ internal fun ImageToneSettings(
     val profileLabel = state.values.activeProfileLabel()
     LazyColumn(
         modifier = Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = LocalSettingsTopBarInset.current + 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -218,8 +217,9 @@ private fun ProfileSelectionRow(
             }
         }
         SelectedCheck(selected)
-        IconButton(onClick = onEdit) {
-            Icon(Icons.Rounded.Edit, contentDescription = "Edit $title")
+        Spacer(Modifier.width(8.dp))
+        SettingsGlassIconButton(onClick = onEdit, size = 34.dp, tone = GlassButtonTone.Subtle) {
+            Icon(Icons.Rounded.Edit, contentDescription = "Edit $title", modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -251,7 +251,7 @@ internal fun LutProfileSettings(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = LocalSettingsTopBarInset.current + 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -268,18 +268,18 @@ internal fun LutProfileSettings(
                             stage.fileName
                         )
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.End
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                         ) {
-                            IconButton(enabled = index > 0, onClick = {
+                            SettingsGlassIconButton(enabled = index > 0, size = 32.dp, tone = GlassButtonTone.Subtle, onClick = {
                                 dispatch.invoke(MoveUserLutStage(selected.id, stage.id, -1))
-                            }) { Icon(Icons.Rounded.ArrowUpward, "Move up") }
-                            IconButton(enabled = index < selected.stages.lastIndex, onClick = {
+                            }) { Icon(Icons.Rounded.ArrowUpward, "Move up", modifier = Modifier.size(16.dp)) }
+                            SettingsGlassIconButton(enabled = index < selected.stages.lastIndex, size = 32.dp, tone = GlassButtonTone.Subtle, onClick = {
                                 dispatch.invoke(MoveUserLutStage(selected.id, stage.id, 1))
-                            }) { Icon(Icons.Rounded.ArrowDownward, "Move down") }
-                            IconButton(onClick = {
+                            }) { Icon(Icons.Rounded.ArrowDownward, "Move down", modifier = Modifier.size(16.dp)) }
+                            SettingsGlassIconButton(size = 32.dp, tone = GlassButtonTone.Destructive, onClick = {
                                 dispatch.invoke(RemoveUserLutStage(selected.id, stage.id))
-                            }) { Icon(Icons.Rounded.Close, "Remove LUT") }
+                            }) { Icon(Icons.Rounded.Close, "Remove LUT", modifier = Modifier.size(16.dp)) }
                         }
                     }
                     SettingDivider()
@@ -357,61 +357,85 @@ internal fun LutProfileSettings(
             }
         }
         item {
-            OutlinedButton(
+            SettingsGlassButton(
+                text = "Delete LUT profile",
+                leadingIcon = Icons.Rounded.DeleteOutline,
+                tone = GlassButtonTone.Destructive,
                 onClick = { deleting = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = .65f))
-            ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Delete LUT profile"))
-            }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            )
         }
         item { Spacer(Modifier.height(20.dp)) }
     }
 
     if (renaming) {
         var name by remember(selected.id) { mutableStateOf(selected.name) }
-        AlertDialog(onDismissRequest = { renaming = false }, title = { Text(tr("Rename LUT Profile")) }, text = {
-            OutlinedTextField(value = name, onValueChange = {
-                name =
-                    it
-            }, singleLine = true, label = { Text(tr("Name")) })
-        }, confirmButton = {
-            TextButton(onClick = {
-                dispatch.invoke(RenameUserLutProfile(selected.id, name))
-                renaming =
-                    false
-            }) { Text(tr("Save")) }
-        }, dismissButton = { TextButton(onClick = { renaming = false }) { Text(tr("Cancel")) } })
+        SettingsGlassDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(tr("Rename LUT Profile")) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text(tr("Name")) }
+                )
+            },
+            confirmButton = {
+                SettingsGlassButton(
+                    text = "Save",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(RenameUserLutProfile(selected.id, name))
+                        renaming = false
+                    }
+                )
+            },
+            dismissButton = {
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { renaming = false }
+                )
+            }
+        )
     }
     if (deleting) {
-        AlertDialog(onDismissRequest = {
-            deleting = false
-        }, title = {
-            Text(tr("Delete LUT Profile?"))
-        }, text = {
-            Text(
-                tr("Delete ‘${selected.name}’? LUT files that are no longer referenced by another profile will also be removed.") +
-                    state.values.lookLibrary.looks.filter { selected.id in it.look.lutIds() }.map { it.name }.let { users ->
-                        if (users.isEmpty()) "" else "\n\n" + tr("Used by") + " " + users.joinToString(", ") + ". " +
-                            tr("They will render without it.")
+        SettingsGlassDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(tr("Delete LUT Profile?")) },
+            text = {
+                Text(
+                    tr("Delete ‘${selected.name}’? LUT files that are no longer referenced by another profile will also be removed.") +
+                        state.values.lookLibrary.looks.filter { selected.id in it.look.lutIds() }.map { it.name }.let { users ->
+                            if (users.isEmpty()) "" else "\n\n" + tr("Used by") + " " + users.joinToString(", ") + ". " +
+                                tr("They will render without it.")
+                        }
+                )
+            },
+            confirmButton = {
+                SettingsGlassButton(
+                    text = "Delete",
+                    tone = GlassButtonTone.Destructive,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(DeleteUserLutProfile(selected.id))
+                        deleting = false
+                        dispatch.invoke(NavigateBack)
                     }
-            )
-        }, confirmButton = {
-            TextButton(onClick = {
-                dispatch.invoke(DeleteUserLutProfile(selected.id))
-                deleting =
-                    false
-                dispatch.invoke(NavigateBack)
-            }) { Text(tr("Delete")) }
-        }, dismissButton = {
-            TextButton(onClick = {
-                deleting =
-                    false
-            }) { Text(tr("Cancel")) }
-        })
+                )
+            },
+            dismissButton = {
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { deleting = false }
+                )
+            }
+        )
     }
 }
 

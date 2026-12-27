@@ -1,6 +1,6 @@
-# Vivo X300 Pro V2514 full-resolution RAW
+# Vivo X300 Pro (V2514 & Chinese V2502A / V2502DA) full-resolution RAW
 
-Tested on PD2502BF_EX_A_17.1.20.8.W30, Android 17, using the debug app built from upstream 2a5b6e94. This profile is limited to V2514. The V2502A and V2502DA retain their existing routes.
+Tested on PD2502BF_EX_A_17.1.20.8.W30 (`V2514`, Android 17) and Chinese `V2502A` (`PD2502`, Android 17). `vivo_x300_pro_v2514.json` targets `V2514` (`UW`, `1x`, `3.5x`, `H1x`, `H3.5x`), while `vivo_x300_pro.json` targets `V2502A` (verified) and `V2502DA` / `PD2502*` (`UW`, `1x`, `3.5x`, `SELF`, `H1x`, `H3.5x`). Both profiles share the `fullSizeDecisionReady()` low-ISO decision wait and preview cadence helper.
 
 In Photo mode, tap the selected lens a second time to reveal its variants. Choose H1x or H3.5x. Choose 1x or 3.5x in that same menu to return to the normal stream. Leave the phone steady until saving completes.
 
@@ -111,7 +111,7 @@ No safe combination produced genuine 200 MP RAW (`16320 x 12288`) on V2514; only
 ### Cross-device comparison: `rawlens.probe` (v2.07) on `V2514` & `V2502A` logs
 - Both Global `V2514` (`PD2502BF_EX_A_17.1.20.8.W30`, Android 17) and Chinese `V2502A` (`PD2502`, Android 17) pass 50 MP RAW on cam 2 (`8192 x 6144`) and cam 3 (`8160 x 6144`), and both fail 200 MP RAW on cam 3 (`camera 3, 85 mm, 200 MP: nothing worked`).
 - On `V2502A`, `advance_fullsize set` (`Outputs.PREVIEW_ONLY`, `usage=0`) returned 3 frames carrying `remosaicenable=[1], sensorMode=[1], advance_fullsize=[1], ultra_highresolution=[1], remosaicOTPData=[B@...], highResolutionDngType=[1]`, yet every pixel across all 8 sampled regions remained `0` (`EMPTY`).
-- The `V2502A` `rawlens-check-logs` run also confirmed `HSELF` (front camera 1, `8160 x 6144`, 50 MP quad Bayer `colour blocks 2`), not yet integrated into the `V2514` profile.
+- The `V2502A` `rawlens-check-logs` run confirmed `UW` (`4080 x 3060`), `1x` (`4096 x 3072`), `3.5x` (`4080 x 3072`), `SELF` (camera 1, `4080 x 3060`), `H1x` (`8192 x 6144`), and `H3.5x` (`8160 x 6144`), all integrated into `vivo_x300_pro.json`. It also showed `HSELF` (front camera 1, `8160 x 6144`, 50 MP quad Bayer `colour blocks 2`), which remains deferred until its exact vendor keys are logged.
 
 ### HAL architecture & the three hard walls
 - **VCF `SessionType` enum table (`libvcf_core.so:0x27c388..0x27c978`):** `0x304` = `SCENE_BOKEH_HIGH_RES`, `0x600` = `SCENE_PROFESSION` (Pro Mode), `0x601` = `SCENE_SUPER_RAW`, `0x1100` = `SCENE_QCFA`, `0x1101` = `SCENE_HIGHRES` (200 MP High-Res).

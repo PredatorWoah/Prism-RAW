@@ -94,7 +94,7 @@ half4 main(float2 coord) {
     float2 vfHalf = max(float2(1.0), vfSize * 0.5);
     float2 vfD = abs((origin + coord) - vfHalf) - vfHalf;
     float outsideVf = length(max(vfD, 0.0)) + min(max(vfD.x, vfD.y), 0.0);
-    float liveMask = hasLive * smoothstep(10.0 * density, -4.0 * density, outsideVf);
+    float liveMask = hasLive == 1.0 ? 1.0 - smoothstep(-4.0 * density, 10.0 * density, outsideVf) : 0.0;
 
     // True optical rim refraction confined to the meniscus band; flat interior stays calm.
     float edgeT = saturate(1.0 + sd / max(1.0, refractionHeight));
@@ -153,6 +153,15 @@ half4 main(float2 coord) {
     } else {
         // Tinted active glass (e.g. active Control Center tile).
         rgb = mix(rgb * 0.35, half3(tintColor.rgb), tintColor.a);
+    }
+
+    if (hasLive > 1.5) {
+        float2 uv = clamp(p / size, 0.0, 1.0) * float2(5.0, 1.4) + float2(1.5, 3.1);
+        half3 scene = content.eval(uv).rgb * 0.50
+            + content.eval(uv + float2(1.0, -1.2)).rgb * 0.25
+            + content.eval(uv - float2(1.0, 1.2)).rgb * 0.25;
+        float gray = dot(scene, half3(0.21, 0.72, 0.07));
+        rgb = rgb * 0.74 + clamp((scene - gray) * 0.42 + gray * 0.16, -0.035, 0.23);
     }
 
     // Dual-directional Apple specular rim lighting + meniscus caustic + bottom depth.

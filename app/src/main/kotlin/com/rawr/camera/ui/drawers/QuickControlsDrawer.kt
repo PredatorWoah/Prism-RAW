@@ -3,6 +3,7 @@ package com.rawr.camera.ui.drawers
 import com.rawr.camera.ui.GlassStyle
 import com.rawr.camera.ui.glass
 import com.rawr.camera.ui.LocalGlass
+import com.rawr.camera.ui.holdDetail
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
@@ -78,11 +79,11 @@ internal fun PanelShell(
     titleContent: @Composable () -> Unit = { CaptureText(title, size = 15, modifier = Modifier.padding(start = 2.dp)) },
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val top = if (edge == DrawerEdge.Top) 0.dp else 14.dp
-    val bottom = if (edge == DrawerEdge.Bottom) 0.dp else 14.dp
+    val top = if (edge == DrawerEdge.Top) 0.dp else 22.dp
+    val bottom = if (edge == DrawerEdge.Bottom) 0.dp else 22.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Column(
-        modifier.testTag(tag).glass(shape, LocalGlass.current, style = GlassStyle.Frosted, elevation = 10.dp)
+        modifier.testTag(tag).glass(shape, LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -674,14 +675,16 @@ internal fun WhiteBalancePalette(
         ) {
             // Arms the next viewfinder tap to neutralise that area and switch to Manual, then closes the palette.
             QuickTile(
-                "wb_pick", if (state.whiteBalancePickArmed) "Pick: tap the view" else "Pick neutral", Modifier.fillMaxWidth(),
+                "wb_pick", if (state.whiteBalancePickArmed) "Pick: tap the view" else "Pick neutral",
+                Modifier.fillMaxWidth().holdDetail("Pick Neutral", "Arm neutral pipette, then tap any gray/white area on the viewfinder."),
                 active = state.whiteBalancePickArmed, enabled = state.capabilities.manualWhiteBalanceSupported
             ) { dispatch(ToggleWhiteBalancePick) }
             for (row in whiteBalanceChoices(state.capabilities.supportedWhiteBalanceModes).chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { mode ->
                         QuickTile(
-                            "wb_mode_${mode.name}", mode.label, Modifier.weight(1f),
+                            "wb_mode_${mode.name}", mode.label,
+                            Modifier.weight(1f).holdDetail("WB · ${mode.label}", "Apply ${mode.label} white balance preset."),
                             active = mode == state.whiteBalanceMode,
                             enabled = mode != WhiteBalanceMode.ManualTempTint || state.capabilities.manualWhiteBalanceSupported
                         ) {
@@ -726,7 +729,16 @@ internal fun AspectPalette(
                 for (row in items.chunked(3)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.forEach { choice ->
-                            QuickTile("aspect_${choice.id}", choice.label, Modifier.weight(1f), active = choice.id == selected) {
+                            QuickTile(
+                                "aspect_${choice.id}",
+                                choice.label,
+                                Modifier.weight(1f).holdDetail(
+                                    "Aspect ${choice.label}",
+                                    if (video) "Set video recording frame aspect ratio to ${choice.label}."
+                                    else "Crop JPEG output aspect ratio to ${choice.label} (RAW DNG keeps full sensor)."
+                                ),
+                                active = choice.id == selected
+                            ) {
                                 choice.apply()
                                 onClose()
                             }
@@ -773,18 +785,34 @@ internal fun MonitoringPalette(
                 if ((choice == 1) != (ScopeType.Vectorscope in state.activeScopes)) dispatch(ToggleScope(ScopeType.Vectorscope))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                QuickTile("peaking", "Peaking", Modifier.weight(1f), active = OverlayMode.Peaking in state.armedOverlays) {
+                QuickTile(
+                    "peaking", "Peaking",
+                    Modifier.weight(1f).holdDetail("Focus Peaking", "Highlight sharpest high-contrast in-focus edges live on the viewfinder."),
+                    active = OverlayMode.Peaking in state.armedOverlays
+                ) {
                     dispatch(ToggleOverlayArmed(OverlayMode.Peaking))
                 }
-                QuickTile("raw_highlights", "Raw highlights", Modifier.weight(1f), active = OverlayMode.RawHighlights in state.armedOverlays) {
+                QuickTile(
+                    "raw_highlights", "Raw highlights",
+                    Modifier.weight(1f).holdDetail("RAW Highlights (Zebra)", "Stripe pixels clipping in the raw sensor channel before tone mapping."),
+                    active = OverlayMode.RawHighlights in state.armedOverlays
+                ) {
                     dispatch(ToggleOverlayArmed(OverlayMode.RawHighlights))
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                QuickTile("tonemap_shadows", "Tonemap shadows", Modifier.weight(1f), active = OverlayMode.TonemapShadows in state.armedOverlays) {
+                QuickTile(
+                    "tonemap_shadows", "Tonemap shadows",
+                    Modifier.weight(1f).holdDetail("Shadow Clipping", "Highlight crushed shadow areas after tone mapping."),
+                    active = OverlayMode.TonemapShadows in state.armedOverlays
+                ) {
                     dispatch(ToggleOverlayArmed(OverlayMode.TonemapShadows))
                 }
-                QuickTile("false_color", "False color", Modifier.weight(1f), active = state.falseColorManual) {
+                QuickTile(
+                    "false_color", "False color",
+                    Modifier.weight(1f).holdDetail("False Color", "IRE luminance false-color exposure map across the preview."),
+                    active = state.falseColorManual
+                ) {
                     dispatch(ToggleFalseColor)
                 }
             }

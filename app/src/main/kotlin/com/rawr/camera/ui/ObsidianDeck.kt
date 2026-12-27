@@ -1,10 +1,19 @@
 package com.rawr.camera.ui
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -72,7 +83,7 @@ internal fun ObsidianViewfinderRow(
 
     Row(
         modifier = modifier.widthIn(max = 380.dp)
-            .glass(CircleShape, source, style = GlassStyle.Clear, elevation = 4.dp)
+            .glass(CircleShape, source, style = GlassStyle.Clear, dock = true, elevation = 4.dp)
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -83,6 +94,10 @@ internal fun ObsidianViewfinderRow(
             Box(
                 modifier = Modifier
                     .height(44.dp)
+                    .holdDetail(
+                        "Looks & LUTs",
+                        "Browse built-in profiles, custom looks, and imported .cube LUTs."
+                    )
                     .testTag("obsidian_looks")
                     .clickable(
                         interactionSource = looksInteraction,
@@ -100,7 +115,14 @@ internal fun ObsidianViewfinderRow(
                         .widthIn(max = 124.dp)
                         .height(36.dp)
                         .liquidPressScale({ looksPress.value })
-                        .background(Color.White.copy(.08f), CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f), CircleShape)
+                        .border(
+                            0.6.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+                            ),
+                            CircleShape
+                        )
                         .clip(CircleShape)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -133,23 +155,34 @@ internal fun ObsidianViewfinderRow(
             Box(Modifier.width(1.dp).height(18.dp).background(Color.White.copy(.23f)))
         }
         if (groups.isNotEmpty()) {
-            LensRail(
-                state = state,
-                groups = groups,
-                preferredVariants = preferred,
-                enabled = true,
-                overPreview = true,
-                pickerOpen = picker,
-                onOpenPicker = { showPicker(true) },
-                onClosePicker = { showPicker(false) },
-                onPickVariant = pick,
-                onSelectLens = { dispatch(SelectLens(it)) },
-                onOpenLensSettings = editLens,
-                modifier = Modifier
-                    .widthIn(max = if (picker) 480.dp else 216.dp)
-                    .clip(CircleShape),
-                obsidian = true
-            )
+            AnimatedContent(
+                targetState = picker,
+                transitionSpec = {
+                    (scaleIn(spring(0.82f, 560f), initialScale = 0.88f, transformOrigin = TransformOrigin(0.55f, 0.5f)) +
+                        fadeIn(tween(140))) togetherWith
+                        (scaleOut(tween(110), targetScale = 0.90f, transformOrigin = TransformOrigin(0.55f, 0.5f)) +
+                            fadeOut(tween(110)))
+                },
+                label = "lensVariantMorph"
+            ) { variantOpen ->
+                LensRail(
+                    state = state,
+                    groups = groups,
+                    preferredVariants = preferred,
+                    enabled = true,
+                    overPreview = true,
+                    pickerOpen = variantOpen,
+                    onOpenPicker = { showPicker(true) },
+                    onClosePicker = { showPicker(false) },
+                    onPickVariant = pick,
+                    onSelectLens = { dispatch(SelectLens(it)) },
+                    onOpenLensSettings = editLens,
+                    modifier = Modifier
+                        .widthIn(max = if (variantOpen) 480.dp else 216.dp)
+                        .clip(CircleShape),
+                    obsidian = true
+                )
+            }
         }
     }
 }
@@ -196,37 +229,100 @@ internal fun ObsidianDeck(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (!panel && looks) {
-            ObsidianLooks(profiles, select) { setLooks(false) }
-        } else if (!panel) {
-            ObsidianViewfinderRow(
-                state = state,
-                dispatch = dispatch,
-                groups = groups,
-                preferred = preferred,
-                picker = picker,
-                showPicker = showPicker,
-                pick = pick,
-                editLens = editLens,
-                profiles = profiles,
-                onOpenLooks = { setLooks(true) }
-            )
-            Box(Modifier.fillMaxWidth().animateContentSize(tween(190), Alignment.BottomCenter)) {
-                if (pro) {
-                    PrecisionPanel(state, dispatch)
-                } else if (roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
-                    ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        AnimatedContent(
+            targetState = when {
+                panel -> 0
+                looks -> 1
+                else -> 2
+            },
+            transitionSpec = {
+                val enter = if (targetState == 1) {
+                    scaleIn(
+                        spring(0.78f, 500f),
+                        initialScale = 0.34f,
+                        transformOrigin = TransformOrigin(0.28f, 0.92f)
+                    ) + fadeIn(tween(150))
+                } else {
+                    scaleIn(
+                        spring(0.84f, 540f),
+                        initialScale = 0.92f,
+                        transformOrigin = TransformOrigin(0.5f, 0.85f)
+                    ) + fadeIn(tween(150))
                 }
+                val exit = if (initialState == 1) {
+                    scaleOut(tween(130), targetScale = 0.42f, transformOrigin = TransformOrigin(0.28f, 0.92f)) +
+                        fadeOut(tween(120))
+                } else {
+                    fadeOut(tween(110))
+                }
+                (enter togetherWith exit).using(SizeTransform(clip = false))
+            },
+            label = "looksDeckMorph"
+        ) { stage ->
+            when (stage) {
+                1 -> ObsidianLooks(profiles, select) { setLooks(false) }
+                2 -> Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ObsidianViewfinderRow(
+                        state = state,
+                        dispatch = dispatch,
+                        groups = groups,
+                        preferred = preferred,
+                        picker = picker,
+                        showPicker = showPicker,
+                        pick = pick,
+                        editLens = editLens,
+                        profiles = profiles,
+                        onOpenLooks = { setLooks(true) }
+                    )
+                    AnimatedContent(
+                        targetState = pro,
+                        transitionSpec = {
+                            (scaleIn(
+                                spring(0.80f, 520f),
+                                initialScale = 0.82f,
+                                transformOrigin = TransformOrigin(0.68f, 1f)
+                            ) + fadeIn(tween(150))) togetherWith
+                                (scaleOut(
+                                    tween(120),
+                                    targetScale = 0.88f,
+                                    transformOrigin = TransformOrigin(0.68f, 1f)
+                                ) + fadeOut(tween(110)))
+                        },
+                        modifier = Modifier.fillMaxWidth().animateContentSize(tween(190), Alignment.BottomCenter),
+                        label = "proPanelMorph"
+                    ) { isPro ->
+                        if (isPro) {
+                            PrecisionPanel(state, dispatch)
+                        } else if (roomForExposure && ExposureParameter.Ev in state.exposureOwners()) {
+                            ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        }
+                    }
+                }
+                else -> Unit
             }
         }
 
         if (!looks || panel) {
             val modeItems = listOf(
-                LiquidSegmentItem(tr("Photo"), CaptureTestTags.captureMode("Photo")) {
+                LiquidSegmentItem(
+                    tr("Photo"),
+                    CaptureTestTags.captureMode("Photo"),
+                    hintTitle = "Photo Mode",
+                    hintDetail = "Balanced computational & RAW photo capture with quick EV scrub."
+                ) {
                     haptics.selection()
                     setPro(false)
                 },
-                LiquidSegmentItem(tr("Pro"), "obsidian_pro") {
+                LiquidSegmentItem(
+                    tr("Pro"),
+                    "obsidian_pro",
+                    hintTitle = "Pro Mode",
+                    hintDetail = "Unlock manual ISO, Shutter Speed, EV compensation & Kelvin White Balance dials."
+                ) {
                     haptics.selection()
                     setPro(true)
                 }
@@ -244,8 +340,12 @@ internal fun ObsidianDeck(
                     modifier = Modifier
                         .size(44.dp)
                         .liquidPressScale({ monitorPress.value })
-                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { monitorPress.value }, elevation = 3.dp)
+                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { monitorPress.value }, dock = true, elevation = 3.dp)
                         .clip(CircleShape)
+                        .holdDetail(
+                            "Monitoring Tools",
+                            "Toggle Waveform, Vectorscope, Focus Peaking, False Color & Zebra clipping aids."
+                        )
                         .testTag("obsidian_monitor")
                         .semantics { contentDescription = "Monitoring and overlays" }
                         .clickable(
@@ -280,8 +380,12 @@ internal fun ObsidianDeck(
                     modifier = Modifier
                         .size(44.dp)
                         .liquidPressScale({ aspectPress.value })
-                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { aspectPress.value }, elevation = 3.dp)
+                        .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { aspectPress.value }, dock = true, elevation = 3.dp)
                         .clip(CircleShape)
+                        .holdDetail(
+                            "Aspect Ratio",
+                            "Choose framing crop for JPEG exports (4:3, 16:9, 3:2, 1:1, and more)."
+                        )
                         .testTag("obsidian_aspect")
                         .semantics { contentDescription = "Aspect ratio" }
                         .clickable(
@@ -310,7 +414,12 @@ internal fun ObsidianDeck(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(50.dp)
+                    .holdDetail("Gallery & Look Lab", "Tap to open the latest photo. Long-press briefly to jump to Rextone Look Studio."),
+                contentAlignment = Alignment.Center
+            ) {
                 Thumbnail(state, uri, gallery, Modifier.size(48.dp), onLongClick = renderer)
             }
             Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
@@ -318,8 +427,12 @@ internal fun ObsidianDeck(
                 modifier = Modifier
                     .size(48.dp)
                     .liquidPressScale({ toolsPress.value })
-                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { toolsPress.value }, elevation = 4.dp)
+                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { toolsPress.value }, dock = true, elevation = 4.dp)
                     .clip(CircleShape)
+                    .holdDetail(
+                        "All Camera Tools",
+                        "Open full classic controls tray, customizable drawers, and live exposure sliders."
+                    )
                     .testTag("obsidian_tools")
                     .clickable(
                         interactionSource = toolsInteraction,

@@ -333,7 +333,7 @@ internal fun FilmSimPresetGroup(state: SettingsUiState, dispatch: SettingsDispat
     }
 
     if (saving) {
-        androidx.compose.material3.AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { saving = false },
             title = { androidx.compose.material3.Text(tr("Save film preset")) },
             text = {
@@ -345,20 +345,28 @@ internal fun FilmSimPresetGroup(state: SettingsUiState, dispatch: SettingsDispat
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    dispatch.invoke(SaveFilmPreset(saveName))
-                    saving = false
-                }) { androidx.compose.material3.Text(tr("Save")) }
+                SettingsGlassButton(
+                    text = "Save",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(SaveFilmPreset(saveName))
+                        saving = false
+                    }
+                )
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { saving = false }) {
-                    androidx.compose.material3.Text(tr("Cancel"))
-                }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { saving = false }
+                )
             }
         )
     }
     renameTarget?.let { target ->
-        androidx.compose.material3.AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { renameTarget = null },
             title = { androidx.compose.material3.Text(tr("Rename preset")) },
             text = {
@@ -370,51 +378,75 @@ internal fun FilmSimPresetGroup(state: SettingsUiState, dispatch: SettingsDispat
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    dispatch.invoke(RenameFilmPreset(target.id, renameName))
-                    renameTarget = null
-                }) { androidx.compose.material3.Text(tr("Save")) }
+                SettingsGlassButton(
+                    text = "Save",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(RenameFilmPreset(target.id, renameName))
+                        renameTarget = null
+                    }
+                )
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) {
-                    androidx.compose.material3.Text(tr("Cancel"))
-                }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { renameTarget = null }
+                )
             }
         )
     }
     deleteTarget?.let { target ->
-        androidx.compose.material3.AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { deleteTarget = null },
             title = { androidx.compose.material3.Text(tr("Delete preset?")) },
             text = { androidx.compose.material3.Text(tr("Delete '${target.name}'? The current look is kept.")) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    dispatch.invoke(DeleteFilmPreset(target.id))
-                    deleteTarget = null
-                }) { androidx.compose.material3.Text(tr("Delete")) }
+                SettingsGlassButton(
+                    text = "Delete",
+                    tone = GlassButtonTone.Destructive,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(DeleteFilmPreset(target.id))
+                        deleteTarget = null
+                    }
+                )
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { deleteTarget = null }) {
-                    androidx.compose.material3.Text(tr("Cancel"))
-                }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { deleteTarget = null }
+                )
             }
         )
     }
     updateTarget?.let { target ->
-        androidx.compose.material3.AlertDialog(
+        SettingsGlassDialog(
             onDismissRequest = { updateTarget = null },
             title = { androidx.compose.material3.Text(tr("Update preset?")) },
             text = { androidx.compose.material3.Text(tr("Overwrite '${target.name}' with the current look?")) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    dispatch.invoke(UpdateFilmPreset(target.id))
-                    updateTarget = null
-                }) { androidx.compose.material3.Text(tr("Update")) }
+                SettingsGlassButton(
+                    text = "Update",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    onClick = {
+                        dispatch.invoke(UpdateFilmPreset(target.id))
+                        updateTarget = null
+                    }
+                )
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { updateTarget = null }) {
-                    androidx.compose.material3.Text(tr("Cancel"))
-                }
+                SettingsGlassButton(
+                    text = "Cancel",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    onClick = { updateTarget = null }
+                )
             }
         )
     }

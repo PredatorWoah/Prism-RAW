@@ -67,7 +67,7 @@ internal fun LensDcpProfiles(
         }
     }
     if (open) {
-        AlertDialog(
+        SettingsGlassDialog(
             modifier = Modifier.testTag(lensEditorTag("dcpPicker")),
             onDismissRequest = { open = false },
             title = {
@@ -75,14 +75,23 @@ internal fun LensDcpProfiles(
                     Text(tr("DCP profiles"), modifier = Modifier.weight(1f))
                     Box {
                         var sorting by remember { mutableStateOf(false) }
-                        TextButton(onClick = { sorting = true }, enabled = image.availableDcps.size > 1,
-                            modifier = Modifier.testTag(lensEditorTag("dcpSort"))) { Text(tr("Sort")) }
-                        DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
-                            listOf(false to "Name (A–Z)", true to "Name (Z–A)").forEach { (descending, label) ->
-                                DropdownMenuItem(text = { Text(tr(label)) }, onClick = { sorting = false; onSort(descending) },
-                                    modifier = Modifier.testTag(lensEditorTag(if (descending) "dcpSortDescending" else "dcpSortAscending")))
-                            }
-                        }
+                        SettingsGlassButton(
+                            text = "Sort",
+                            tone = GlassButtonTone.Subtle,
+                            compact = true,
+                            enabled = image.availableDcps.size > 1,
+                            modifier = Modifier.testTag(lensEditorTag("dcpSort")),
+                            onClick = { sorting = true }
+                        )
+                        GlassActionDropdownMenu(
+                            expanded = sorting,
+                            onDismissRequest = { sorting = false },
+                            actions = listOf(
+                                "Name (A–Z)" to { onSort(false) },
+                                "Name (Z–A)" to { onSort(true) }
+                            ),
+                            tags = listOf(lensEditorTag("dcpSortAscending"), lensEditorTag("dcpSortDescending"))
+                        )
                     }
                 }
             },
@@ -108,15 +117,21 @@ internal fun LensDcpProfiles(
                                         }
                                     },
                                     trailing = {
-                                        IconButton(
+                                        SettingsGlassIconButton(
                                             onClick = { onRemove(profile.file) },
-                                            modifier = Modifier.size(40.dp).testTag(lensEditorTag("removeDcp_${profile.file}"))
+                                            size = 34.dp,
+                                            tone = GlassButtonTone.Destructive,
+                                            modifier = Modifier.testTag(lensEditorTag("removeDcp_${profile.file}"))
                                         ) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove ${profile.name}")
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove ${profile.name}", modifier = Modifier.size(16.dp))
                                         }
                                         IconButton(onClick = {}, modifier = Modifier.size(40.dp).draggableHandle()
                                             .testTag(lensEditorTag("moveDcp_${profile.file}"))) {
-                                            Icon(Icons.Rounded.DragHandle, contentDescription = "Reorder ${profile.name}")
+                                            Icon(
+                                                Icons.Rounded.DragHandle,
+                                                contentDescription = "Reorder ${profile.name}",
+                                                tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.62f)
+                                            )
                                         }
                                     })
                             }
@@ -125,13 +140,22 @@ internal fun LensDcpProfiles(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { open = false }, modifier = Modifier.testTag(lensEditorTag("dcpDone"))) {
-                    Text(tr("Done"))
-                }
+                SettingsGlassButton(
+                    text = "Done",
+                    tone = GlassButtonTone.Primary,
+                    compact = true,
+                    modifier = Modifier.testTag(lensEditorTag("dcpDone")),
+                    onClick = { open = false }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { open = false; onImport() },
-                    modifier = Modifier.testTag(lensEditorTag("dcpImport"))) { Text(tr("Import DCP")) }
+                SettingsGlassButton(
+                    text = "Import DCP",
+                    tone = GlassButtonTone.Default,
+                    compact = true,
+                    modifier = Modifier.testTag(lensEditorTag("dcpImport")),
+                    onClick = { open = false; onImport() }
+                )
             }
         )
     }
@@ -147,12 +171,13 @@ private fun DcpChoice(
     trailing: @Composable () -> Unit = {}
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag)
+        modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(tag)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = null)
+        GlassCheckBadge(selected = selected)
         Text(tr(name), style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.White,
             modifier = Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
         trailing()
     }

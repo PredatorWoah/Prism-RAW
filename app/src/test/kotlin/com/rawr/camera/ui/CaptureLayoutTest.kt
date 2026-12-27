@@ -207,6 +207,24 @@ class CaptureLayoutTest {
         assertEquals(true, camera.needsFrame())
     }
 
+    @Test fun raisedModeLensLeavesHitTargetsAndShutterInPlace() {
+        showCapture(glass = true)
+        val photo = compose.onNodeWithTag(CaptureTestTags.captureMode("Photo"))
+        val pro = compose.onNodeWithTag("obsidian_pro")
+        val shutter = compose.onNodeWithTag(CaptureTestTags.SHUTTER)
+        fun bounds() = listOf(photo, pro, shutter).map { it.fetchSemanticsNode().boundsInRoot }
+        val original = bounds()
+        photo.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(320)
+        assertEquals(original, bounds())
+        photo.performTouchInput { moveTo(center + Offset(width * .75f, 0f)) }
+        compose.mainClock.advanceTimeBy(160)
+        assertEquals(original, bounds())
+        photo.performTouchInput { cancel() }
+        photo.assertIsSelected()
+        assertEquals(original, bounds())
+    }
+
     @Test fun heldModeLensRetainsPointerBeyondRailAndAcrossEdges() {
         showCapture(glass = true)
         val photo = compose.onNodeWithTag(CaptureTestTags.captureMode("Photo"))
@@ -233,11 +251,35 @@ class CaptureLayoutTest {
         compose.onNodeWithTag("obsidian_pro").performClick()
         val iso = compose.onNodeWithTag("precision_iso")
         val initial = iso.fetchSemanticsNode().boundsInRoot
-        for (name in listOf("iso", "shutter", "ev", "wb", "iso", "ev")) {
+        for (name in listOf("iso", "shutter", "ev", "wb", "mf", "iso", "ev")) {
             val button = compose.onNodeWithTag("precision_$name")
             button.performTouchInput { click() }
             button.assertIsSelected()
             assertEquals(initial, iso.fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
+    @Test fun proModeManualFocusTabScrubsAndResetsToAf() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_pro").performClick()
+        compose.onNodeWithTag("precision_mf").performClick()
+        compose.onNodeWithTag("precision_mf_rail").assertExists()
+        compose.onNodeWithTag("precision_auto_focus").assertExists()
+        val focusScrub = compose.onNodeWithTag(CaptureTestTags.FOCUS_SCRUB)
+        focusScrub.assertExists()
+        focusScrub.performTouchInput {
+            click(Offset(width * 0.75f, centerY))
+        }
+        compose.runOnIdle {
+            assertEquals(FocusMode.Mf, controller.state.value.focus.mode)
+        }
+        compose.onNodeWithTag("precision_auto_focus").performClick()
+        compose.runOnIdle {
+            assertEquals(FocusMode.Af, controller.state.value.focus.mode)
+        }
+        compose.onNodeWithTag("precision_auto_focus").performClick()
+        compose.runOnIdle {
+            assertEquals(FocusMode.AfLock, controller.state.value.focus.mode)
         }
     }
 
@@ -1624,5 +1666,77 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.element(com.rawr.camera.model.CaptureElement.Mem)).assertIsEnabled()
         compose.onNodeWithTag(CaptureTestTags.element(com.rawr.camera.model.CaptureElement.Mem))
             .assertContentDescriptionContains("Hold to turn MEM off", substring = true)
+    }
+
+    @Test fun resolveResolutionToggleWorksAcrossSupportedModels() {
+        // vivo X300 Ultra (L35 -> D35 -> H35 -> F35 -> L35)
+        val x300u = controller.state.value
+        val l35 = resolveResolutionToggle(x300u.copy(selectedLensId = "L35"))
+        assertEquals("12.5 MP", l35.label)
+        assertEquals("D35", l35.nextLensId)
+        val d35 = resolveResolutionToggle(x300u.copy(selectedLensId = "D35"))
+        assertEquals("DCG", d35.label)
+        assertEquals("H35", d35.nextLensId)
+        val h35 = resolveResolutionToggle(x300u.copy(selectedLensId = "H35"))
+        assertEquals("50 MP", h35.label)
+        assertEquals("F35", h35.nextLensId)
+        val f35 = resolveResolutionToggle(x300u.copy(selectedLensId = "F35"))
+        assertEquals("200 MP", f35.label)
+        assertEquals("L35", f35.nextLensId)
+
+        // vivo X300 Pro (1x <-> H1x, single UW)
+        val v2514Caps = CaptureFixtures.baseline().copy(
+            cameraProfileId = "vivo_x300_pro_v2514",
+            lenses = listOf(
+                LensCapability("UW", "UW", cameraId = "4"),
+                LensCapability("1x", "1x", cameraId = "2"),
+                LensCapability("H1x", "H1x", cameraId = "2")
+            )
+        )
+        val x300pState = x300u.copy(capabilities = v2514Caps, selectedLensId = "H1x")
+        val h1x = resolveResolutionToggle(x300pState)
+        assertEquals("50 MP", h1x.label)
+        assertEquals("1x", h1x.nextLensId)
+        val uw = resolveResolutionToggle(x300pState.copy(selectedLensId = "UW"))
+        assertEquals("12.5 MP", uw.label)
+        assertEquals(null, uw.nextLensId)
+
+        // OPPO Find X9 Ultra 200MP (1x <-> 1xF) & Xiaomi 17 Ultra (1x Normal -> 1x 50MP -> 1x 50>25)
+        val oppoCaps = CaptureFixtures.baseline().copy(
+            cameraProfileId = "oppo_x9u_200mp",
+            lenses = listOf(
+                LensCapability("1x", "1x", cameraId = "2"),
+                LensCapability("1xF", "1xF", cameraId = "2")
+            )
+        )
+        val oppo200 = resolveResolutionToggle(x300u.copy(capabilities = oppoCaps, selectedLensId = "1xF"))
+        assertEquals("200 MP", oppo200.label)
+        assertEquals("1x", oppo200.nextLensId)
+
+        val xiaomiCaps = CaptureFixtures.baseline().copy(
+            cameraProfileId = "xiaomi_17_ultra",
+            lenses = listOf(
+                LensCapability("1x Normal", "1x Normal", cameraId = "2"),
+                LensCapability("1x 50MP", "1x 50MP", cameraId = "2"),
+                LensCapability("1x 50>25", "1x 50>25", cameraId = "2")
+            )
+        )
+        val xm50 = resolveResolutionToggle(x300u.copy(capabilities = xiaomiCaps, selectedLensId = "1x 50MP"))
+        assertEquals("50 MP", xm50.label)
+        assertEquals("1x 50>25", xm50.nextLensId)
+        val xm25 = resolveResolutionToggle(x300u.copy(capabilities = xiaomiCaps, selectedLensId = "1x 50>25"))
+        assertEquals("25 MP", xm25.label)
+        assertEquals("1x Normal", xm25.nextLensId)
+    }
+
+    @Test fun twoSecondHoldShowsBriefDetailWithoutTriggeringClick() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_tooltip").assertDoesNotExist()
+        compose.onNodeWithTag("obsidian_monitor").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(2_105L)
+        compose.onNodeWithTag("obsidian_tooltip").assertExists()
+        compose.onNodeWithTag("obsidian_monitor").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(false, controller.state.value.monitorPanelOpen)
     }
 }

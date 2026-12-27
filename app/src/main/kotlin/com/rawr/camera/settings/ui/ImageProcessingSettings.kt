@@ -185,9 +185,15 @@ internal fun DynamicRangeSettings(state: SettingsUiState, dispatch: SettingsDisp
                         dispatch.invoke(SetLocalTone(tuning = tuning.copy(boostLocalContrast = it)))
                     }
                     ChoiceSummary("Conservative ranges. Strong combinations can still exaggerate edges; leave contrast boost off for a softer look.")
-                    androidx.compose.material3.TextButton(onClick = {
-                        dispatch.invoke(SetLocalTone(shadowsEv = LocalToneLimits.DEFAULT_SHADOWS_EV, tuning = LocalToneTuning()))
-                    }) { Text(tr("Reset local tone")) }
+                    SettingsGlassButton(
+                        text = "Reset local tone",
+                        tone = GlassButtonTone.Subtle,
+                        compact = true,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onClick = {
+                            dispatch.invoke(SetLocalTone(shadowsEv = LocalToneLimits.DEFAULT_SHADOWS_EV, tuning = LocalToneTuning()))
+                        }
+                    )
                 }
                 DynamicRangeMethod.Global -> {
                     SettingDivider()

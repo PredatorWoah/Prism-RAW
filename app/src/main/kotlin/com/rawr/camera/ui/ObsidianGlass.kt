@@ -1,5 +1,10 @@
 package com.rawr.camera.ui
 
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
@@ -39,6 +44,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +78,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +120,8 @@ internal class GlassCamera {
     // updates this registry, independently of the camera frame clock.
     val surfaces = mutableMapOf<Any, androidx.compose.ui.geometry.Rect>()
     var thumbnailReaders = 0
+    var dockReaders = 0
+    var ambient by mutableStateOf<BitmapShader?>(null)
 
     fun needsFrame(): Boolean {
         if (thumbnailReaders > 0) return true
@@ -159,6 +168,12 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
         )
         val shaders = arrayOf(bitmaps[0].clampedShader(), bitmaps[1].clampedShader())
         val imageBitmaps = arrayOf(bitmaps[0].asImageBitmap(), bitmaps[1].asImageBitmap())
+        // A diffuse colour field, never a second detailed viewfinder.
+        val swatches = Array(2) { createBitmap(8, 6) }
+        val tints = swatches.map { it.clampedShader() }
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        val destination = android.graphics.Rect(0, 0, 8, 6)
+        val canvases = swatches.map { android.graphics.Canvas(it) }
         var activeIndex = 0
         val callback = Handler(Looper.getMainLooper())
         val loc = IntArray(2)
@@ -166,7 +181,9 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
             try {
                 while (isActive) {
                     val surface = view.holder.surface
-                    if (!target.needsFrame()) {
+                    val detail = target.needsFrame()
+                    val tintOnly = !detail && target.dockReaders > 0
+                    if (!detail && !tintOnly) {
                         if (target.frame != null) {
                             target.frame = null
                             target.thumbnail = null
@@ -179,7 +196,7 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         val nextOrigin = Offset(loc[0].toFloat(), loc[1].toFloat())
                         val nextBounds = IntSize(view.width, view.height)
                         val nextIndex = 1 - activeIndex
-                        val back = bitmaps[nextIndex]
+                        val back = if (tintOnly) swatches[nextIndex] else bitmaps[nextIndex]
                         val ok = withContext(Dispatchers.Default) {
                             suspendCancellableCoroutine<Boolean> { cont ->
                                 try {
@@ -193,17 +210,27 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                             activeIndex = nextIndex
                             target.origin = nextOrigin
                             target.bounds = nextBounds
-                            target.frame = shaders[activeIndex]
-                            target.thumbnail = imageBitmaps[activeIndex]
-                            target.frameVersion++
+                            if (detail) {
+                                target.frame = shaders[activeIndex]
+                                target.thumbnail = imageBitmaps[activeIndex]
+                                target.frameVersion++
+                                if (target.dockReaders > 0) {
+                                    canvases[activeIndex].drawBitmap(back, null, destination, paint)
+                                }
+                            } else {
+                                target.frame = null
+                                target.thumbnail = null
+                            }
+                            if (target.dockReaders > 0) target.ambient = tints[activeIndex]
                         }
                     } else {
                         target.frame = null
                         target.thumbnail = null
                     }
-                    delay(48)
+                    delay(if (tintOnly) 130 else 48)
                 }
             } finally {
+                target.ambient = null
                 target.frame = null
                 target.thumbnail = null
             }
@@ -258,11 +285,17 @@ internal fun Modifier.glass(
     tint: Color = Color.Transparent,
     pressProgress: () -> Float = { 0f },
     pressOffset: Offset? = null,
+    dock: Boolean = false,
     elevation: Dp = 6.dp
 ): Modifier {
     val position = remember { mutableStateOf(Offset.Zero) }
     val lens = remember { lazy { RuntimeShader(LiquidLens) } }
     val rim = if (selected) Modifier.border(1.25.dp, Sun, shape) else Modifier
+    val reflection = source.takeIf { dock }
+    DisposableEffect(reflection) {
+        if (reflection != null) reflection.dockReaders++
+        onDispose { if (reflection != null) reflection.dockReaders-- }
+    }
     val provider = source.takeUnless { style == GlassStyle.Chrome }
     DisposableEffect(provider, position) {
         onDispose { provider?.surfaces?.remove(position) }
@@ -276,13 +309,27 @@ internal fun Modifier.glass(
     }.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val maxRadius = size.minDimension * 0.5f
-        val rect = (outline as? Outline.Rounded)?.roundRect
-        val radii = floatArrayOf(
-            (rect?.topLeftCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
-            (rect?.topRightCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
-            (rect?.bottomRightCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
-            (rect?.bottomLeftCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius)
-        )
+        val radii = if (shape is CornerBasedShape) {
+            val ltr = layoutDirection == LayoutDirection.Ltr
+            val tl = shape.topStart.toPx(size, this)
+            val tr = shape.topEnd.toPx(size, this)
+            val br = shape.bottomEnd.toPx(size, this)
+            val bl = shape.bottomStart.toPx(size, this)
+            floatArrayOf(
+                (if (ltr) tl else tr).coerceIn(0f, maxRadius),
+                (if (ltr) tr else tl).coerceIn(0f, maxRadius),
+                (if (ltr) br else bl).coerceIn(0f, maxRadius),
+                (if (ltr) bl else br).coerceIn(0f, maxRadius)
+            )
+        } else {
+            val rect = (outline as? Outline.Rounded)?.roundRect
+            floatArrayOf(
+                (rect?.topLeftCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
+                (rect?.topRightCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
+                (rect?.bottomRightCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius),
+                (rect?.bottomLeftCornerRadius?.x ?: 0f).coerceIn(0f, maxRadius)
+            )
+        }
         val fallbackFill = when (style) {
             GlassStyle.Frosted -> Color(0xCC18191D)
             GlassStyle.Tinted -> tint.copy(alpha = 0.90f)
@@ -346,14 +393,23 @@ internal fun Modifier.glass(
                         top.x < it.bounds.width && top.x + size.width > 0f
                 }
                 val version = camera?.frameVersion ?: 0
+                val ambient = reflection?.ambient
                 val frame = camera?.frame
                 val bounds = camera?.bounds ?: IntSize.Zero
                 val live = version > 0 && frame != null && bounds.width > 0 && bounds.height > 0 &&
                     style != GlassStyle.Chrome
+                val useAmbient = !live && ambient != null
                 val anchor = camera?.origin ?: Offset.Zero
                 val origin = if (live) position.value - anchor else position.value
                 val shader = lens.value
-                shader.setInputShader("content", frame ?: studioFallback)
+                shader.setInputShader(
+                    "content",
+                    when {
+                        live -> frame!!
+                        useAmbient -> ambient!!
+                        else -> studioFallback
+                    }
+                )
                 shader.setFloatUniform("size", size.width, size.height)
                 shader.setFloatUniform("origin", origin.x, origin.y)
                 shader.setFloatUniform(
@@ -372,7 +428,7 @@ internal fun Modifier.glass(
                 shader.setFloatUniform("blurRadius", blurPx)
                 shader.setFloatUniform("density", density)
                 shader.setFloatUniform("angle", DefaultLightAngle)
-                shader.setFloatUniform("hasLive", if (live) 1f else 0f)
+                shader.setFloatUniform("hasLive", when { live -> 1f; useAmbient -> 2f; else -> 0f })
                 shader.setFloatUniform("materialMode", modeValue)
                 shader.setFloatUniform("tintColor", tint.red, tint.green, tint.blue, tint.alpha)
                 shader.setFloatUniform("press", pressProgress().coerceIn(0f, 1f))
@@ -388,41 +444,59 @@ internal data class LiquidSegmentItem(
     val label: String,
     val testTag: String,
     val caption: String? = null,
+    val contentDescription: String? = null,
+    val hintTitle: String? = null,
+    val hintDetail: String? = null,
     val onClick: () -> Unit
 )
 
-// Sample the rendered track including its glyphs, even when it sits below the camera.
+// The resting selection is painted below the labels. During motion a padded
+// layer lets the refracting capsule expand past both ends of the navigation bar.
 private const val SegmentOptics = """
 uniform shader track;
 uniform float2 center;
 uniform float2 halfExtent;
+uniform float2 trackSize;
+uniform float inset;
 uniform float press;
 uniform float density;
 uniform float drift;
+
 half4 main(float2 xy) {
+    half4 background = track.eval(xy);
     float2 local = xy - center;
     float radius = min(halfExtent.y, halfExtent.x);
-    float2 axis = float2(clamp(local.x, -halfExtent.x+radius, halfExtent.x-radius), 0.0);
-    float2 radial = local - axis;
+    float2 spine = float2(clamp(local.x, radius-halfExtent.x, halfExtent.x-radius), 0.0);
+    float2 radial = local - spine;
     float dist = length(radial);
     float sd = dist - radius;
-    if (sd > density) return track.eval(xy);
-    float2 normal = radial / max(0.01, dist);
-    float curvature = smoothstep(0.35, 1.0, dist / radius);
-    float2 uv = xy - local * (0.006 + 0.084 * press)
-        - normal * curvature * density * (0.6 + 3.1 * press);
-    half4 pixel = track.eval(uv);
-    float2 dispersion = normal * density * curvature * press * 0.65;
-    pixel.r = track.eval(uv + dispersion).r;
-    pixel.b = track.eval(uv - dispersion).b;
-    float light = dot(normal, normalize(float2(-0.56 + drift * 0.6, -0.92)));
-    float shine = pow(abs(light), 5.0);
-    float rim = smoothstep(-1.45 * density, -0.15 * density, sd);
-    float reflection = (0.12 + shine * 0.65) * rim + curvature * (0.06 + press * 0.16) * shine;
-    float frost = 0.105 + 0.055 * press + 0.05 * saturate(-local.y/radius);
-    half4 lens = mix(pixel, half4(0.84,0.91,1.0,1.0), frost);
-    lens.rgb = min(half3(lens.a), lens.rgb + half3(reflection));
-    return mix(lens, track.eval(xy), smoothstep(-0.5, 0.5, sd));
+    float2 shadowDelta = radial - float2(0.0, density * 2.5 * press);
+    float shadow = press * 0.32 * (1.0 - smoothstep(0.0, 7.0*density, length(shadowDelta)-radius));
+    half4 under = mix(background, half4(0,0,0,1), shadow);
+    if (sd > 1.0) return under;
+
+    float2 normal = radial / max(0.001, dist);
+    float slope = saturate(dist / max(radius, 1.0));
+    float bend = 1.0 - sqrt(max(0.0, 1.0 - slope*slope));
+    float2 uv = xy - local * (0.095 * press)
+        - normal * bend * min(11.0*density, radius*.52) * press;
+    float2 border = float2(inset + density * 1.5);
+    uv = clamp(uv, border, trackSize + 2.0 * inset - border);
+    half4 image = track.eval(uv);
+    float2 fringe = normal * bend * density * 1.15 * press;
+    image.r = track.eval(uv + fringe).r;
+    image.b = track.eval(uv - fringe).b;
+    // Only glass outside the curved track needs an independent backing.
+    half3 base = image.rgb + (1.0 - image.a) * half3(0.085,0.095,0.12);
+    float light = dot(normal, normalize(float2(-0.62 + drift*.8, -0.9)));
+    float glint = pow(abs(light), 5.0);
+    float rim = smoothstep(-1.25*density, -0.16*density, sd);
+    float caustic = pow(slope, 6.0) * (0.04 + glint*.19);
+    float lift = 0.08 + 0.065 * saturate(-local.y / radius);
+    half3 rgb = mix(base, half3(0.80,0.89,1.0), lift);
+    rgb += half3((0.19 + glint*.72)*rim + caustic);
+    half4 glass = half4(saturate(rgb), 1.0);
+    return mix(background, mix(glass, under, smoothstep(-0.7,0.7,sd)), press);
 }
 """
 
@@ -437,6 +511,7 @@ internal fun LiquidSegmentedPill(
     activeTextColor: Color = Color.White,
     inactiveTextColor: Color = Color.White.copy(alpha = 0.78f),
     role: Role = Role.Tab,
+    pulseOnTap: Boolean = (role == Role.Tab),
     enabled: Boolean = true
 ) {
     if (items.isEmpty()) return
@@ -444,6 +519,7 @@ internal fun LiquidSegmentedPill(
     val selectedSlot = selectedIndex.coerceIn(items.indices)
     val currentItems by rememberUpdatedState(items)
     val haptics = LocalCaptureHaptics.current
+    val tooltip = LocalObsidianTooltip.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val hardware = LocalView.current.isHardwareAccelerated
     val lens = remember { lazy { RuntimeShader(SegmentOptics) } }
@@ -451,6 +527,7 @@ internal fun LiquidSegmentedPill(
     // A tap slides once. Only a sustained press or horizontal drag lifts the lens.
     var moving by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
+    var tooltipShown by remember { mutableStateOf(false) }
     val touching = finger != null
     LaunchedEffect(touching) {
         if (touching) {
@@ -458,11 +535,36 @@ internal fun LiquidSegmentedPill(
             held = true
         }
     }
+    LaunchedEffect(touching, moving, finger) {
+        val heldSlot = finger?.roundToInt()?.coerceIn(0, count - 1) ?: return@LaunchedEffect
+        if (touching && !moving && tooltip != null) {
+            val item = currentItems[heldSlot]
+            val title = item.hintTitle
+            val detail = item.hintDetail
+            if (title != null && detail != null) {
+                delay(2_000L)
+                tooltipShown = true
+                haptics.detent()
+                tooltip.show(title, detail)
+            }
+        }
+    }
     val tracking = touching && (held || moving)
     val target = if (tracking) finger ?: selectedSlot.toFloat() else selectedSlot.toFloat()
     val highlighted = target.roundToInt().coerceIn(items.indices)
     val travel by animateFloatAsState(target, spring(1f, if (tracking) 1750f else 660f), label = "lensCenter")
-    val lift by animateFloatAsState(if (tracking) 1f else 0f, spring(1f, 590f), label = "lensLift")
+    // A direct tab change or lens switch lifts once with the refractive lens droplet.
+    var pulse by remember { mutableStateOf(false) }
+    var previousSlot by remember { mutableIntStateOf(selectedSlot) }
+    LaunchedEffect(selectedSlot, pulseOnTap) {
+        pulse = previousSlot != selectedSlot && pulseOnTap && hardware
+        previousSlot = selectedSlot
+        if (pulse) delay(112)
+        pulse = false
+    }
+    val raised = tracking || pulse
+    val lift by animateFloatAsState(if (raised) 1f else 0f, spring(1f, 850f), label = "lensLift")
+    val spread by animateFloatAsState(if (raised) 1f else 0f, spring(1f, 510f), label = "lensWidth")
     val touch = if (!enabled) Modifier else Modifier.pointerInput(count, rtl) {
         awaitEachGesture {
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
@@ -473,6 +575,7 @@ internal fun LiquidSegmentedPill(
             var active = slot(down.position.x).roundToInt().coerceIn(0, count - 1)
             finger = active.toFloat()
             moving = false
+            tooltipShown = false
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -497,41 +600,100 @@ internal fun LiquidSegmentedPill(
                         // and returning is allowed until the actual release.
                         val locked = moving || change.uptimeMillis - down.uptimeMillis >= 125L
                         val margin = if (locked) maxOf(size.height * 2.5f, 112.dp.toPx()) else size.height * .85f
-                        if (point.y in -margin..size.height + margin) currentItems[active].onClick()
+                        if (!tooltipShown && point.y in -margin..size.height + margin) currentItems[active].onClick()
                         break
                     }
                 }
             } finally {
                 moving = false
                 held = false
+                tooltipShown = false
                 finger = null
             }
         }
     }
-    val track = if (glassStyle != null) Modifier.glass(CircleShape, style = glassStyle, elevation = 4.dp)
-        else Modifier.background(Color.Black.copy(.24f), CircleShape)
-    Box(modifier.height(height).then(touch).graphicsLayer {
-        val cell = size.width / count
-        val drift = (target - travel).coerceIn(-1f, 1f) * lift
-        val pressure = lift.coerceIn(0f, 1.1f)
-
-        if (hardware && size.minDimension > 0f) {
-            val shader = lens.value
-            val x = cell * (if (rtl) count - .5f - travel else travel + .5f)
-            val width = minOf(size.width * .499f, cell * (.46f + pressure * .035f + abs(drift) * .10f))
-            shader.setFloatUniform("center", x.coerceIn(width, size.width - width), size.height * .5f)
-            shader.setFloatUniform("halfExtent", width, size.height * (.395f + .09f * pressure))
-            shader.setFloatUniform("press", pressure)
-            shader.setFloatUniform("density", density)
-            shader.setFloatUniform("drift", if (rtl) -drift else drift)
-            renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "track").asComposeRenderEffect()
+    val track = if (glassStyle != null) {
+        Modifier.glass(CircleShape, style = glassStyle, dock = true, elevation = 4.dp)
+    } else {
+        Modifier
+            .background(Color.Black.copy(alpha = 0.28f), CircleShape)
+            .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+    }
+    val opticalLayer = rememberGraphicsLayer()
+    Box(modifier.height(height).then(touch).drawWithContent {
+        val pressure = lift.coerceIn(0f, 1f)
+        if (!hardware || pressure < .001f || size.minDimension <= 1f) {
+            drawContent()
+            return@drawWithContent
         }
-    }.then(track).selectableGroup()) {
+
+        val cell = size.width / count
+        val drift = ((target - travel) * if (rtl) -1f else 1f).coerceIn(-1f, 1f)
+        val stretch = abs(drift) * pressure
+        val pad = 20.dp.roundToPx()
+        val extent = cell * .46f + 6.dp.toPx() * spread + minOf(8.dp.toPx(), cell * .12f) * stretch
+        val heightPx = size.height * .41f + 9.dp.toPx() * pressure - 2.dp.toPx() * stretch
+        val x = cell * (if (rtl) count - .5f - travel else travel + .5f)
+        val shader = lens.value
+        shader.setFloatUniform("center", pad + x.coerceIn(cell*.46f, size.width-cell*.46f),
+            pad + size.height * .5f - 1.dp.toPx() * pressure)
+        shader.setFloatUniform("trackSize", size.width, size.height)
+        shader.setFloatUniform("inset", pad.toFloat())
+        shader.setFloatUniform("halfExtent", extent, heightPx)
+        shader.setFloatUniform("press", pressure)
+        shader.setFloatUniform("density", density)
+        shader.setFloatUniform("drift", drift)
+        opticalLayer.record(size = IntSize(size.width.toInt() + pad*2, size.height.toInt() + pad*2)) {
+            translate(pad.toFloat(), pad.toFloat()) { this@drawWithContent.drawContent() }
+        }
+        opticalLayer.renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "track").asComposeRenderEffect()
+        translate(-pad.toFloat(), -pad.toFloat()) { drawLayer(opticalLayer) }
+    }.then(track).drawBehind {
+        val cell = size.width / count
+        val x = cell * (if (rtl) count - .5f - travel else travel + .5f)
+        val width = cell * .92f
+        val radius = size.height * .41f
+        val resting = if (hardware) 1f - lift.coerceIn(0f, 1f) else 1f
+        if (resting > 0.005f) {
+            val left = x - width / 2f
+            val top = size.height / 2f - radius
+            val pillSize = androidx.compose.ui.geometry.Size(width, radius * 2f)
+            val corner = androidx.compose.ui.geometry.CornerRadius(radius)
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.23f * resting),
+                        Color.White.copy(alpha = 0.13f * resting)
+                    ),
+                    startY = top,
+                    endY = top + pillSize.height
+                ),
+                topLeft = Offset(left, top),
+                size = pillSize,
+                cornerRadius = corner
+            )
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.42f * resting),
+                        Color.White.copy(alpha = 0.06f * resting),
+                        Color.White.copy(alpha = 0.20f * resting)
+                    ),
+                    start = Offset(left, top),
+                    end = Offset(left + width, top + pillSize.height)
+                ),
+                topLeft = Offset(left, top),
+                size = pillSize,
+                cornerRadius = corner,
+                style = Stroke(width = 0.75.dp.toPx())
+            )
+        }
+    }.selectableGroup()) {
         Row(Modifier.fillMaxSize()) {
             items.forEachIndexed { index, item ->
                 val active = index == highlighted
                 Box(Modifier.weight(1f).fillMaxHeight().testTag(item.testTag)
-                    .then(if (!hardware && active) Modifier.background(Color.White.copy(.18f), CircleShape) else Modifier)
+                    .then(item.contentDescription?.let { desc -> Modifier.semantics { contentDescription = desc } } ?: Modifier)
                     .selectable(selected = index == selectedSlot, enabled = enabled, role = role, onClick = item.onClick),
                     contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -371,20 +371,38 @@ private fun FilmIntStepper(
     range: IntRange,
     onValueChange: (Int) -> Unit
 ) {
+    val compact = LocalCompactControls.current
+    val stepSize = if (compact) 24.dp else 30.dp
     SettingsRow(title = title, onClick = {}) {
-        androidx.compose.material3.TextButton(
+        SettingsGlassIconButton(
             onClick = { onValueChange((value - 1).coerceIn(range)) },
-            enabled = value > range.first
-        ) { androidx.compose.material3.Text("−") }
+            enabled = value > range.first,
+            size = stepSize,
+            tone = GlassButtonTone.Subtle
+        ) {
+            androidx.compose.material3.Text(
+                "−",
+                style = MaterialTheme.typography.titleSmall,
+                color = androidx.compose.material3.LocalContentColor.current
+            )
+        }
         androidx.compose.material3.Text(
             tr(value.toString()),
             style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 8.dp)
+            modifier = Modifier.padding(horizontal = 10.dp)
         )
-        androidx.compose.material3.TextButton(
+        SettingsGlassIconButton(
             onClick = { onValueChange((value + 1).coerceIn(range)) },
-            enabled = value < range.last
-        ) { androidx.compose.material3.Text("+") }
+            enabled = value < range.last,
+            size = stepSize,
+            tone = GlassButtonTone.Subtle
+        ) {
+            androidx.compose.material3.Text(
+                "+",
+                style = MaterialTheme.typography.titleSmall,
+                color = androidx.compose.material3.LocalContentColor.current
+            )
+        }
     }
 }
 

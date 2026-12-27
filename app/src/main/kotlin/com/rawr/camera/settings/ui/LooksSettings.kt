@@ -80,7 +80,11 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                                     missingLut = look.look.missingLutIds(state.values.userLutProfiles.map { it.id }).isNotEmpty(),
                                     dragHandle = {
                                         IconButton(onClick = {}, modifier = Modifier.draggableHandle().testTag(tag("reorder_${look.id}"))) {
-                                            Icon(Icons.Rounded.DragHandle, contentDescription = "Reorder ${look.name}")
+                                            Icon(
+                                                Icons.Rounded.DragHandle,
+                                                contentDescription = "Reorder ${look.name}",
+                                                tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.62f)
+                                            )
                                         }
                                     },
                                     onEnabledChange = { dispatch.invoke(SetLookEnabled(look.id, it)) },

@@ -230,7 +230,7 @@ internal fun VendorKeyDialog(
     val key = VendorKey(tag.trim(), scope, type, values.orEmpty(), enabled)
     val problem = if (values == null) "Values must be numbers, separated by commas" else validateVendorKey(key)
 
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(if (initial == null) "Add key" else "Edit key")) },
         text = {
@@ -243,7 +243,12 @@ internal fun VendorKeyDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(onClick = { browsing = true }) { Text(tr("Browse camera keys")) }
+                SettingsGlassButton(
+                    text = "Browse camera keys",
+                    tone = GlassButtonTone.Subtle,
+                    compact = true,
+                    onClick = { browsing = true }
+                )
                 Text(
                     tr(keyDetectionText(info, catalog, tag)),
                     style = MaterialTheme.typography.bodySmall,
@@ -282,18 +287,38 @@ internal fun VendorKeyDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Enabled"), Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    IosSwitch(checked = enabled, onCheckedChange = { enabled = it })
                 }
                 if (problem != null && tag.isNotBlank()) {
                     Text(tr(problem), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text(tr("Delete key"), color = MaterialTheme.colorScheme.error) }
+                    SettingsGlassButton(
+                        text = "Delete key",
+                        tone = GlassButtonTone.Destructive,
+                        compact = true,
+                        onClick = onDelete
+                    )
                 }
             }
         },
-        confirmButton = { TextButton(enabled = problem == null, onClick = { onSave(key) }) { Text(tr("Done")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
+        confirmButton = {
+            SettingsGlassButton(
+                text = "Done",
+                tone = GlassButtonTone.Primary,
+                compact = true,
+                enabled = problem == null,
+                onClick = { onSave(key) }
+            )
+        },
+        dismissButton = {
+            SettingsGlassButton(
+                text = "Cancel",
+                tone = GlassButtonTone.Default,
+                compact = true,
+                onClick = onDismiss
+            )
+        }
     )
 
     if (browsing) {

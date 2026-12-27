@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,7 +51,7 @@ private val INFO: List<Pair<String, List<String>>> = listOf(
 
 @Composable
 internal fun RextoneInfoDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    SettingsGlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("About Rextone")) },
         text = {
@@ -66,6 +64,14 @@ internal fun RextoneInfoDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag(SettingsTestTags.row("Rextone", "info_close"))) { Text(tr("Close")) } }
+        confirmButton = {
+            SettingsGlassButton(
+                text = "Close",
+                tone = GlassButtonTone.Primary,
+                compact = true,
+                modifier = Modifier.testTag(SettingsTestTags.row("Rextone", "info_close")),
+                onClick = onDismiss
+            )
+        }
     )
 }

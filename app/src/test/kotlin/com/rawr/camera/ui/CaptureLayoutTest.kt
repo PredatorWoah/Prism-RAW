@@ -160,6 +160,48 @@ class CaptureLayoutTest {
         return result.first().layoutInput.density.fontScale
     }
 
+    @Test fun photoDockKeepsVideoInFullControls() {
+        showCapture(glass = true)
+        val video = compose.onNodeWithTag(CaptureTestTags.captureMode("Video"))
+        video.assertDoesNotExist()
+        compose.onNodeWithTag("obsidian_tools").performClick()
+        video.assertIsDisplayed()
+        compose.onNodeWithTag("obsidian_return").performClick()
+        video.assertDoesNotExist()
+    }
+
+    @Test fun heldLensDefersModeChangeUntilReleaseAndCanCancel() {
+        showCapture(glass = true)
+        val photo = compose.onNodeWithTag(CaptureTestTags.captureMode("Photo"))
+        val pro = compose.onNodeWithTag("obsidian_pro")
+        photo.performTouchInput {
+            down(center)
+            advanceEventTime(360)
+            moveTo(center + Offset(width.toFloat(), 0f))
+        }
+        photo.assertIsSelected()
+        photo.performTouchInput { cancel() }
+        photo.assertIsSelected()
+        photo.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width.toFloat(), 0f))
+            up()
+        }
+        pro.assertIsSelected()
+        pro.performTouchInput { longClick() }
+        pro.assertIsSelected()
+    }
+
+    @Test fun modeLensIgnoresVerticalEscape() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_pro").performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, -height.toFloat() * 1.5f))
+            up()
+        }
+        compose.onNodeWithTag(CaptureTestTags.captureMode("Photo")).assertIsSelected()
+    }
+
     @Test fun glassOpensProAndLooks() {
         showCapture(glass = true)
         compose.onNodeWithTag("obsidian_pro").performClick()

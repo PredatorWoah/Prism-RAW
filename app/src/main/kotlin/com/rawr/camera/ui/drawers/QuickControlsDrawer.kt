@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.drawers
 
+import com.rawr.camera.ui.GlassStyle
 import com.rawr.camera.ui.glass
 import com.rawr.camera.ui.LocalGlass
 
@@ -81,7 +82,7 @@ internal fun PanelShell(
     val bottom = if (edge == DrawerEdge.Bottom) 0.dp else 14.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Column(
-        modifier.testTag(tag).glass(shape, LocalGlass.current)
+        modifier.testTag(tag).glass(shape, LocalGlass.current, style = GlassStyle.Frosted, elevation = 10.dp)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -517,7 +518,7 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
     val highlight = quick.highlight
     val tuning = highlight.mode == HighlightQuickMode.Opposed
     // The tuning sliders sit inside the Highlights card, so it is clear what they belong to.
-    Column(Modifier.fillMaxWidth().glass(TileShape)) {
+    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), TileShape)) {
         SegmentedRow(
             "highlights", "Highlights", listOf("Off", "Prop", "Opposed"), highlight.mode.ordinal, !quick.locked,
             contained = true

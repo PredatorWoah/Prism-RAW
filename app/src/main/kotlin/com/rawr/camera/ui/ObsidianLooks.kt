@@ -1,38 +1,66 @@
 package com.rawr.camera.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
-import com.rawr.camera.architecture.*
-import com.rawr.camera.model.*
-import com.rawr.camera.ui.controls.*
-import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.outlined.Settings
-import com.rawr.camera.ui.icons.rounded.Tune
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import com.rawr.camera.i18n.tr
-
-import android.content.Context
-import androidx.compose.ui.layout.ContentScale
+import com.rawr.camera.model.RenderProfileQuickOption
+import com.rawr.camera.model.RenderProfileQuickState
+import com.rawr.camera.model.RenderProfileSelection
 import com.rawr.camera.settings.SettingsActivity
 import com.rawr.camera.settings.model.LookTonemap
 import com.rawr.camera.settings.model.SettingsSection
+import com.rawr.camera.ui.icons.Icons
+import com.rawr.camera.ui.icons.rounded.Add
+import com.rawr.camera.ui.icons.rounded.Close
 import kotlin.math.roundToInt
 
 @Composable
@@ -63,78 +91,305 @@ internal fun ObsidianLooks(
         }
     }
     val accent = CaptureColors.Accent
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp), source).padding(horizontal = 14.dp, vertical = 7.dp)) {
-        Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 3.dp).background(Color.Gray, CircleShape))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Looks"), fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 21.sp, modifier = Modifier.weight(1f))
-            val liked = current.key in favorites
-            IconButton(modifier = Modifier.testTag("looks_star"), onClick = {
-                favorites = if (liked) favorites - current.key else favorites + current.key
-                prefs.edit().putStringSet("favorites", favorites).apply()
-            }) { Text(if (liked) "♥" else "♡", fontSize = 23.sp, color = if (liked) accent else Color.White,
-                modifier = Modifier.semantics { contentDescription = if (liked) "Remove favorite" else "Add favorite" }) }
-            TextButton(modifier = Modifier.testTag("looks_import"), enabled = !p.locked, onClick = {
-                category = 2
-                context.startActivity(SettingsActivity.openIntent(context, SettingsSection.ImageTone).putExtra("import_cube", true))
-            }) { Text("+ " + tr("Import"), color = Color.White) }
-            IconButton(modifier = Modifier.testTag("looks_close"), onClick = close) {
-                Text("×", fontSize = 25.sp, color = Color.White, modifier = Modifier.semantics { contentDescription = "Close looks" })
+    val haptics = LocalCaptureHaptics.current
+    val liked = current.key in favorites
+    val starInteraction = remember { MutableInteractionSource() }
+    val starPress = rememberLiquidPress(starInteraction)
+    val closeInteraction = remember { MutableInteractionSource() }
+    val closePress = rememberLiquidPress(closeInteraction)
+
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = Color.White,
+        activeTrackColor = Color.White,
+        inactiveTrackColor = Color.White.copy(alpha = 0.20f)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(28.dp), source, style = GlassStyle.Frosted, elevation = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .size(36.dp, 4.dp)
+                .background(Color.White.copy(alpha = 0.28f), CircleShape)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = tr("Looks"),
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                fontSize = 19.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .liquidPressScale({ starPress.value })
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { starPress.value }, elevation = 0.dp)
+                    .clip(CircleShape)
+                    .testTag("looks_star")
+                    .semantics { contentDescription = if (liked) "Remove favorite" else "Add favorite" }
+                    .clickable(
+                        interactionSource = starInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = {
+                            haptics.selection()
+                            favorites = if (liked) favorites - current.key else favorites + current.key
+                            prefs.edit { putStringSet("favorites", favorites) }
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(16.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val heart = Path().apply {
+                        moveTo(w * 0.5f, h * 0.86f)
+                        cubicTo(w * 0.14f, h * 0.62f, w * 0.06f, h * 0.34f, w * 0.26f, h * 0.18f)
+                        cubicTo(w * 0.38f, h * 0.09f, w * 0.48f, h * 0.17f, w * 0.5f, h * 0.27f)
+                        cubicTo(w * 0.52f, h * 0.17f, w * 0.62f, h * 0.09f, w * 0.74f, h * 0.18f)
+                        cubicTo(w * 0.94f, h * 0.34f, w * 0.86f, h * 0.62f, w * 0.5f, h * 0.86f)
+                        this.close()
+                    }
+                    if (liked) {
+                        drawPath(heart, accent)
+                    } else {
+                        drawPath(
+                            heart,
+                            Color.White,
+                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                    .clip(CircleShape)
+                    .testTag("looks_import")
+                    .clickable(enabled = !p.locked, role = Role.Button) {
+                        haptics.selection()
+                        category = 2
+                        context.startActivity(
+                            SettingsActivity.openIntent(context, SettingsSection.ImageTone).putExtra("import_cube", true)
+                        )
+                    }
+                    .padding(start = 8.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = tr("Import"),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .liquidPressScale({ closePress.value })
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { closePress.value }, elevation = 0.dp)
+                    .clip(CircleShape)
+                    .testTag("looks_close")
+                    .semantics { contentDescription = "Close looks" }
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { haptics.selection(); close() }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color.Black.copy(.36f), CircleShape)) {
-            listOf("Favorites", "All", "My LUTs").forEachIndexed { i, title ->
-                Box(Modifier.weight(1f).height(36.dp).background(if (i == category) accent else Color.Transparent, CircleShape)
-                    .testTag("looks_tab_$i").clickable(role = Role.Tab) { category = i }
-                    .semantics { selected = category == i }, contentAlignment = Alignment.Center) {
-                    Text(tr(title), color = if (i == category) Color.Black else Color.White, fontSize = 13.sp)
+
+        LiquidSegmentedPill(
+            items = listOf(
+                LiquidSegmentItem(tr("Favorites"), "looks_tab_0") { category = 0 },
+                LiquidSegmentItem(tr("All"), "looks_tab_1") { category = 1 },
+                LiquidSegmentItem(tr("My LUTs"), "looks_tab_2") { category = 2 }
+            ),
+            selectedIndex = category,
+            modifier = Modifier.fillMaxWidth(),
+            height = 44.dp,
+            fontSize = 13.sp,
+            activeTextColor = Color.White,
+            inactiveTextColor = Color.White.copy(alpha = 0.72f),
+            role = Role.Tab
+        )
+
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (category == 0) "Tap the heart to favorite the current look"
+                    else "Import a .cube file to get started",
+                    color = Color.White.copy(alpha = 0.64f),
+                    fontSize = 13.sp
+                )
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("looks_list"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                items(filtered, key = { it.id.key }) { option ->
+                    val active = option.id == current
+                    Column(
+                        modifier = Modifier
+                            .width(78.dp)
+                            .testTag("looks_item_" + option.id.key)
+                            .semantics { selected = active }
+                            .clickable(enabled = !p.locked) {
+                                haptics.selection()
+                                val id = option.id
+                                select(
+                                    if (look != null && id is RenderProfileSelection.Imported) {
+                                        RenderProfileSelection.Look(
+                                            if (id.profileId in p.screenLuts) look.copy(lookLutId = id.profileId)
+                                            else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = id.profileId)
+                                        )
+                                    } else id
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        LookPreview(sample, option, active)
+                        Text(
+                            text = option.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (active) accent else Color.White.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
         }
-        if (filtered.isEmpty()) Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
-            Text(if (category == 0) "Tap ♡ to save the current look" else "Import a .cube file to get started", color = Color.LightGray)
-        } else LazyRow(Modifier.fillMaxWidth().testTag("looks_list"), horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(vertical = 11.dp)) {
-            items(filtered, key = { it.id.key }) { option ->
-                val active = option.id == current
-                Column(Modifier.width(78.dp).testTag("looks_item_" + option.id.key)
-                    .semantics { selected = active }.clickable(enabled = !p.locked) {
-                        val id = option.id
-                        select(if (look != null && id is RenderProfileSelection.Imported) {
-                            RenderProfileSelection.Look(if (id.profileId in p.screenLuts) look.copy(lookLutId = id.profileId)
-                                else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = id.profileId))
-                        } else id)
-                    }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    LookPreview(sample, option, active)
-                    Text(option.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (active) accent else Color.White)
-                }
-            }
-        }
+
         if (look == null && current is RenderProfileSelection.Imported) {
             var drag by remember(current) { mutableStateOf<Float?>(null) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Strength"), fontSize = 13.sp)
-                Slider(drag ?: p.lutStrength, { drag = it }, Modifier.weight(1f).testTag("looks_strength"),
-                    enabled = !p.locked, onValueChangeFinished = {
+                Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Slider(
+                    value = drag ?: p.lutStrength,
+                    onValueChange = { drag = it },
+                    modifier = Modifier.weight(1f).testTag("looks_strength"),
+                    enabled = !p.locked,
+                    colors = sliderColors,
+                    onValueChangeFinished = {
                         // A profile change rebakes the LUT. Do this once per gesture.
                         drag?.let { select(RenderProfileSelection.Mix(current.profileId, it)) }
                         drag = null
-                    })
-                Text("${((drag ?: p.lutStrength) * 100).roundToInt()}%")
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${((drag ?: p.lutStrength) * 100).roundToInt()}%",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
-        } else if (look?.lookLutId != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Strength"), fontSize = 13.sp)
-            Slider(look.lookLutStrength, { select(RenderProfileSelection.Look(look.copy(lookLutStrength = it))) },
-                Modifier.weight(1f).testTag("looks_strength"), enabled = !p.locked)
-            Text("${(look.lookLutStrength * 100).roundToInt()}%")
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(modifier = Modifier.testTag("looks_library"), onClick = {
-                context.startActivity(SettingsActivity.openIntent(context,
-                    if (look == null) SettingsSection.ImageTone else SettingsSection.Looks))
-            }) { Text(tr("LUT library")) }
-            if (p.lookDiscarded) TextButton(modifier = Modifier.testTag("looks_undo"),
-                onClick = { select(RenderProfileSelection.UndoLookDiscard) }) { Text(tr("Undo")) }
-            TextButton(modifier = Modifier.testTag("looks_done"), onClick = close) { Text(tr("Done")) }
+        } else if (look?.lookLutId != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Slider(
+                    value = look.lookLutStrength,
+                    onValueChange = { select(RenderProfileSelection.Look(look.copy(lookLutStrength = it))) },
+                    modifier = Modifier.weight(1f).testTag("looks_strength"),
+                    enabled = !p.locked,
+                    colors = sliderColors
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${(look.lookLutStrength * 100).roundToInt()}%",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    modifier = Modifier.testTag("looks_library"),
+                    onClick = {
+                        context.startActivity(
+                            SettingsActivity.openIntent(
+                                context,
+                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
+                            )
+                        )
+                    }
+                ) {
+                    Text(tr("LUT library"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+                if (p.lookDiscarded) {
+                    TextButton(
+                        modifier = Modifier.testTag("looks_undo"),
+                        onClick = { select(RenderProfileSelection.UndoLookDiscard) }
+                    ) {
+                        Text(tr("Undo"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                        .clip(CircleShape)
+                        .testTag("looks_done")
+                        .clickable(role = Role.Button) { haptics.selection(); close() }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("Done"),
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

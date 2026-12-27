@@ -1,6 +1,9 @@
 package com.rawr.camera.ui.controls
 
 import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.LiquidSegmentedPill
+import com.rawr.camera.ui.LiquidSegmentItem
+import com.rawr.camera.ui.GlassStyle
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -46,8 +49,6 @@ private val FooterHeight = 48.dp
 internal val SideColumnWidth = 54.dp
 internal val ShutterDiameter = 72.dp
 internal val ShutterTouchSize = 80.dp
-private val ModeButtonWidth = 48.dp
-private val ModeButtonGap = 10.dp
 /** The shutter cluster hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
 private val ClusterSlotWidth = 60.dp
 /** The empty margin between a slot column's edge and its label, which is narrower than the column. */
@@ -383,34 +384,19 @@ internal fun ControlTray(
                     )
                 }
             }
-            Row(
-                Modifier.align(Alignment.Center).testTag(CaptureTestTags.MODE_SELECTOR),
-                horizontalArrangement = Arrangement.spacedBy(ModeButtonGap)
-            ) {
-                CaptureMode.entries.forEach { mode ->
-                    val active = state.captureMode == mode
-                    CaptureButton(
-                        tag = CaptureTestTags.captureMode(mode.name),
-                        description = "${mode.name} mode",
-                        active = active,
-                        role = Role.Tab,
-                        enabled = !videoLocked,
-                        modifier = Modifier.widthIn(min = ModeButtonWidth).fillMaxHeight(),
-                        onClick = { if (!active) dispatch(SetCaptureMode(mode)) }
-                    ) {
-                        CaptureText(
-                            mode.name, if (active) LabelColor else context.mutedLabel, Orientation.Portrait,
-                            overPreview = overlay
-                        )
-                        if (active) {
-                            Box(
-                                Modifier.align(Alignment.Center).offset(y = 10.dp)
-                                    .size(width = 6.dp, height = 1.dp).background(CaptureColors.Accent)
-                            )
-                        }
+            LiquidSegmentedPill(
+                items = CaptureMode.entries.map { mode ->
+                    LiquidSegmentItem(mode.name, CaptureTestTags.captureMode(mode.name)) {
+                        if (!videoLocked && state.captureMode != mode) dispatch(SetCaptureMode(mode))
                     }
-                }
-            }
+                },
+                selectedIndex = CaptureMode.entries.indexOf(state.captureMode),
+                modifier = Modifier.align(Alignment.Center).width(128.dp).testTag(CaptureTestTags.MODE_SELECTOR),
+                height = 44.dp,
+                glassStyle = GlassStyle.Chrome,
+                activeTextColor = CaptureColors.Accent,
+                enabled = !videoLocked && editing == null
+            )
             // ^ opens the bottom drawer (the swipe-up), v the top drawer (the pull-down); a drawer with no
             // pages has no chevron.
             // They stay while customizing, so showing or hiding them is seen at once, but do nothing then.

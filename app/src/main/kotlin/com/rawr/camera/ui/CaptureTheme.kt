@@ -40,21 +40,21 @@ fun CaptureTheme(content: @Composable () -> Unit) {
                 onPrimaryContainer = Sun,
                 secondaryContainer = Color(0xFF353329),
                 onSecondaryContainer = Color(0xFFFFE585),
-                surfaceVariant = Color(0xFF252527),
+                surfaceVariant = Color(0xFF242426),
                 onSurfaceVariant = Color(0xFFCECDD1),
-                surfaceContainerHigh = Color(0xFF232326),
-                surfaceContainerHighest = Color(0xFF333336),
+                surfaceContainerHigh = Color(0xFF242426),
+                surfaceContainerHighest = Color(0xFF2C2C2E),
                 outline = Color(0xFF858587),
                 secondary = CaptureColors.AccentSoft,
                 surfaceContainerLow =
                     androidx.compose.ui.graphics
-                        .Color(0xFF161617),
+                        .Color(0xFF161618),
                 surfaceContainer =
                     androidx.compose.ui.graphics
-                        .Color(0xFF202023),
+                        .Color(0xFF1C1C1E),
                 outlineVariant =
                     androidx.compose.ui.graphics
-                        .Color(0xFF35383C),
+                        .Color(0xFF38383A),
                 onBackground =
                     androidx.compose.ui.graphics
                         .Color(0xFFF4F4F4),

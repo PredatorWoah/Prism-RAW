@@ -327,7 +327,7 @@ internal fun PhysicalCaptureLayout(
         }
         val monitorHeight = if (arrangement.monitorStrip) CaptureDimens.MonitorHeight else 0.dp
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - monitorHeight -
-            (if (glassMode) 145.dp else controlTrayHeight(arrangement))).coerceAtLeast(1.dp)
+            (if (glassMode) 156.dp else controlTrayHeight(arrangement))).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the bottom drawer; longer pages scroll inside it.
@@ -462,6 +462,29 @@ internal fun PhysicalCaptureLayout(
                     }
                     // Anchor to the same photo frame in all modes. Standard Video extends behind the tray.
                     if (glassMode) {
+                        if (!activePanel && !looks && !pro) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .zIndex(4f)
+                                    .size(photoFrame)
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                            ) {
+                                ObsidianViewfinderRow(
+                                    state = state,
+                                    dispatch = dispatch,
+                                    groups = lensGroups,
+                                    preferred = quick.lensVariants,
+                                    picker = lensPickerOpen,
+                                    showPicker = { lensPickerOpen = it },
+                                    pick = ::chooseLens,
+                                    editLens = onOpenLensSettings,
+                                    profiles = renderProfiles,
+                                    onOpenLooks = { looks = true },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+                        }
                         ObsidianDeck(
                             state, dispatch, lensGroups, quick.lensVariants, lensPickerOpen,
                             { lensPickerOpen = it }, ::chooseLens, onOpenLensSettings,
@@ -469,7 +492,8 @@ internal fun PhysicalCaptureLayout(
                             renderProfiles, onSelectRenderProfile, latestImageUri,
                             onOpenLatestImage, onOpenRenderer, { fullControls = true },
                             { openViewfinderPanel(false) }, { openAspectPanel() },
-                            Modifier.align(Alignment.BottomCenter)
+                            roomForExposure = viewfinderMaxHeight - photoFrame.height >= 68.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f)
                         )
                     } else Column(Modifier.fillMaxSize()) {
                         Spacer(Modifier.height(photoFrame.height))

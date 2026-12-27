@@ -16,9 +16,10 @@
 
 package com.rawr.camera.ui
 
-// Adapted from Kyant0/AndroidLiquidGlass 1.0.6 Shaders.kt.
-// Fuse the refracting lens, dispersion and normal-based highlight into
-// one pass. Project the Vulkan preview into the control's local space.
+// Adapted from Kyant0/AndroidLiquidGlass (Backdrop) Shaders.kt with optical
+// meniscus refraction, corner-weighted chromatic dispersion, circular Gaussian
+// diffusion, viewfinder-bounds masking (preventing mirrored artifacts outside
+// the live preview), and dual-directional Apple iOS 26 specular rim lighting.
 private const val RoundedRectSDF = """
 float radiusAt(float2 coord, float4 radii) {
     if (coord.x >= 0.0) {
@@ -40,7 +41,7 @@ float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
     if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
-        return sign(coord) * normalize(max(cornerCoord, 0.0));
+        return sign(coord) * normalize(max(cornerCoord, 0.0) + float2(0.0001));
     } else {
         float gradX = step(cornerCoord.y, cornerCoord.x);
         return sign(coord) * float2(gradX, 1.0 - gradX);
@@ -51,12 +52,19 @@ internal const val LiquidLens = """
 uniform shader content;
 uniform float2 size;
 uniform float2 origin;
+uniform float2 vfSize;
 uniform float2 scale;
 uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
+uniform float blurRadius;
 uniform float density;
 uniform float angle;
+uniform float hasLive;
+uniform float materialMode;
+uniform float4 tintColor;
+uniform float press;
+uniform float2 pressPos;
 
 $RoundedRectSDF
 
@@ -64,8 +72,10 @@ float circleMap(float x) {
     return 1.0 - sqrt(max(0.0, 1.0 - x * x));
 }
 
-half3 sampleAt(float2 p) {
-    return content.eval((origin + p) * scale).rgb;
+half3 sampleClamped(float2 localPt) {
+    float2 maxPt = max(float2(0.5), vfSize * scale - float2(0.5));
+    float2 uv = clamp((origin + localPt) * scale, float2(0.5), maxPt);
+    return content.eval(uv).rgb;
 }
 
 half4 main(float2 coord) {
@@ -73,24 +83,101 @@ half4 main(float2 coord) {
     float2 centeredCoord = coord - halfSize;
     float radius = radiusAt(centeredCoord, cornerRadii);
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
-    float z = saturate(1.0 + sd / refractionHeight);
-    float d = circleMap(z) * refractionAmount;
+
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
-    grad = normalize(grad + 0.28 * centeredCoord / max(1.0, length(centeredCoord)) + float2(0.0001));
+    grad = normalize(grad + 0.22 * centeredCoord / max(1.0, length(centeredCoord)) + float2(0.0001));
+
+    // Distance to the live viewfinder rectangle in viewfinder pixel space.
+    // Smoothly zeroes out live sampling for controls sitting on pure black
+    // outside the viewfinder so no mirrored camera stripes appear.
+    float2 vfHalf = max(float2(1.0), vfSize * 0.5);
+    float2 vfD = abs((origin + coord) - vfHalf) - vfHalf;
+    float outsideVf = length(max(vfD, 0.0)) + min(max(vfD.x, vfD.y), 0.0);
+    float liveMask = hasLive * smoothstep(10.0 * density, -4.0 * density, outsideVf);
+
+    // True optical rim refraction confined to the meniscus band; flat interior stays calm.
+    float edgeT = saturate(1.0 + sd / max(1.0, refractionHeight));
+    float d = circleMap(edgeT) * refractionAmount;
     float2 p = coord + d * grad;
-    float2 delta = d * grad * 0.085;
-    float2 b = float2(mix(5.0, 0.65, z) * density, 0.0);
-    half3 rgb = sampleAt(p) * 0.25;
-    rgb += (sampleAt(p+b) + sampleAt(p-b) + sampleAt(p+b.yx) + sampleAt(p-b.yx)) * 0.125;
-    rgb += (sampleAt(p+b+b.yx) + sampleAt(p-b-b.yx) + sampleAt(p+b-b.yx) + sampleAt(p-b+b.yx)) * 0.0625;
-    rgb.r += (sampleAt(p+delta).r - sampleAt(p).r) * 0.45;
-    rgb.b += (sampleAt(p-delta).b - sampleAt(p).b) * 0.45;
-    float intensity = pow(abs(dot(grad, float2(cos(angle), sin(angle)))), 3.5);
-    float rim = smoothstep(-1.1*density, 0.0, sd) * (0.21 + 0.78 * intensity);
-    float glow = pow(z, 3.0) * (0.03 + 0.16 * intensity);
-    rgb = mix(half3(dot(rgb, half3(0.213, 0.715, 0.072))), rgb, 1.28);
-    rgb = rgb * (0.54 + 0.24*z) + half3(0.084, 0.089, 0.104);
-    return half4(rgb + half3(rim + glow), 1.0);
+
+    // Neutral studio obsidian ambient for controls over black (zero brown/navy stripes).
+    float vGrad = saturate(coord.y / max(1.0, size.y));
+    half3 obsidianAmbient = mix(half3(0.118, 0.121, 0.132), half3(0.068, 0.070, 0.078), vGrad);
+
+    half3 liveRgb = obsidianAmbient;
+    if (liveMask > 0.001) {
+        float r = max(0.0, blurRadius);
+        float cOff = r * 0.55;
+        float dOff = r * 0.7071;
+        liveRgb = sampleClamped(p) * 0.24;
+        liveRgb += (
+            sampleClamped(p + float2(cOff, 0.0)) +
+            sampleClamped(p - float2(cOff, 0.0)) +
+            sampleClamped(p + float2(0.0, cOff)) +
+            sampleClamped(p - float2(0.0, cOff))
+        ) * 0.11;
+        liveRgb += (
+            sampleClamped(p + float2(dOff, dOff)) +
+            sampleClamped(p + float2(-dOff, dOff)) +
+            sampleClamped(p + float2(dOff, -dOff)) +
+            sampleClamped(p + float2(-dOff, -dOff))
+        ) * 0.08;
+
+        // Kyant corner-weighted spectral dispersion on clear curved corners only.
+        if (edgeT > 0.05 && materialMode < 1.5) {
+            float cornerFactor = (centeredCoord.x * centeredCoord.y) / max(1.0, halfSize.x * halfSize.y);
+            float2 disp = d * grad * (0.28 * cornerFactor);
+            float w = 0.32 * edgeT * liveMask;
+            liveRgb.r += (sampleClamped(p + disp).r - liveRgb.r) * w;
+            liveRgb.b += (sampleClamped(p - disp).b - liveRgb.b) * w;
+        }
+    }
+
+    half3 rgb = mix(obsidianAmbient, liveRgb, liveMask);
+    float luma = dot(rgb, half3(0.213, 0.715, 0.072));
+    float topLift = mix(0.032, -0.015, vGrad);
+
+    if (materialMode < 0.5) {
+        // Clear liquid glass over live viewfinder.
+        rgb = mix(half3(luma), rgb, 1.20);
+        rgb = rgb * 0.72 + half3(0.052, 0.055, 0.062) + half3(topLift);
+    } else if (materialMode < 1.5) {
+        // Frosted sheet / drawer glass for crisp foreground legibility.
+        rgb = mix(half3(luma), rgb, 1.10);
+        rgb = rgb * 0.42 + half3(0.078, 0.082, 0.090) + half3(topLift * 0.7);
+    } else if (materialMode < 2.5) {
+        // Smoked chrome dock / top bar glass.
+        rgb = mix(half3(luma), rgb, 1.05);
+        rgb = rgb * 0.50 + half3(0.092, 0.095, 0.105) + half3(topLift * 0.9);
+    } else {
+        // Tinted active glass (e.g. active Control Center tile).
+        rgb = mix(rgb * 0.35, half3(tintColor.rgb), tintColor.a);
+    }
+
+    // Dual-directional Apple specular rim lighting + meniscus caustic + bottom depth.
+    float rimBand = smoothstep(-1.35 * density, -0.35 * density, sd) *
+                    (1.0 - smoothstep(-0.15 * density, 0.35 * density, sd));
+    float2 lightDir = float2(cos(angle), sin(angle));
+    float primarySpec = pow(max(0.0, dot(grad, lightDir)), 2.2);
+    float secondarySpec = pow(max(0.0, dot(grad, -lightDir)), 3.0);
+
+    float rimStrength = materialMode < 0.5 ? 1.0 : (materialMode < 2.5 ? 0.72 : 0.55);
+    float rimLight = rimBand * rimStrength * (
+        0.065 +
+        (0.44 + 0.18 * press) * primarySpec +
+        (0.19 + 0.08 * press) * secondarySpec
+    );
+    float caustic = pow(edgeT, 3.6) * (0.015 + 0.095 * primarySpec) * rimStrength;
+    float innerDepth = smoothstep(-5.0 * density, 0.0, sd) * max(0.0, grad.y) * 0.075;
+
+    float touchGlow = 0.0;
+    if (press > 0.001) {
+        float touchDist = length(coord - pressPos) / max(1.0, max(size.x, size.y));
+        touchGlow = press * exp(-touchDist * touchDist * 5.0) * 0.13;
+    }
+
+    half3 outRgb = saturate(rgb - half3(innerDepth) + half3(rimLight + caustic + touchGlow));
+    return half4(outRgb, 1.0);
 }
 """

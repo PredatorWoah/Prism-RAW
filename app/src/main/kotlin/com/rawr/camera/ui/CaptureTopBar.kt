@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.AspectRatio
+import com.rawr.camera.ui.icons.outlined.ChevronLeft
 import com.rawr.camera.ui.icons.outlined.FlashOn
 import com.rawr.camera.ui.icons.outlined.Settings
 import com.rawr.camera.ui.icons.outlined.Timer
@@ -59,8 +60,13 @@ internal fun CaptureTopBar(
             .height(CaptureDimens.TopBarHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (returnToGlass != null) IconButton(onClick = returnToGlass, modifier = Modifier.width(28.dp).testTag("obsidian_return")) {
-            Text("‹", fontSize = 26.sp, color = CaptureColors.Accent, modifier = Modifier.semantics { contentDescription = "Back to camera" })
+        if (returnToGlass != null) IconButton(onClick = returnToGlass, modifier = Modifier.width(34.dp).testTag("obsidian_return")) {
+            Icon(
+                Icons.Outlined.ChevronLeft,
+                contentDescription = "Back to camera",
+                tint = CaptureColors.Accent,
+                modifier = Modifier.size(22.dp)
+            )
         }
         if (state.captureMode == CaptureMode.Video) {
             TopBarSlot {

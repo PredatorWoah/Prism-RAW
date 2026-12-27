@@ -612,6 +612,69 @@ void MfsrCaptureService::spoolLoop() {
                 const auto cpuFlow = makeCpuFlowAligner(*liveBurst, pending->work->tuning.mergeAlgorithm, pending->work->tuning.cpuAlignMode);
                 liveBurst->cpuFlow = cpuFlow;
                 liveBurst->readJournalFrame = persistence::journalFrameReader(pending->path);
+                // Dual-consumer per-frame pin release: each frame unpins from the GPU ring as
+                // soon as BOTH the merge and spool GPU readback finish reading it, without waiting
+                // for full-journal fsync or downstream JPEG/DNG encoding.
+                struct LivePinGate {
+                    std::mutex mutex;
+                    rawr::zsl_ring::RawImageRing::Snapshot* snapshot = nullptr;
+                    std::uint64_t requestId = 0;
+                    std::chrono::steady_clock::time_point startedAt;
+                    std::vector<rawr::zsl_ring::RawFrameId> frameIds;
+                    std::vector<std::uint8_t> masks;
+                    std::size_t releasedCount = 0;
+
+                    void mark(std::size_t index, std::uint8_t bit) {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        if (!snapshot || index >= masks.size()) return;
+                        masks[index] |= bit;
+                        if ((masks[index] & 3u) == 3u && !(masks[index] & 4u)) {
+                            masks[index] |= 4u;
+                            snapshot->release(frameIds[index]);
+                            if (++releasedCount == frameIds.size()) {
+                                const double ms =
+                                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startedAt)
+                                        .count();
+                                LOGI("MULTIFRAME_RING_PINS_RELEASED requestId=%llu count=%zu elapsedMs=%.1f",
+                                     static_cast<unsigned long long>(requestId), releasedCount, ms);
+                            }
+                        }
+                    }
+
+                    void markAll(std::uint8_t bit) {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        if (!snapshot) return;
+                        for (std::size_t i = 0; i < masks.size(); ++i) {
+                            masks[i] |= bit;
+                            if ((masks[i] & 3u) == 3u && !(masks[i] & 4u)) {
+                                masks[i] |= 4u;
+                                snapshot->release(frameIds[i]);
+                                if (++releasedCount == frameIds.size()) {
+                                    const double ms =
+                                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startedAt)
+                                            .count();
+                                    LOGI("MULTIFRAME_RING_PINS_RELEASED requestId=%llu count=%zu elapsedMs=%.1f",
+                                         static_cast<unsigned long long>(requestId), releasedCount, ms);
+                                }
+                            }
+                        }
+                    }
+                };
+                std::shared_ptr<LivePinGate> pinGate;
+                if (!pending->work->dumpRzslRequested && liveBurst->snapshot &&
+                    liveBurst->frames.size() == liveBurst->refs.size() && !liveBurst->frames.empty()) {
+                    pinGate = std::make_shared<LivePinGate>();
+                    pinGate->snapshot = liveBurst->snapshot.get();
+                    pinGate->requestId = requestId;
+                    pinGate->startedAt = pending->work->acceptedAt != std::chrono::steady_clock::time_point{}
+                                             ? pending->work->acceptedAt
+                                             : std::chrono::steady_clock::now();
+                    pinGate->frameIds.reserve(liveBurst->frames.size());
+                    for (const auto& frame : liveBurst->frames) pinGate->frameIds.push_back(frame.raw.ref.frameId);
+                    pinGate->masks.assign(liveBurst->frames.size(), 0u);
+                    liveBurst->releaseMergePin = [pinGate](std::size_t i) { pinGate->mark(i, 1u); };
+                    liveBurst->releaseSpoolPin = [pinGate](std::size_t i) { pinGate->mark(i, 2u); };
+                }
                 {
                     std::lock_guard<std::mutex> lock(pending->mutex);
                     pending->live = true;
@@ -619,8 +682,18 @@ void MfsrCaptureService::spoolLoop() {
                 }
                 liveRun = true;
                 pending->readyCondition.notify_all();
+                struct SpoolPinsGuard {
+                    std::shared_ptr<LivePinGate> gate;
+                    ~SpoolPinsGuard() {
+                        if (gate) gate->markAll(2u);
+                    }
+                } spoolPinsGuard{pinGate};
                 journal = persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_,
                                                        queue0Mutex_, cpuFlow.get());
+                if (spoolPinsGuard.gate) {
+                    spoolPinsGuard.gate->markAll(2u);
+                    spoolPinsGuard.gate.reset();
+                }
                 pending->durable.store(true, std::memory_order_release);
             } else {
                 persistence::saveBurst(pending->path, *pending->work, vulkan_, queue0Mutex_);

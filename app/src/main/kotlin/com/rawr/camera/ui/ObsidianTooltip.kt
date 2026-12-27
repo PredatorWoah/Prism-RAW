@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -63,7 +64,7 @@ internal val LocalObsidianTooltip = staticCompositionLocalOf<ObsidianTooltipStat
 internal fun Modifier.holdDetail(
     title: String,
     detail: String,
-    holdMs: Long = 2_000L
+    holdMs: Long = 1_200L
 ): Modifier = composed {
     val tooltip = LocalObsidianTooltip.current
     val haptics = LocalCaptureHaptics.current
@@ -71,7 +72,7 @@ internal fun Modifier.holdDetail(
         this
     } else {
         this.pointerInput(title, detail, holdMs, tooltip) {
-            val touchSlop = viewConfiguration.touchSlop
+            val touchSlop = maxOf(viewConfiguration.touchSlop * 2.5f, 24.dp.toPx())
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val origin = down.position
@@ -111,7 +112,7 @@ internal fun ObsidianTooltipBanner(
 
     LaunchedEffect(state.token, current) {
         if (current != null) {
-            delay(3_600L)
+            delay(4_200L)
             state.dismiss()
         }
     }
@@ -140,6 +141,7 @@ internal fun ObsidianTooltipBanner(
                     dock = true,
                     elevation = 10.dp
                 )
+                .border(0.85.dp, CaptureColors.Accent.copy(alpha = 0.42f), RoundedCornerShape(20.dp))
                 .clickable(interactionSource = interaction, indication = null) { state.dismiss() }
                 .testTag("obsidian_tooltip")
                 .padding(horizontal = 16.dp, vertical = 10.dp),

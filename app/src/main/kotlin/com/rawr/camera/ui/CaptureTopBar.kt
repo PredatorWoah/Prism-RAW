@@ -60,7 +60,13 @@ internal fun CaptureTopBar(
             .height(CaptureDimens.TopBarHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (returnToGlass != null) IconButton(onClick = returnToGlass, modifier = Modifier.width(34.dp).testTag("obsidian_return")) {
+        if (returnToGlass != null) IconButton(
+            onClick = returnToGlass,
+            modifier = Modifier
+                .width(34.dp)
+                .holdDetail("Camera View", "Return to the streamlined Liquid Glass viewfinder.")
+                .testTag("obsidian_return")
+        ) {
             Icon(
                 Icons.Outlined.ChevronLeft,
                 contentDescription = "Back to camera",
@@ -73,7 +79,10 @@ internal fun CaptureTopBar(
                 TextButton(
                     onClick = { haptics.selection(); dispatch(com.rawr.camera.architecture.ToggleVideoLog) },
                     enabled = controlsEnabled && !videoLocked,
-                    modifier = Modifier.size(48.dp).testTag(CaptureTestTags.TOPBAR_VIDEO_LOG)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .holdDetail("LOG Recording", "Record flat log-encoded video for maximum color grading latitude.")
+                        .testTag(CaptureTestTags.TOPBAR_VIDEO_LOG)
                         .semantics {
                             contentDescription = "LOG recording"
                             role = Role.Switch
@@ -97,7 +106,10 @@ internal fun CaptureTopBar(
                         dispatch(CycleOutputFormat)
                     },
                     enabled = controlsEnabled && !dngOnly,
-                    modifier = Modifier.size(48.dp).testTag(CaptureTestTags.TOPBAR_JPEG)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .holdDetail("Output Format", "Cycle saved files between RAW DNG, DNG + JPEG, or JPEG only.")
+                        .testTag(CaptureTestTags.TOPBAR_JPEG)
                         .semantics {
                             contentDescription = if (dngOnly) "Output format: DNG only on this lens"
                             else "Output format: ${format.label}. Tap to cycle formats"
@@ -135,7 +147,9 @@ internal fun CaptureTopBar(
                     onOpenMonitoring()
                 },
                 enabled = controlsEnabled,
-                modifier = Modifier.testTag(CaptureTestTags.TOPBAR_MONITOR)
+                modifier = Modifier
+                    .holdDetail("Monitoring", "Toggle Waveform, Vectorscope, Focus Peaking, Zebras, and False Color.")
+                    .testTag(CaptureTestTags.TOPBAR_MONITOR)
                     .semantics { contentDescription = "Monitoring and overlays" },
                 colors =
                     IconButtonDefaults.iconToggleButtonColors(
@@ -157,7 +171,9 @@ internal fun CaptureTopBar(
                     haptics.selection()
                     onOpenSettings()
                 },
-                modifier = Modifier.testTag(CaptureTestTags.TOPBAR_SETTINGS)
+                modifier = Modifier
+                    .holdDetail("Settings", "Open full camera, lens, storage, and sensor calibration settings.")
+                    .testTag(CaptureTestTags.TOPBAR_SETTINGS)
                     .semantics { contentDescription = "Open Settings" },
                 colors = IconButtonDefaults.iconButtonColors(contentColor = CaptureColors.Muted.copy(alpha = .82f))
             ) {
@@ -203,7 +219,10 @@ private fun SelfTimerTopBarChoice(
             dispatch(if (counting) CancelSelfTimer else CycleSelfTimer)
         },
         enabled = enabled,
-        modifier = Modifier.size(48.dp).testTag(CaptureTestTags.TOPBAR_SELF_TIMER)
+        modifier = Modifier
+            .size(48.dp)
+            .holdDetail("Self Timer", "Cycle shutter countdown delay between Off, 3s, 5s, and 10s.")
+            .testTag(CaptureTestTags.TOPBAR_SELF_TIMER)
             .semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp)
     ) {
@@ -301,7 +320,10 @@ private fun AspectTopBarButton(
     TextButton(
         onClick = { haptics.selection(); onOpen() },
         enabled = enabled,
-        modifier = Modifier.size(48.dp).testTag(CaptureTestTags.TOPBAR_ASPECT)
+        modifier = Modifier
+            .size(48.dp)
+            .holdDetail("Aspect Ratio", if (video) "Set video frame aspect ratio." else "Crop JPEG output aspect ratio (DNG keeps full sensor).")
+            .testTag(CaptureTestTags.TOPBAR_ASPECT)
             .semantics {
                 contentDescription = if (video) "Video aspect ratio $label. Tap to choose."
                 else "Photo aspect ratio $label, applied to the JPEG only. Tap to choose."

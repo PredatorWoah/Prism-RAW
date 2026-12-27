@@ -1,6 +1,7 @@
 package com.rawr.camera.ui.drawers
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,8 +44,9 @@ import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.GlassSelectedBorder
+import com.rawr.camera.ui.GlassSelectedFill
 import com.rawr.camera.ui.LabelColor
-import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.controls.PreviewLabelMuted
 
 /*
@@ -102,7 +104,10 @@ internal fun LookTab(
         active = active,
         role = role,
         modifier = modifier.height(height).then(
-            if (active && !overPreview && !underline) Modifier.background(SelectionColor, RoundedCornerShape(8.dp)) else Modifier
+            if (active && !overPreview && !underline) Modifier
+                .background(GlassSelectedFill, RoundedCornerShape(10.dp))
+                .border(0.8.dp, GlassSelectedBorder, RoundedCornerShape(10.dp))
+            else Modifier
         ),
         onClick = onClick,
         onHold = onHold, holdLabel = holdLabel

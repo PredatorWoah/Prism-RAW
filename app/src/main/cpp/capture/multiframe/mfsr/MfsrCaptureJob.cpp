@@ -204,6 +204,16 @@ void MfsrCaptureJob::runStages(Published& published) {
             if (wait) wait();
         }
     } durableGuard{work->awaitDurable};
+    const bool dumpRzslRequested = work->dumpRzslRequested;
+    struct MergePinsGuard {
+        std::unique_ptr<PendingMultiframeCapture>& job;
+        bool dumpRzsl;
+        void releaseAll() noexcept {
+            if (dumpRzsl || !job || !job->releaseMergePin) return;
+            for (std::size_t i = 0; i < job->frames.size(); ++i) job->releaseMergePin(i);
+        }
+        ~MergePinsGuard() { releaseAll(); }
+    } mergePinsGuard{job, dumpRzslRequested};
     auto baseDng = std::move(work->baseDng);
     auto mergedDng = std::move(work->mergedDng);
     auto mergedJpeg = std::move(work->mergedJpeg);
@@ -270,7 +280,6 @@ void MfsrCaptureJob::runStages(Published& published) {
     // Rexture JPEG from its own RGB (setting "JPEG demosaic: Rexture native"); the DNG is the mosaic either way.
     const bool nativeRgb = work->tuning.mergeAlgorithm == kMergeAlgorithmRexture && jpegRequested &&
                            mergedJpeg.develop.multiframeNativeRgb;
-    const bool dumpRzslRequested = work->dumpRzslRequested;
     {
         // Pre-merge footprint: the arena grows with the window geometry, and
         // HDR+ Quality keeps every journaled frame resident (Rexture
@@ -871,6 +880,14 @@ void MfsrCaptureJob::runStages(Published& published) {
                                               tuning, dumpRzslRequested, queueSubmit, mergeSubmit);
             releaseQuadBase();
         }
+        if (!dumpRzslRequested && job) {
+            if (job->releaseMergePin) {
+                for (std::size_t i = 0; i < job->frames.size(); ++i) {
+                    if (i != job->referenceIndex) job->releaseMergePin(i);
+                }
+            }
+            if (job->ladder && !job->ladder->pins.empty()) job->ladder->pins.clear();
+        }
         if (work->awaitDurable) work->awaitDurable();  // outputs follow: the journal must be durable first
         if (startBaseDng) std::exchange(startBaseDng, {})();
         if (stripJpeg && stitched) try {
@@ -934,10 +951,14 @@ void MfsrCaptureJob::runStages(Published& published) {
         // here on early exit paths that skip prepareRgb).
         bool referenceReleased = false;
         auto releaseReference = [&]() {
-            if (!dumpRzslRequested && !referenceReleased && job->snapshot &&
-                (!job->pinsMayRelease || job->pinsMayRelease())) {
-                job->snapshot->release(job->frames[job->referenceIndex].raw.ref.frameId);
-                referenceReleased = true;
+            if (!dumpRzslRequested && !referenceReleased && job->snapshot) {
+                if (job->releaseMergePin) {
+                    job->releaseMergePin(job->referenceIndex);
+                    referenceReleased = true;
+                } else if (!job->pinsMayRelease || job->pinsMayRelease()) {
+                    job->snapshot->release(job->frames[job->referenceIndex].raw.ref.frameId);
+                    referenceReleased = true;
+                }
             }
         };
         auto& workerTrace = rawrcam::diagnostics::RuntimeTraceRecorder::instance();
@@ -1655,6 +1676,7 @@ void MfsrCaptureJob::runStages(Published& published) {
         mergedJpeg.output.outputFd.reset();
         failJpeg("strip_jpeg_not_started");
     }
+    mergePinsGuard.releaseAll();
     job->snapshot.reset();
 }
 

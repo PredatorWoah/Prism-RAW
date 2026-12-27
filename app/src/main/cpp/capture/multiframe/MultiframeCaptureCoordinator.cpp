@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 #include "capture/CaptureRequest.h"
 #include "capture/multiframe/LadderPlan.h"
@@ -21,18 +22,40 @@ constexpr std::size_t kMultiframeCaptureFrames = 30u;
 // Keep one slot of headroom per in-flight preview frame so shutter capture can
 // obtain 30 ready frames without waiting on or starving the realtime pipeline.
 constexpr std::size_t kMultiframeRingFrames = kMultiframeCaptureFrames + rawrcam::imaging::kRealtimeFramesInFlight;
+constexpr std::size_t kHighRamRefillHeadroomSlots = 6u;
 // Extra ring slots while the ladder capture is on: its frames plus two for the preview.
 constexpr std::size_t kLadderRingSlots = kMaxLadderFrames + 2u;
-// The ring is uncompressed RAW16 on the GPU. Its byte budget is the footprint
-// tuned on a 12.5 MP sensor; larger sensors get fewer frames, never more memory.
-constexpr std::uint64_t kMultiframeRingByteBudget =
-    static_cast<std::uint64_t>(kMultiframeRingFrames) * 4096u * 3072u * sizeof(uint16_t);
+std::size_t multiframeRingHeadroomSlots() noexcept {
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    if (pages <= 0 || pageSize <= 0) return 0u;
+    const std::uint64_t totalRam = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(pageSize);
+    if (totalRam < 10ull * 1024u * 1024u * 1024u) return 0u;
+    std::FILE* f = std::fopen("/proc/meminfo", "r");
+    if (!f) return 0u;
+    char line[160];
+    std::uint64_t availKb = 0;
+    while (std::fgets(line, sizeof(line), f)) {
+        unsigned long long kb = 0;
+        if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+            availKb = static_cast<std::uint64_t>(kb);
+            break;
+        }
+    }
+    std::fclose(f);
+    constexpr std::uint64_t kMinAvailBytes = 3584ull * 1024u * 1024u;  // 3.5 GiB
+    return availKb * 1024u >= kMinAvailBytes ? kHighRamRefillHeadroomSlots : 0u;
+}
 std::size_t multiframeRingFrames(uint32_t width, uint32_t height) {
+    const std::size_t targetFrames = kMultiframeRingFrames + multiframeRingHeadroomSlots();
+    // The ring is uncompressed RAW16 on the GPU. Scale budget from the target 12.5 MP
+    // frame count so larger sensors keep fewer frames within bounded memory.
+    const std::uint64_t byteBudget =
+        static_cast<std::uint64_t>(targetFrames) * 4096u * 3072u * sizeof(uint16_t);
     const std::uint64_t frameBytes = static_cast<std::uint64_t>(width) * height * sizeof(uint16_t);
     const std::size_t minimum = 2u + rawrcam::imaging::kRealtimeFramesInFlight;
     if (frameBytes == 0) return minimum;
-    return std::clamp<std::size_t>(static_cast<std::size_t>(kMultiframeRingByteBudget / frameBytes), minimum,
-                                   kMultiframeRingFrames);
+    return std::clamp<std::size_t>(static_cast<std::size_t>(byteBudget / frameBytes), minimum, targetFrames);
 }
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, kTag, __VA_ARGS__)

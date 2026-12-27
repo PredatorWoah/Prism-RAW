@@ -72,6 +72,7 @@ import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.GlassTileBorder
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.MutedLabelColor
@@ -402,7 +403,11 @@ internal val CompactCellHeight = 36.dp
 @Composable
 internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = TileColor, height: Dp = CellHeight): Modifier =
     height(height).clip(TileShape).background(container)
-        .then(if (modified) Modifier.border(1.dp, CaptureColors.Accent.copy(alpha = .55f), TileShape) else Modifier)
+        .then(
+            if (modified) Modifier.border(1.dp, CaptureColors.Accent.copy(alpha = .65f), TileShape)
+            else if (container != Color.Transparent) Modifier.border(0.75.dp, GlassTileBorder, TileShape)
+            else Modifier
+        )
         .alpha(if (enabled) 1f else .4f)
 
 @Composable

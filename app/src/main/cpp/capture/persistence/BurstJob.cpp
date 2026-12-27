@@ -104,10 +104,14 @@ multiframe::JournalTimings saveBurstFrames(const std::string& path, CaptureJob& 
         },
         job.frame.width, job.frame.height);
     // CPU alignment (trial): the reference first, out of journal order, so that companions can be aligned as they come.
+    // Reuse that readback when saving the journal instead of reading the reference from GPU a second time.
+    std::vector<uint8_t> cachedReference;
     if (cpuFlow) {
-        std::vector<uint8_t> reference;
-        adapter.readBaseInto(burst.frames[burst.referenceIndex].raw.image, reference);
-        cpuFlow->offerReference(reference);
+        const auto begin = std::chrono::steady_clock::now();
+        adapter.readBaseInto(burst.frames[burst.referenceIndex].raw.image, cachedReference);
+        readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        cpuFlow->offerReference(cachedReference);
+        if (burst.releaseSpoolPin) burst.releaseSpoolPin(burst.referenceIndex);
     }
     // Frame i+1 is read back while frame i is written: the journal has to be durable before the merge's outputs.
     // The writer stores each frame straight from the adapter's mapped readback (two slots); the CPU-alignment trial
@@ -117,13 +121,20 @@ multiframe::JournalTimings saveBurstFrames(const std::string& path, CaptureJob& 
             const auto begin = std::chrono::steady_clock::now();
             const uint8_t* pixels = adapter.readBaseToSlot(burst.frames[i].raw.image, slot);
             readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+            if (burst.releaseSpoolPin) burst.releaseSpoolPin(i);
             return pixels;
         });
     } else {
         saveOverlapped(path, job, [&](size_t i, std::vector<uint8_t>& pixels) {
-            const auto begin = std::chrono::steady_clock::now();
-            adapter.readBaseInto(burst.frames[i].raw.image, pixels);
-            readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+            if (cpuFlow && i == burst.referenceIndex && !cachedReference.empty()) {
+                pixels = std::move(cachedReference);
+                cachedReference.clear();
+            } else {
+                const auto begin = std::chrono::steady_clock::now();
+                adapter.readBaseInto(burst.frames[i].raw.image, pixels);
+                readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+                if (burst.releaseSpoolPin) burst.releaseSpoolPin(i);
+            }
             if (cpuFlow) cpuFlow->offer(i, pixels);
         });
     }

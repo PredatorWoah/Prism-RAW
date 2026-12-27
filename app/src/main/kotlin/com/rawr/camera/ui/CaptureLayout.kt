@@ -455,13 +455,6 @@ internal fun PhysicalCaptureLayout(
                             showDropCount = false
                         )
                     }
-                    ObsidianTooltipBanner(
-                        state = tooltipState,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp, start = 16.dp, end = 16.dp)
-                            .zIndex(30f)
-                    )
                     // While a row from the tray is carried up, the bottom of the viewfinder shows where it can be dropped.
                     val carrying = rowDrag.row != null && !rowDrag.fromViewfinder
                     if (carrying || (slotEditing != null && arrangement.viewfinderRows.isEmpty())) {
@@ -590,6 +583,20 @@ internal fun PhysicalCaptureLayout(
                 else if (!minimal) monitor()
             }
         }
+            with(this@BoxWithConstraints) {
+                ObsidianTooltipBanner(
+                    state = tooltipState,
+                    modifier = Modifier
+                        .align(if (topOpen) Alignment.BottomCenter else Alignment.TopCenter)
+                        .padding(
+                            top = if (topOpen) 0.dp else CaptureDimens.TopBarHeight + 10.dp,
+                            bottom = if (topOpen) 28.dp else 0.dp,
+                            start = 16.dp,
+                            end = 16.dp
+                        )
+                        .zIndex(100f)
+                )
+            }
         }
     }
 }

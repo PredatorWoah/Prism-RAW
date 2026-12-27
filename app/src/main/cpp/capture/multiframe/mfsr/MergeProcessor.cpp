@@ -98,9 +98,12 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     auto result = coordinator.run(
         ladder ? ladder->frames : burst.frames, burst.referenceIndex,
         [&burst, dumpRzslRequested](std::uint32_t index) {
-            if (!dumpRzslRequested && burst.snapshot && index < burst.frames.size() && index != burst.referenceIndex &&
-                (!burst.pinsMayRelease || burst.pinsMayRelease())) {
-                burst.snapshot->release(burst.frames[index].raw.ref.frameId);
+            if (!dumpRzslRequested && burst.snapshot && index < burst.frames.size() && index != burst.referenceIndex) {
+                if (burst.releaseMergePin) {
+                    burst.releaseMergePin(index);
+                } else if (!burst.pinsMayRelease || burst.pinsMayRelease()) {
+                    burst.snapshot->release(burst.frames[index].raw.ref.frameId);
+                }
             }
             // Journal-backed: the companion's image goes once merged.
             if (burst.releaseFrame && index != burst.referenceIndex && index < burst.frames.size())

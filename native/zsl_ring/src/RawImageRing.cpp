@@ -109,11 +109,19 @@ std::optional<RawImageRef> RawImageRing::recordPushWith(VkCommandBuffer c, RawFr
         }
     }
     if (chosen == entries_.size()) {
-        for (std::size_t k = 0; k < entries_.size(); ++k) {
-            const std::size_t i = (next_ + k) % entries_.size();
-            if (entries_[i].pins == 0 && (!entries_[i].occupied || entries_[i].ready)) {
+        // Evict the oldest ready unpinned frame (smallest frameId) rather than
+        // scanning circularly from next_, so fresh preview frames aren't
+        // overwritten before newly unpinned burst slots.
+        std::uint64_t oldestId = 0;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            if (entries_[i].pins != 0) continue;
+            if (!entries_[i].occupied) {
                 chosen = i;
                 break;
+            }
+            if (entries_[i].ready && (chosen == entries_.size() || entries_[i].ref.frameId < oldestId)) {
+                chosen = i;
+                oldestId = entries_[i].ref.frameId;
             }
         }
     }
@@ -210,14 +218,16 @@ std::optional<GpuRawImageView> RawImageRing::Snapshot::gpuImage(RawFrameId id) c
     return std::nullopt;
 }
 void RawImageRing::Snapshot::release(RawFrameId id) noexcept {
-    if (!impl_ || !impl_->ring || std::find(impl_->ids.begin(), impl_->ids.end(), id) == impl_->ids.end()) return;
+    if (!impl_ || !impl_->ring) return;
     std::lock_guard<std::mutex> l(impl_->ring->mutex_);
+    const auto it = std::find(impl_->ids.begin(), impl_->ids.end(), id);
+    if (it == impl_->ids.end()) return;
     for (auto& e : impl_->ring->entries_)
         if (e.occupied && e.pins > 0 && e.ref.frameId == id) {
             --e.pins;
             break;
         }
-    impl_->ids.erase(std::remove(impl_->ids.begin(), impl_->ids.end(), id), impl_->ids.end());
+    impl_->ids.erase(it);
 }
 std::unique_ptr<RawImageRing::Snapshot> RawImageRing::snapshot(std::size_t maxFrames) {
     std::lock_guard<std::mutex> l(mutex_);

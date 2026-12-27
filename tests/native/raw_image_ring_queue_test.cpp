@@ -144,6 +144,26 @@ int main() {
         assert(ring.frameCount() == 1 && ring.snapshot()->gpuImage(2));
     }
     assert(images == 0 && memories == 0 && views == 0);
+    {
+        // Releasing an old pinned frame must let the ring evict that oldest frame
+        // first instead of overwriting a fresher ready frame near next_.
+        RawImageRing ring(physical, device, 4, 4, 4);
+        for (uint64_t id = 1; id <= 3; ++id) {
+            assert(ring.recordPush(command, id, id * 1000, source, VK_IMAGE_LAYOUT_GENERAL));
+            ring.markReady(id);
+        }
+        auto held = ring.snapshot(3);
+        assert(held->refs().size() == 3);
+        assert(ring.recordPush(command, 4, 4000, source, VK_IMAGE_LAYOUT_GENERAL));
+        ring.markReady(4);  // next_ now points back at slot 0 (frame 1), while slot 3 holds fresh frame 4
+        held->release(1);
+        assert(ring.recordPush(command, 5, 5000, source, VK_IMAGE_LAYOUT_GENERAL));
+        ring.markReady(5);
+        auto latest = ring.snapshot(2);
+        const auto refs = latest->refs();
+        assert(refs.size() == 2 && refs[0].frameId == 4 && refs[1].frameId == 5);
+    }
+    assert(images == 0 && memories == 0 && views == 0);
     failAllocation = allocations + 2;
     try {
         RawImageRing ring(physical, device, 4, 4, 3);

@@ -63,6 +63,11 @@ struct FrozenBurst {
     // Live bursts merged while their journal is still being written: the ring pins may only be released once this
     // says the journal no longer reads the frames. Unset: release freely.
     std::function<bool()> pinsMayRelease;
+    // Per-frame dual-consumer pin release for live bursts: each consumer (merge
+    // and spool GPU readback) notifies as soon as it will never read GPU image i
+    // again; the ring pin for frame i releases immediately once both have done so.
+    std::function<void(std::size_t)> releaseMergePin;
+    std::function<void(std::size_t)> releaseSpoolPin;
     std::vector<rawr::zsl_ring::RawImageRef> refs;
     std::vector<rawr::raw_gpu_pipeline::BurstFrame> frames;
     std::vector<rawrcam::metadata::FrameMetadataSnapshot> metadata;

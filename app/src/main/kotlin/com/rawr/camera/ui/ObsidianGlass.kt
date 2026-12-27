@@ -542,7 +542,7 @@ internal fun LiquidSegmentedPill(
             val title = item.hintTitle
             val detail = item.hintDetail
             if (title != null && detail != null) {
-                delay(2_000L)
+                delay(1_200L)
                 tooltipShown = true
                 haptics.detent()
                 tooltip.show(title, detail)

@@ -1739,4 +1739,34 @@ class CaptureLayoutTest {
         compose.waitForIdle()
         assertEquals(false, controller.state.value.monitorPanelOpen)
     }
+
+    @Test fun holdDetailInMonitoringPopupShowsTooltipWithoutTogglingScope() {
+        showCapture(glass = true)
+        compose.onNodeWithTag("obsidian_monitor").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.MONITOR_PANEL).assertIsDisplayed()
+        compose.onNodeWithTag("obsidian_tooltip").assertDoesNotExist()
+        val target = CaptureTestTags.panelItem("waveform_luma")
+        compose.onNodeWithTag(target).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_300L)
+        compose.onNodeWithTag("obsidian_tooltip").assertIsDisplayed()
+        compose.onNodeWithTag(target).performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(false, com.rawr.camera.model.ScopeType.Waveform in controller.state.value.activeScopes)
+    }
+
+    @Test fun holdDetailInTopDrawerShowsTooltipOverDrawerWithoutChangingMode() {
+        showCapture(glass = false)
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
+        val initialMode = controller.state.value.exposureControl.mode
+        val modeManual = CaptureTestTags.panelItem("mode_manual")
+        compose.onNodeWithTag(modeManual).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_300L)
+        compose.onNodeWithTag("obsidian_tooltip").assertIsDisplayed()
+        compose.onNodeWithTag(modeManual).performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(initialMode, controller.state.value.exposureControl.mode)
+    }
 }

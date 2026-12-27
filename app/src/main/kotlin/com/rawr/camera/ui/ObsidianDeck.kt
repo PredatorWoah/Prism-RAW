@@ -321,7 +321,7 @@ internal fun ObsidianDeck(
                     tr("Pro"),
                     "obsidian_pro",
                     hintTitle = "Pro Mode",
-                    hintDetail = "Unlock manual ISO, Shutter Speed, EV compensation & Kelvin White Balance dials."
+                    hintDetail = "Unlock manual ISO, Shutter Speed, EV compensation, Manual Focus & Kelvin White Balance dials."
                 ) {
                     haptics.selection()
                     setPro(true)

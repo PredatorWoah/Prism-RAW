@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
 import com.rawr.camera.model.ControlSlot
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import com.rawr.camera.ui.TrayFontScaleCap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -17,6 +18,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,12 +56,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.rawr.camera.ui.CaptureButton
+import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.GlassSelectedBorder
+import com.rawr.camera.ui.GlassSelectedFill
+import com.rawr.camera.ui.GlassTileBorder
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.MutedLabelColor
-import com.rawr.camera.ui.PanelColor
-import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
 import com.rawr.camera.ui.controls.DrawerBaseHeight
@@ -99,10 +103,14 @@ internal fun PanelShell(
             CaptureButton(
                 tag = closeTag,
                 description = "Close ${title.lowercase()}",
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(TileColor, CircleShape)
+                    .border(0.75.dp, GlassTileBorder, CircleShape)
+                    .holdDetail("Close", "Dismiss the current panel or drawer."),
                 onClick = onClose
             ) {
-                Icon(Icons.Outlined.Close, null, Modifier.size(19.dp), tint = LabelColor)
+                Icon(Icons.Outlined.Close, null, Modifier.size(18.dp), tint = LabelColor)
             }
         }
         content()
@@ -199,7 +207,8 @@ internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) 
             if (activePage == pages.lastIndex) scroll.animateScrollTo(scroll.maxValue)
             else if (activePage == 0) scroll.animateScrollTo(0)
         }
-        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            val tabShape = RoundedCornerShape(14.dp)
             pages.forEachIndexed { index, page ->
                 val active = index == activePage
                 CaptureButton(
@@ -207,12 +216,23 @@ internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) 
                     description = "${page.label} page",
                     active = active,
                     role = Role.Tab,
-                    modifier = Modifier.height(48.dp).widthIn(min = 40.dp),
+                    modifier = Modifier
+                        .height(42.dp)
+                        .widthIn(min = 44.dp)
+                        .then(
+                            if (active) Modifier
+                                .background(GlassSelectedFill, tabShape)
+                                .border(0.8.dp, GlassSelectedBorder, tabShape)
+                            else Modifier
+                                .background(Color.White.copy(alpha = 0.05f), tabShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.12f), tabShape)
+                        )
+                        .holdDetail(page.label, drawerPageHint(page)),
                     onClick = { onPage(index) }
                 ) {
                     CaptureText(
                         page.label, if (active) LabelColor else MutedLabelColor,
-                        modifier = Modifier.padding(horizontal = 6.dp), size = 14, emphasized = active
+                        modifier = Modifier.padding(horizontal = 10.dp), size = 14, emphasized = active
                     )
                 }
             }
@@ -409,7 +429,7 @@ private fun PageDots(count: Int, current: Int) {
             val width by animateDpAsState(if (active) 14.dp else 4.dp, label = "pageDot")
             Box(
                 Modifier.size(width = width, height = 4.dp)
-                    .background(if (active) LabelColor else SelectionColor, RoundedCornerShape(2.dp))
+                    .background(if (active) CaptureColors.Accent else Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
             )
         }
     }
@@ -428,27 +448,32 @@ private fun QuickExposurePage(
     val modes = listOf(ExposureMode.Auto, ExposureMode.Manual, ExposureMode.ShutterPriority, ExposureMode.IsoPriority)
     SegmentedRow(
         "mode", "Mode", listOf("Auto", "Manual", "Shutter", "ISO"), modes.indexOf(state.exposureControl.mode), true,
-        optionEnabled = { modes[it] in state.capabilities.supportedExposureModes }
+        optionEnabled = { modes[it] in state.capabilities.supportedExposureModes },
+        hintDetail = "Switch between full Auto, full Manual, Shutter Priority, or ISO Priority exposure."
     ) { onSelectExposureMode(modes[it]) }
     SegmentedRow(
-        "ae_mode", "AE mode", listOf("Rawr", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked
+        "ae_mode", "AE mode", listOf("Rawr", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked,
+        hintDetail = "Choose Rawr's custom raw-preserving AE engine or Android's built-in hardware AE."
     ) { if ((it == 0) != quick.rawrAeEnabled) onQuickEvent(CaptureQuickEvent.ToggleRawrAe) }
     // Each auto exposure shows its own settings, the same ones as Settings > Auto Exposure. The pager keeps the
     // height of the tallest state, so switching never resizes the drawer.
     if (quick.rawrAeEnabled) RawrAeRows(quick, onQuickEvent) else DeviceAeRows(quick, onQuickEvent)
     SegmentedRow(
-        "anti_flicker", "Anti-flicker", AntiFlicker.entries.map { it.label }, quick.antiFlicker.ordinal, !quick.locked
+        "anti_flicker", "Anti-flicker", AntiFlicker.entries.map { it.label }, quick.antiFlicker.ordinal, !quick.locked,
+        hintDetail = "Snap shutter speeds to 50 Hz or 60 Hz mains intervals to eliminate LED/fluorescent banding."
     ) { onQuickEvent(CaptureQuickEvent.SetAntiFlicker(AntiFlicker.entries[it])) }
     // Photo: the flash for stills (auto and on fire it for one fresh frame, torch keeps the LED lit so merge keeps
     // working). Video: the torch. A lens without a flash ignores both.
     if (state.captureMode == CaptureMode.Video) {
         SegmentedRow(
-            "torch", "Torch", listOf("Off", "On"), if (state.videoTorch) 1 else 0, true
+            "torch", "Torch", listOf("Off", "On"), if (state.videoTorch) 1 else 0, true,
+            hintDetail = "Keep the rear LED illuminated continuously while framing or recording video."
         ) { dispatch(SetVideoTorch(it == 1)) }
     } else {
         val flashModes = com.rawr.camera.settings.model.FlashMode.entries
         SegmentedRow(
-            "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true
+            "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true,
+            hintDetail = "Cycle stills flash between Off, Auto, On, or continuous Torch."
         ) { dispatch(SetFlashMode(flashModes[it])) }
     }
 }
@@ -459,10 +484,12 @@ private fun RawrAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickE
     val enabled = !quick.locked
     fun set(value: com.rawr.camera.settings.model.RawrAeSettings) = onQuickEvent(CaptureQuickEvent.SetRawrAe(value))
     SegmentedRow(
-        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), ae.metering.ordinal, enabled
+        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), ae.metering.ordinal, enabled,
+        hintDetail = "How Rawr AE weights brightness across the frame: full scene, center bias, average, or highlight-safe."
     ) { onQuickEvent(CaptureQuickEvent.SetMetering(RawrMetering.entries[it])) }
     SegmentedRow(
-        "night_look", "Night look", RawrNightLook.entries.map { it.label }, ae.nightLook.ordinal, enabled
+        "night_look", "Night look", RawrNightLook.entries.map { it.label }, ae.nightLook.ordinal, enabled,
+        hintDetail = "Low-light exposure target controlling whether night scenes preserve natural dark mood or lift shadows."
     ) { set(ae.copy(nightLook = RawrNightLook.entries[it])) }
     ScrubCell(
         tag = CaptureTestTags.panelItem("slowest_shutter"), label = "Slowest shutter",
@@ -471,19 +498,23 @@ private fun RawrAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickE
         minimum = 0f, maximum = RawrShutterLimit.MAX_POSITION.toFloat(), step = 1f, enabled = enabled,
         onScrub = { set(ae.copy(maxShutterNs = RawrShutterLimit.nsAt(it.roundToInt()))) },
         onReset = { set(ae.copy(maxShutterNs = RawrShutterLimit.AUTO_NS)) },
-        onFinished = {}, modifier = Modifier.fillMaxWidth()
+        onFinished = {},
+        modifier = Modifier.fillMaxWidth().holdDetail("Slowest Shutter", "Cap how long Auto Exposure can drag the shutter before raising ISO.")
     )
     SegmentedRow(
         "balance", "Shutter / ISO balance", RawrBalance.entries.map { it.label }, ae.balance.ordinal, enabled,
-        stacked = true
+        stacked = true,
+        hintDetail = "Bias Auto Exposure toward faster shutter speeds or lower ISO noise."
     ) { set(ae.copy(balance = RawrBalance.entries[it])) }
     SegmentedRow(
         "digital_gain", "Digital gain",
         RawrDigitalGain.entries.map { it.label.removeSuffix(" EV").replace("Maximum", "Max") },
-        ae.digitalGain.ordinal, enabled, stacked = true
+        ae.digitalGain.ordinal, enabled, stacked = true,
+        hintDetail = "Maximum digital brightness boost allowed after analog sensor ISO saturates."
     ) { set(ae.copy(digitalGain = RawrDigitalGain.entries[it])) }
     SegmentedRow(
-        "adaptation", "Adaptation speed", RawrAeSpeed.entries.map { it.label }, ae.speed.ordinal, enabled
+        "adaptation", "Adaptation speed", RawrAeSpeed.entries.map { it.label }, ae.speed.ordinal, enabled,
+        hintDetail = "How quickly Auto Exposure responds to sudden lighting changes."
     ) { set(ae.copy(speed = RawrAeSpeed.entries[it])) }
 }
 
@@ -499,18 +530,22 @@ private fun DeviceAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuic
     val gains = capabilities.maxPostGainChoices
     SegmentedRow(
         "min_fps", "Auto minimum FPS", fps.map { it.label.removeSuffix(" fps") },
-        fps.indexOfFirst { it.id == device.autoMinFpsId }, enabled, stacked = true
+        fps.indexOfFirst { it.id == device.autoMinFpsId }, enabled, stacked = true,
+        hintDetail = "Lowest sensor frame rate device AE may use in dim light, capping longest auto shutter speed."
     ) { onQuickEvent(CaptureQuickEvent.SetAutoMinFps(fps[it].id)) }
     SegmentedRow(
-        "boost_limit", "Boost limit", gains.map { it.label }, gains.indexOfFirst { it.id == device.maxPostGainId }, enabled
+        "boost_limit", "Boost limit", gains.map { it.label }, gains.indexOfFirst { it.id == device.maxPostGainId }, enabled,
+        hintDetail = "Maximum post-raw brightness boost Android camera HAL may apply."
     ) { onQuickEvent(CaptureQuickEvent.SetMaxPostGain(gains[it].id)) }
     SegmentedRow(
         "above_limit", "Above the limit", HighlightProtection.entries.map { it.label },
-        device.highlightProtection.ordinal, enabled && device.boostLimited
+        device.highlightProtection.ordinal, enabled && device.boostLimited,
+        hintDetail = "Control how bright highlights are protected when exposure hits the boost limit."
     ) { onQuickEvent(CaptureQuickEvent.SetHighlightProtection(HighlightProtection.entries[it])) }
     SegmentedRow(
         "shutter_iso_lock", "Locking shutter / ISO", listOf("Priority", "Manual"),
-        if (device.aePriorityDisabled || !prioritySupported) 1 else 0, enabled && prioritySupported
+        if (device.aePriorityDisabled || !prioritySupported) 1 else 0, enabled && prioritySupported,
+        hintDetail = "Priority lets AE vary the unlocked axis when fixing only shutter or ISO; Manual freezes both."
     ) { onQuickEvent(CaptureQuickEvent.SetAePriorityDisabled(it == 1)) }
 }
 
@@ -519,18 +554,23 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
     val highlight = quick.highlight
     val tuning = highlight.mode == HighlightQuickMode.Opposed
     // The tuning sliders sit inside the Highlights card, so it is clear what they belong to.
-    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), TileShape)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(TileColor, TileShape)
+            .border(0.75.dp, GlassTileBorder, TileShape)
+    ) {
         SegmentedRow(
             "highlights", "Highlights", listOf("Off", "Prop", "Opposed"), highlight.mode.ordinal, !quick.locked,
-            contained = true
+            contained = true,
+            hintDetail = "Recover clipped bright highlights proportionally or with opposing tone-curve rolloff."
         ) { onQuickEvent(CaptureQuickEvent.SetHighlightMode(HighlightQuickMode.entries[it])) }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(SelectionColor))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Color.White.copy(alpha = 0.10f)))
         // Same ranges and steps as the Settings sliders.
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val inner = SelectionColor.copy(alpha = .55f)
+            val inner = Color.White.copy(alpha = 0.10f)
             ScrubCell(
                 tag = CaptureTestTags.panelItem("highlight_threshold"), label = "Threshold",
                 displayValue = "%.2f".format(java.util.Locale.US, highlight.threshold), value = highlight.threshold,
@@ -538,7 +578,9 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
                 enabled = !quick.locked && tuning,
                 onScrub = { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(it)) },
                 onReset = { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(HIGHLIGHT_THRESHOLD_DEFAULT)) },
-                onFinished = {}, modifier = Modifier.weight(1f), container = inner
+                onFinished = {},
+                modifier = Modifier.weight(1f).holdDetail("Highlight Threshold", "Brightness point where opposed highlight compression starts rolling off."),
+                container = inner
             )
             ScrubCell(
                 tag = CaptureTestTags.panelItem("highlight_compression"), label = "Compression",
@@ -547,7 +589,9 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
                 enabled = !quick.locked && tuning,
                 onScrub = { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(it)) },
                 onReset = { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(highlight.compressionDefault)) },
-                onFinished = {}, modifier = Modifier.weight(1f), container = inner
+                onFinished = {},
+                modifier = Modifier.weight(1f).holdDetail("Highlight Compression", "Strength of highlight recovery above the threshold."),
+                container = inner
             )
         }
     }
@@ -555,16 +599,19 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
     if (quick.localTone == null) {
         val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
         SegmentedRow(
-            "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked
+            "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked,
+            hintDetail = "Adaptive local tone mapping to lift shadows without washing out contrast."
         ) { onQuickEvent(CaptureQuickEvent.SetDynamicRange(ranges[it])) }
     }
     val levels = com.rawr.camera.settings.model.CaptureSharpeningLevel.entries
     SegmentedRow(
         "sharpening", "Capture sharpening", listOf("Off", "Low", "Med", "Sharp", "Max"),
-        quick.captureSharpening?.let { levels.indexOf(it) + 1 } ?: 0, !quick.locked && photo
+        quick.captureSharpening?.let { levels.indexOf(it) + 1 } ?: 0, !quick.locked && photo,
+        hintDetail = "Fine micro-contrast and detail deconvolution applied during JPEG rendering."
     ) { onQuickEvent(CaptureQuickEvent.SetCaptureSharpening(if (it == 0) null else levels[it - 1])) }
     SegmentedRow(
-        "denoise", "Denoise", listOf("Off", "On"), if (quick.denoise) 1 else 0, !quick.locked
+        "denoise", "Denoise", listOf("Off", "On"), if (quick.denoise) 1 else 0, !quick.locked,
+        hintDetail = "Toggle multi-frame and spatial chroma/luma noise reduction during processing."
     ) { onQuickEvent(CaptureQuickEvent.SetDenoise(it == 1)) }
 }
 
@@ -591,22 +638,48 @@ private fun QuickToolsPage(
         else -> "Scopes off"
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        QuickTile("grid", "Grid", Modifier.weight(1f), detail = gridLabel) {
+        QuickTile(
+            "grid", "Grid", Modifier.weight(1f), detail = gridLabel,
+            hintDetail = "Cycle viewfinder composition overlays: Off, Rule of Thirds, 4×4, or Center Cross."
+        ) {
             dispatch(SetCaptureGrid(GridMode.entries[(state.grid.ordinal + 1) % GridMode.entries.size]))
         }
-        QuickTile("monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel, onClick = onOpenMonitoring)
+        QuickTile(
+            "monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel,
+            hintDetail = "Open live Waveform, Vectorscope, Focus Peaking, Zebras, and False Color.",
+            onClick = onOpenMonitoring
+        )
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        QuickTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
-        QuickTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
+        QuickTile(
+            "renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked,
+            hintDetail = "Inspect or switch the active color & tone rendering pipeline.",
+            onClick = onOpenRenderer
+        )
+        QuickTile(
+            "settings", "Settings", Modifier.weight(1f), enabled = !videoLocked,
+            hintDetail = "Open full camera, lens, storage, and sensor calibration settings.",
+            onClick = onOpenSettings
+        )
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickTile(
             "minimal", "Minimal controls", Modifier.weight(1f), active = minimal,
-            detail = if (minimal) "On" else "Off", onClick = onToggleMinimal
+            detail = if (minimal) "On" else "Off",
+            hintDetail = "Hide extra viewfinder readouts and sliders for an unobstructed live frame.",
+            onClick = onToggleMinimal
         )
         Spacer(Modifier.weight(1f))
     }
+}
+
+private fun drawerPageHint(page: DrawerPage): String = when (page) {
+    DrawerPage.Exposure -> "Metering, Night look, Shutter/ISO balance, flash, and anti-flicker."
+    DrawerPage.Image -> "Highlight protection, dynamic range, sharpening, and denoise."
+    DrawerPage.Tools -> "Framing grids, live scopes, minimal UI toggle, and full settings."
+    DrawerPage.Mem -> "Save and recall up to three complete exposure and look presets."
+    DrawerPage.Look -> "Browse film presets and tune look highlights, color, and contrast."
+    DrawerPage.Customize -> "Rearrange tray controls, drawer pages, glow accent, and screen layout."
 }
 
 /**
@@ -626,12 +699,15 @@ internal fun SegmentedRow(
     optionEnabled: (Int) -> Boolean = { true },
     /** What a screen reader says for each option, when the short text on screen is not enough. */
     optionDescriptions: List<String>? = null,
+    hintTitle: String? = label,
+    hintDetail: String? = null,
     onSelect: (Int) -> Unit
 ) {
     val choices: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { index, option ->
                 val active = index == selected
+                val segShape = RoundedCornerShape(10.dp)
                 CaptureButton(
                     tag = CaptureTestTags.panelItem("${id}_${option.lowercase().replace(Regex("[^a-z0-9]+"), "_")}"),
                     description = optionDescriptions?.getOrNull(index) ?: "$label $option",
@@ -639,13 +715,25 @@ internal fun SegmentedRow(
                     role = Role.RadioButton,
                     enabled = enabled && optionEnabled(index),
                     modifier = Modifier.weight(1f).height(36.dp)
-                        .background(if (active) SelectionColor else Color.Transparent, RoundedCornerShape(7.dp)),
+                        .then(
+                            if (active) Modifier
+                                .background(GlassSelectedFill, segShape)
+                                .border(0.8.dp, GlassSelectedBorder, segShape)
+                            else Modifier
+                        ),
                     onClick = { onSelect(index) }
                 ) { CaptureText(option, if (active) LabelColor else MutedLabelColor, emphasized = active, fit = true) }
             }
         }
     }
-    val frame = Modifier.fillMaxWidth().then(if (contained) Modifier else Modifier.background(TileColor, TileShape))
+    val frame = Modifier.fillMaxWidth()
+        .then(
+            if (contained) Modifier
+            else Modifier
+                .background(TileColor, TileShape)
+                .border(0.75.dp, GlassTileBorder, TileShape)
+        )
+        .then(if (hintTitle != null && hintDetail != null) Modifier.holdDetail(hintTitle, hintDetail) else Modifier)
         .alpha(if (enabled) 1f else .4f)
     if (stacked) {
         Column(frame.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
@@ -768,7 +856,9 @@ internal fun MonitoringPalette(
                     WaveformMode.Luma -> 1
                     WaveformMode.RgbOverlay -> 2
                     WaveformMode.RgbParade -> 3
-                }, true
+                }, true,
+                hintTitle = "Waveform Monitor",
+                hintDetail = "Live luminance or RGB channel trace showing clipping and shadow headroom."
             ) { choice ->
                 if ((choice != 0) != waveformOn) dispatch(ToggleScope(ScopeType.Waveform))
                 val wanted = when (choice) {
@@ -780,7 +870,8 @@ internal fun MonitoringPalette(
             }
             SegmentedRow(
                 "vectorscope", "Vectorscope", listOf("Off", "On"),
-                if (ScopeType.Vectorscope in state.activeScopes) 1 else 0, true
+                if (ScopeType.Vectorscope in state.activeScopes) 1 else 0, true,
+                hintDetail = "Circular chroma plot showing color hue accuracy and saturation balance."
             ) { choice ->
                 if ((choice == 1) != (ScopeType.Vectorscope in state.activeScopes)) dispatch(ToggleScope(ScopeType.Vectorscope))
             }
@@ -828,14 +919,27 @@ internal fun QuickTile(
     active: Boolean? = null,
     enabled: Boolean = true,
     detail: String? = null,
+    hintTitle: String? = label,
+    hintDetail: String? = null,
     onClick: () -> Unit
 ) {
+    val selected = active == true
     CaptureButton(
         tag = CaptureTestTags.panelItem(id),
         description = if (detail == null) label else "$label, $detail",
         active = active,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp).background(if (active == true) SelectionColor else TileColor, TileShape),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .then(
+                if (selected) Modifier
+                    .background(GlassSelectedFill, TileShape)
+                    .border(0.9.dp, GlassSelectedBorder, TileShape)
+                else Modifier
+                    .background(TileColor, TileShape)
+                    .border(0.75.dp, GlassTileBorder, TileShape)
+            )
+            .then(if (hintTitle != null && hintDetail != null) Modifier.holdDetail(hintTitle, hintDetail) else Modifier),
         onClick = onClick
     ) {
         Column(

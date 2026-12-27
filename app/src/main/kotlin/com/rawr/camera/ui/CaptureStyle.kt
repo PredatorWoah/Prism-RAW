@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -34,15 +35,37 @@ import com.rawr.camera.ui.controls.GlowBox
 
 internal val PanelColor = Color(0xFF0D0F10)
 
-internal val TileColor = Color(0xFF1D2022)
+internal val TileColor = Color.White.copy(alpha = 0.08f)
 
-internal val SelectionColor = Color(0xFF343638)
+internal val SelectionColor = Color.White.copy(alpha = 0.19f)
 
 internal val LabelColor = Color(0xFFECEDED)
 
 internal val MutedLabelColor = Color(0xFF9A9DA0)
 
-internal val TileShape = RoundedCornerShape(9.dp)
+internal val TileShape = RoundedCornerShape(14.dp)
+
+internal val GlassTileBorder = Brush.verticalGradient(
+    colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.07f))
+)
+
+internal val GlassSelectedFill: Brush
+    @Composable
+    get() = Brush.verticalGradient(
+        colors = listOf(
+            CaptureColors.Accent.copy(alpha = 0.30f),
+            Color.White.copy(alpha = 0.11f)
+        )
+    )
+
+internal val GlassSelectedBorder: Brush
+    @Composable
+    get() = Brush.verticalGradient(
+        colors = listOf(
+            CaptureColors.Accent.copy(alpha = 0.72f),
+            Color.White.copy(alpha = 0.22f)
+        )
+    )
 
 @Composable
 internal fun Modifier.verticalSwipe(

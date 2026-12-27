@@ -55,11 +55,14 @@ import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.GlassSelectedBorder
+import com.rawr.camera.ui.GlassSelectedFill
+import com.rawr.camera.ui.GlassTileBorder
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.MutedLabelColor
-import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
+import com.rawr.camera.ui.holdDetail
 
 /** What a place is asked before it is lost. */
 private enum class MemConfirm { Delete, Replace }
@@ -107,16 +110,20 @@ internal fun MemPage(context: DrawerContext) {
     // OFF: no slot in use. It puts back the settings from before the first slot was applied, when there are any.
     QuickTile(
         "mem_off", "Off",
-        Modifier.fillMaxWidth().heightIn(min = RowMinHeight).then(if (inUse.index == null) Modifier.border(2.dp, CaptureColors.Accent, TileShape) else Modifier),
+        Modifier.fillMaxWidth().heightIn(min = RowMinHeight),
         active = inUse.index == null, enabled = usable && before != null,
-        detail = before?.exposureLine(state.capabilities)?.let { "${tr("Back to")}: $it" } ?: tr("Camera as you set it")
+        detail = before?.exposureLine(state.capabilities)?.let { "${tr("Back to")}: $it" } ?: tr("Camera as you set it"),
+        hintDetail = "Return to your manual or auto settings from before any MEM preset was applied."
     ) { applier.off(state, looks, rawrAe) }
     slots.forEachIndexed { index, slot ->
         val active = index == inUse.index
         if (slot == null) {
             // An empty slot is not something to use: saving into it is its own, labelled button.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = RowMinHeight).background(TileColor, TileShape)
+                Modifier.fillMaxWidth().heightIn(min = RowMinHeight)
+                    .background(TileColor, TileShape)
+                    .border(0.75.dp, GlassTileBorder, TileShape)
+                    .holdDetail("Empty MEM Slot ${index + 1}", "Save current shooting parameters and look preset here for one-tap recall.")
                     .padding(horizontal = RowInset, vertical = 6.dp).testTag(tag("slot_${index + 1}")),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -124,7 +131,11 @@ internal fun MemPage(context: DrawerContext) {
                 Spacer(Modifier.weight(1f))
                 CaptureButton(
                     tag = tag("save_${index + 1}"), description = "Save the settings in use in MEM ${index + 1}",
-                    enabled = usable, modifier = Modifier.heightIn(min = 40.dp).background(SelectionColor, TileShape),
+                    enabled = usable,
+                    modifier = Modifier.heightIn(min = 40.dp)
+                        .background(GlassSelectedFill, TileShape)
+                        .border(0.8.dp, GlassSelectedBorder, TileShape)
+                        .holdDetail("Save to MEM ${index + 1}", "Capture your current exposure, white balance, focus, and look into slot ${index + 1}."),
                     onClick = { store.save(index, MemSlot.capture(state, looks, rawrAe, "")) }
                 ) { CaptureText(tr("Save"), LabelColor, modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp)) }
             }
@@ -135,8 +146,14 @@ internal fun MemPage(context: DrawerContext) {
             val lookLabel = looks.options.firstOrNull { it.id.key == slot.lookKey }?.label ?: "—"
             // One card: the slot, and under it, joined to it, its full settings or its buttons.
             Column(
-                Modifier.fillMaxWidth().background(if (active) SelectionColor else TileColor, TileShape)
-                    .then(if (active) Modifier.border(2.dp, CaptureColors.Accent, TileShape) else Modifier)
+                Modifier.fillMaxWidth().then(
+                    if (active) Modifier
+                        .background(GlassSelectedFill, TileShape)
+                        .border(1.1.dp, GlassSelectedBorder, TileShape)
+                    else Modifier
+                        .background(TileColor, TileShape)
+                        .border(0.75.dp, GlassTileBorder, TileShape)
+                )
             ) {
             CaptureButton(
                 tag = tag("slot_${index + 1}"),
@@ -222,9 +239,9 @@ internal fun MemPage(context: DrawerContext) {
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        QuickTile("mem_save_here", "Save here", Modifier.weight(1f)) { confirming = index to MemConfirm.Replace }
-                        QuickTile("mem_rename", "Rename", Modifier.weight(1f)) { renaming = index }
-                        QuickTile("mem_delete", "Delete", Modifier.weight(1f)) { confirming = index to MemConfirm.Delete }
+                        QuickTile("mem_save_here", "Save here", Modifier.weight(1f), hintDetail = "Overwrite this preset slot with current settings.") { confirming = index to MemConfirm.Replace }
+                        QuickTile("mem_rename", "Rename", Modifier.weight(1f), hintDetail = "Give this MEM preset a custom label.") { renaming = index }
+                        QuickTile("mem_delete", "Delete", Modifier.weight(1f), hintDetail = "Clear and remove this saved preset slot.") { confirming = index to MemConfirm.Delete }
                     }
                 }
                 }

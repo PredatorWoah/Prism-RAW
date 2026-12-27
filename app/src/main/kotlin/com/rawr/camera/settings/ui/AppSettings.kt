@@ -33,9 +33,9 @@ internal fun AboutSettings() {
             SettingDivider()
             SettingsRow(
                 "Prism RAW on GitHub",
-                "PredatorWoah/rawr-x300Pro",
+                "PredatorWoah/Prism-RAW",
                 testTag = SettingsTestTags.row("About", "fork"),
-                onClick = { uriHandler.openUri("https://github.com/PredatorWoah/rawr-x300Pro") }
+                onClick = { uriHandler.openUri("https://github.com/PredatorWoah/Prism-RAW") }
             )
             SettingDivider()
             SettingsRow(

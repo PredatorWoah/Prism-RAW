@@ -1163,7 +1163,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // for that shot, but spend spare ISO headroom on preview cadence.
         std::optional<CameraControlState> preview;
         constexpr int64_t targetNs = 30'000'000;
-        if (isVivoX300ProModel(deviceModel) && deviceSession.stillGate() == "vivoFullSize" &&
+        if (isVivoX300FullSizeModel(deviceModel) && deviceSession.stillGate() == "vivoFullSize" &&
             deviceSession.hasCaptureStream() && !control.videoMode && control.recordingFps <= 0 &&
             control.exposureMode == ExposureControlMode::Auto && control.rawrAeActive &&
             control.rawrAeExposureTimeNs > targetNs && control.rawrAeSensitivity > 0 &&

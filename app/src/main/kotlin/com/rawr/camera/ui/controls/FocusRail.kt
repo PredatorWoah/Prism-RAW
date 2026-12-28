@@ -58,7 +58,6 @@ internal fun MfExposureScrub(
     var dragging by remember { mutableStateOf(false) }
     var dragStartValue by remember { mutableFloatStateOf(mf) }
     var accumulatedPx by remember { mutableFloatStateOf(0f) }
-    var lastAnchor by remember { mutableStateOf<FocusAnchor?>(null) }
     val animatedTrackOffsetPx by animateFloatAsState(
         targetValue = if (dragging) rawTrackOffsetPx else 0f,
         animationSpec = if (dragging) snap() else spring(dampingRatio = .78f, stiffness = 720f),
@@ -68,16 +67,11 @@ internal fun MfExposureScrub(
     // far/∞ while the numbered scale travels left underneath the fixed center index.
     val renderedTrackOffsetPx = -(if (dragging) rawTrackOffsetPx else animatedTrackOffsetPx)
 
-    // Detents fire when landing on a ladder anchor (NEAR / hyperfocal / ∞),
-    // the same stops the viewfinder AF button snaps to.
     fun setFocus(value: Float) {
         if (!interactive) return
         val clamped = value.coerceIn(capability.minNormalized, capability.maxNormalized)
         val anchor = ladder?.anchorNear(clamped, MF_RAIL_ANCHOR_SNAP)
-        if (anchor?.anchor != lastAnchor) {
-            lastAnchor = anchor?.anchor
-            if (anchor != null) haptics.detent()
-        }
+        if (!dragging) haptics.sliderTick()
         dispatch(SetManualFocus(anchor?.normalized ?: clamped))
     }
 
@@ -122,6 +116,7 @@ internal fun MfExposureScrub(
             .then(
                 if (interactive) {
                     Modifier.pointerInput(railWidthPx) {
+                        var ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
                         detectDragGestures(
                             onDragStart = {
                                 dragging = true
@@ -133,7 +128,7 @@ internal fun MfExposureScrub(
                                     if (latestInMf) latestMf else latestEntryBase
                                 accumulatedPx = 0f
                                 rawTrackOffsetPx = 0f
-                                lastAnchor = ladder?.anchorNear(dragStartValue, MF_RAIL_ANCHOR_SNAP)?.anchor
+                                ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
                             },
                             onDrag = { change, drag ->
                                 change.consume()
@@ -142,6 +137,7 @@ internal fun MfExposureScrub(
                                     setFocus(dragStartValue + accumulatedPx / railWidthPx)
                                     rawTrackOffsetPx =
                                         elasticVisual(accumulatedPx, dragStartValue, railWidthPx.toFloat())
+                                    if (ticks.crossed(rawTrackOffsetPx)) haptics.sliderTick()
                                 }
                             },
                             onDragEnd = {

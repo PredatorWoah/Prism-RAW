@@ -196,16 +196,15 @@ internal fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
         Modifier
             .fillMaxWidth()
             .holdDetail("Accent Color", "Pick the warm or cool accent tint for active controls and selections.")
-            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CaptureText("Accent", LabelColor, modifier = Modifier.width(84.dp), maxLines = 2, emphasized = true)
         Column(Modifier.weight(1f)) { GlowColor.entries.chunked(9).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             row.forEach { color ->
                 val active = color == selected
                 val swatchModifier = if (color == GlowColor.Prism) {
-                    Modifier.background(com.rawr.camera.ui.prismTrackBrush(), CircleShape)
+                    Modifier.background(com.rawr.camera.ui.prismTrackBrush(p = com.rawr.camera.ui.AccentPalette.prism), CircleShape)
                 } else {
                     Modifier.background(Color(color.argb), CircleShape)
                 }
@@ -214,11 +213,11 @@ internal fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
                     description = "${color.label} accent",
                     active = active,
                     role = Role.RadioButton,
-                    modifier = Modifier.weight(1f).height(38.dp).holdDetail(color.label, "Set this accent color for active controls."),
+                    modifier = Modifier.weight(1f).height(40.dp).holdDetail(color.label, "Set this accent color for active controls."),
                     onClick = { onSelect(color) }
                 ) {
                     Box(
-                        Modifier.size(20.dp)
+                        Modifier.size(23.dp)
                             .then(if (active) Modifier.border(1.5.dp, LabelColor, CircleShape) else Modifier)
                             .padding(if (active) 3.dp else 2.dp)
                             .then(swatchModifier)

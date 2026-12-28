@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import com.rawr.camera.ui.palette
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -50,19 +51,26 @@ fun SettingsRoute(
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val haptics = rememberSettingsHaptics()
-    CompositionLocalProvider(LocalSettingsHaptics provides haptics, LocalLensHardware provides lensHardware) {
-        SettingsScreen(
-            state = state,
-            dispatch = controller::dispatch,
-            onExitSettings = onExitSettings,
-            onImportLut = onImportLut,
-            onImportGpuDriver = onImportGpuDriver,
-            onPickSaveDirectory = onPickSaveDirectory,
-            onExportDiagnosticsBundle = onExportDiagnosticsBundle,
-            onExportBackup = onExportBackup,
-            onImportBackup = onImportBackup,
-            onRequestSaveNotificationPermission = onRequestSaveNotificationPermission
-        )
+    val palette = state.values.controlArrangement.palette()
+    CompositionLocalProvider(
+        com.rawr.camera.ui.LocalPalette provides palette,
+        com.rawr.camera.ui.LocalCaptureAccent provides palette.accent,
+        LocalSettingsHaptics provides haptics, LocalLensHardware provides lensHardware
+    ) {
+        com.rawr.camera.ui.CaptureTheme {
+            SettingsScreen(
+                state = state,
+                dispatch = controller::dispatch,
+                onExitSettings = onExitSettings,
+                onImportLut = onImportLut,
+                onImportGpuDriver = onImportGpuDriver,
+                onPickSaveDirectory = onPickSaveDirectory,
+                onExportDiagnosticsBundle = onExportDiagnosticsBundle,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
+                onRequestSaveNotificationPermission = onRequestSaveNotificationPermission
+            )
+        }
     }
 }
 

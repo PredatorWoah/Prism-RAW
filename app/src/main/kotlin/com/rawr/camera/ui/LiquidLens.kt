@@ -109,18 +109,15 @@ half4 main(float2 coord) {
     if (liveMask > 0.001) {
         // 8-tap Golden-Angle Fibonacci Gaussian disc with clear refractive rim taper + 12% sharp core mix.
         float r = max(0.0, blurRadius) * (1.0 - 0.68 * pow(edgeT, 1.5));
-        half3 acc = half3(0.0);
-        float wSum = 0.0;
-        for (int i = 0; i < 8; i++) {
-            float f = (float(i) + 0.5) / 8.0;
-            float rad = sqrt(f) * r;
-            float ang = (float(i) + 0.5) * 2.39996323;
-            float2 off = float2(cos(ang), sin(ang)) * rad;
-            float w = exp(-1.5 * f);
-            acc += sampleClamped(p + off) * w;
-            wSum += w;
-        }
-        half3 blurred = acc / max(wSum, 0.001);
+        // Fixed disc offsets and normalized weights avoid per-fragment trig and exponentials.
+        half3 blurred = sampleClamped(p + float2(0.0905937, 0.2330081) * r) * 0.2200766;
+        blurred += sampleClamped(p + float2(-0.3883184, -0.1915956) * r) * 0.1824499;
+        blurred += sampleClamped(p + float2(0.5367371, -0.1562474) * r) * 0.1512563;
+        blurred += sampleClamped(p + float2(-0.3434044, 0.5653082) * r) * 0.1253959;
+        blurred += sampleClamped(p + float2(-0.1458692, -0.7356780) * r) * 0.1039568;
+        blurred += sampleClamped(p + float2(0.6683029, 0.4907863) * r) * 0.0861832;
+        blurred += sampleClamped(p + float2(-0.8961164, 0.0973420) * r) * 0.0714484;
+        blurred += sampleClamped(p + float2(0.6391484, -0.7273166) * r) * 0.0592328;
         half3 sharp = sampleClamped(p);
         liveRgb = mix(sharp, blurred, 0.88);
 
@@ -146,7 +143,7 @@ half4 main(float2 coord) {
     } else if (materialMode < 1.5) {
         // Creamy translucent smoked drawer/sheet glass with vivid background bleed.
         rgb = mix(half3(luma), rgb, 1.32);
-        rgb = rgb * 0.54 + half3(0.056, 0.060, 0.070) + half3(topLift * 0.8);
+        rgb = rgb * (0.54 - 0.19 * smoothstep(0.32, 0.88, luma)) + half3(0.046, 0.050, 0.060) + half3(topLift * 0.8);
     } else if (materialMode < 2.5) {
         // Smoked chrome dock / top bar glass.
         rgb = mix(half3(luma), rgb, 1.18);

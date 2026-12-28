@@ -270,14 +270,45 @@ CameraProfile probeGlobalX300() {
             if (sensor) inspect(physical, id, sensor.get());
         }
     }
+    std::vector<LensRoute> high;
     for (const auto& raw : x300Routes(candidates)) {
         LensRoute lens;
         lens.lensId = raw.label;
         lens.cameraId = raw.camera;
         lens.physicalCameraId = raw.physical;
         lens.preferredStream = {raw.raw.format, raw.raw.width, raw.raw.height};
-        profile.lenses.push_back(std::move(lens));
+        profile.lenses.push_back(lens);
+        const auto width = x300PhotoWidth(raw);
+        if (!width) continue;
+        const auto chars = characteristics(manager.get(), raw.camera);
+        if (!chars) continue;
+        std::string error;
+        const auto tag = resolveMetadataTagByNameCompat(chars.get(), raw.camera.c_str(), "com.vivo.sensorModeSizeList", &error);
+        if (!tag) continue;
+        const auto modes = entry(chars.get(), *tag);
+        if (!modes || modes->type != ACAMERA_TYPE_INT32) continue;
+        bool found = false;
+        for (uint32_t i = 0; i + 1 < modes->count; i += 2) {
+            if (modes->data.i32[i] == static_cast<int32_t>(width) && modes->data.i32[i + 1] == 6144) found = true;
+        }
+        if (!found) continue;
+        // Same MT6993 request recipe as V2514, but different optics and sizes.
+        // Do not expose a 200 MP RAW stream based on sensor dimensions alone.
+        const auto& recipes = builtInCameraProfile("vivo_x300_pro_v2514").lenses;
+        const auto recipe = std::find_if(recipes.begin(), recipes.end(), [](const auto& r) {
+            return r.lensId == "H1x" && r.vendorGate == "vivoFullSize" && r.photoStream;
+        });
+        if (recipe == recipes.end() || recipe->vendorKeys.empty()) continue;
+        lens.lensId = "H" + lens.lensId;
+        lens.photoStream = geometry::RawStreamPreference{geometry::RawPixelFormat::Raw16, width, 6144};
+        lens.vendorKeys = recipe->vendorKeys;
+        lens.vendorGate = recipe->vendorGate;
+        lens.workarounds = recipe->workarounds;
+        lens.photoBufferCount = 2;
+        lens.mergeFrameLimit = 1;
+        high.push_back(std::move(lens));
     }
+    profile.lenses.insert(profile.lenses.end(), high.begin(), high.end());
     return profile;
 }
 

@@ -93,7 +93,8 @@ internal fun ObsidianControlCenter(
                 Modifier.fillMaxSize().graphicsLayer {
                     alpha = reveal.value
                     translationY = (1f - alpha) * 6.dp.toPx()
-                }.verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id),
+                }.verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id)
+                    .padding(top = 2.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (val tab = tabs[index]) {
@@ -194,12 +195,43 @@ private fun Appearance(c: DrawerContext, undo: ControlArrangement?, rememberUndo
         hintDetail = "Group resolution variants under their physical lens.") { apply(a.copy(groupLenses = it == 0)) }
     SegmentedRow("glow_style", "Glow", GlowStyle.entries.map { it.label }, a.glowStyle.ordinal, true,
         hintDetail = "Select the intensity of the accent around active controls.") { apply(a.copy(glowStyle = GlowStyle.entries[it])) }
-    GlowColorRow(a.glow) { apply(a.copy(glow = it)) }
+    val stops = a.gradient
+    var selectedStop by remember { mutableIntStateOf(0) }
+    val index = selectedStop.coerceIn(0, stops.lastIndex.coerceAtLeast(0))
+    SegmentedRow("accent_mode", "Colors", listOf("Solid", "2 stops", "3 stops"),
+        if (stops.isEmpty()) 0 else stops.size - 1, true,
+        hintDetail = "Use a single accent or choose a color for each end and the center.") { mode ->
+        val start = stops.firstOrNull() ?: a.glow.takeUnless { it == GlowColor.Prism } ?: GlowColor.Violet
+        val end = stops.lastOrNull() ?: if (start == GlowColor.Sky) GlowColor.Rose else GlowColor.Sky
+        selectedStop = 0
+        apply(a.copy(glow = start, gradient = when (mode) {
+            1 -> listOf(start, end)
+            2 -> listOf(start, stops.getOrNull(1)?.takeIf { stops.size == 3 } ?: GlowColor.Rose, end)
+            else -> emptyList()
+        }))
+    }
+    if (stops.isNotEmpty()) {
+        Box(Modifier.fillMaxWidth().height(7.dp).background(prismTrackBrush(), CircleShape))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            stops.forEachIndexed { i, stop ->
+                QuickTile("stop_$i", "${i + 1} · ${stop.label}", Modifier.weight(1f), active = i == index,
+                    hintDetail = "Choose a swatch below to change this color.") { selectedStop = i }
+            }
+        }
+    }
+    GlowColorRow(stops.getOrNull(index) ?: a.glow) { color ->
+        if (stops.isEmpty() || color == GlowColor.Prism) {
+            apply(a.copy(glow = color, gradient = emptyList()))
+        } else {
+            val colors = stops.toMutableList().apply { set(index, color) }.toList()
+            apply(a.copy(glow = colors.first(), gradient = colors))
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuickTile("reset", "Reset", Modifier.weight(1f), hintDetail = "Restore default lens labels, grouping, HUD and colors.") {
             val d = ControlArrangement()
             apply(a.copy(viewfinderHud = d.viewfinderHud, focalLengthLabels = d.focalLengthLabels,
-                groupLenses = d.groupLenses, glow = d.glow, glowStyle = d.glowStyle, minimal = false))
+                groupLenses = d.groupLenses, glow = d.glow, gradient = emptyList(), glowStyle = d.glowStyle, minimal = false))
         }
         QuickTile("undo", "Undo", Modifier.weight(1f), enabled = undo != null, hintDetail = "Reverse your last appearance change.") {
             if (undo != null) {

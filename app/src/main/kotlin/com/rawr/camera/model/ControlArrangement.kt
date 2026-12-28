@@ -200,7 +200,8 @@ data class ControlArrangement(
     val viewfinderHud: Boolean = true,
     /** Show lens rail stops as 35mm-equivalent focal lengths instead of zoom ratios. */
     val focalLengthLabels: Boolean = false,
-    val minimal: Boolean = false
+    val minimal: Boolean = false,
+    val gradient: List<GlowColor> = emptyList()
 ) {
     val exposureStyle: ExposureStyle
         get() = when {
@@ -333,6 +334,7 @@ data class ControlArrangement(
         .put("top", JSONArray(topDrawer.map { it.id }))
         .put("bottom", JSONArray(bottomDrawer.map { it.id }))
         .put("glow", glow.id)
+        .put("gradient", JSONArray(gradient.map { it.id }))
         .put("glowStyle", glowStyle.id)
         .put("groupLenses", groupLenses)
         .put("viewfinderControls", viewfinderControls)
@@ -392,6 +394,10 @@ data class ControlArrangement(
                 ControlArrangement(
                     photo, video, top, bottom,
                     glow = GlowColor.fromId(root.optString("glow")) ?: GlowColor.Prism,
+                    gradient = root.optJSONArray("gradient")?.takeIf { it.length() in 2..3 }?.let { array ->
+                        List(array.length()) { GlowColor.fromId(array.optString(it)) }
+                            .filterNotNull().filterNot { it == GlowColor.Prism }.takeIf { it.size == array.length() }
+                    }.orEmpty(),
                     glowStyle = GlowStyle.fromId(root.optString("glowStyle")) ?: GlowStyle.Soft,
                     groupLenses = root.optBoolean("groupLenses", true),
                     viewfinderControls = root.optBoolean("viewfinderControls", false),

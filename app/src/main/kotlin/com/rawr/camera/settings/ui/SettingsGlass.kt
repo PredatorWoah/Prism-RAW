@@ -85,9 +85,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.rawr.camera.i18n.tr
-import com.rawr.camera.ui.PrismBlue
-import com.rawr.camera.ui.PrismPink
-import com.rawr.camera.ui.PrismViolet
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.ArrowDropDown
 import com.rawr.camera.ui.icons.rounded.Check
@@ -144,8 +141,10 @@ internal fun Modifier.recordSettingsBackdrop(backdrop: SettingsBackdrop?): Modif
  * and directional specular rim + press highlight, with zero per-row backdrop capture so scrolling
  * stays 120 FPS.
  */
+@Composable
 internal fun Modifier.lightweightGlass(
     shape: Shape,
+    palette: com.rawr.camera.ui.AccentPalette = com.rawr.camera.ui.LocalPalette.current,
     fillColor: Color = Color(0xD417181E),
     accentRim: Color? = null,
     prismSelected: Boolean = false,
@@ -162,9 +161,9 @@ internal fun Modifier.lightweightGlass(
             outline,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    PrismViolet.copy(alpha = (0.28f + press * 0.08f) * alphaScale),
-                    PrismPink.copy(alpha = (0.19f + press * 0.06f) * alphaScale),
-                    PrismBlue.copy(alpha = (0.24f + press * 0.07f) * alphaScale)
+                    palette.start.copy(alpha = (0.28f + press * 0.08f) * alphaScale),
+                    palette.middle.copy(alpha = (0.19f + press * 0.06f) * alphaScale),
+                    palette.end.copy(alpha = (0.24f + press * 0.07f) * alphaScale)
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
@@ -191,9 +190,9 @@ internal fun Modifier.lightweightGlass(
             outline,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    PrismViolet.copy(alpha = (0.94f + press * 0.06f).coerceAtMost(1f) * alphaScale),
-                    PrismPink.copy(alpha = 0.82f * alphaScale),
-                    PrismBlue.copy(alpha = (0.90f + press * 0.06f).coerceAtMost(1f) * alphaScale)
+                    palette.start.copy(alpha = (0.94f + press * 0.06f).coerceAtMost(1f) * alphaScale),
+                    palette.middle.copy(alpha = 0.82f * alphaScale),
+                    palette.end.copy(alpha = (0.90f + press * 0.06f).coerceAtMost(1f) * alphaScale)
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
@@ -344,9 +343,9 @@ internal fun IosSwitch(
     )
     val trackBrush = Brush.horizontalGradient(
         colors = listOf(
-            Color(0xFF835CF6).copy(alpha = 0.92f * trackProgress),
-            Color(0xFFE0529D).copy(alpha = 0.86f * trackProgress),
-            Color(0xFF3BA8F6).copy(alpha = 0.92f * trackProgress)
+            com.rawr.camera.ui.LocalPalette.current.start.copy(alpha = 0.92f * trackProgress),
+            com.rawr.camera.ui.LocalPalette.current.middle.copy(alpha = 0.86f * trackProgress),
+            com.rawr.camera.ui.LocalPalette.current.end.copy(alpha = 0.92f * trackProgress)
         )
     )
     val rimBrush = if (checked) {

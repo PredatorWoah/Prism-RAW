@@ -93,6 +93,9 @@ internal fun ObsidianLooks(
             2 -> it.id is RenderProfileSelection.Imported
             else -> true
         }
+    }.let { list ->
+        // Pin favorited looks to the front of the All rail for one-tap access.
+        if (category == 1 && favorites.isNotEmpty()) list.sortedByDescending { it.id.key in favorites } else list
     }
     val accent = CaptureColors.Accent
     val haptics = LocalCaptureHaptics.current

@@ -41,7 +41,7 @@ import com.rawr.camera.BuildConfig
 import com.rawr.camera.settings.ui.GlassButtonTone
 import com.rawr.camera.settings.ui.SettingsGlassButton
 import com.rawr.camera.ui.CaptureMono
-import com.rawr.camera.ui.PrismAccent
+import com.rawr.camera.ui.LocalPalette
 import com.rawr.camera.ui.prismGlassBorderBrush
 import com.rawr.camera.ui.prismGlassFillBrush
 import com.rawr.camera.ui.prismTrackBrush
@@ -161,7 +161,7 @@ internal fun PrismUpdateDialog(
                         fontFamily = CaptureMono,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = PrismAccent
+                        color = LocalPalette.current.accent
                     )
                 }
             }
@@ -233,7 +233,7 @@ internal fun PrismUpdateDialog(
                                 text = "$dlMb$totMb",
                                 fontFamily = CaptureMono,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = PrismAccent
+                                color = LocalPalette.current.accent
                             )
                         }
                         Box(

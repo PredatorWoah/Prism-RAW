@@ -204,6 +204,10 @@ internal class CaptureSettingsSync(
         previewCoordinator.setFlashMode(applied)
     }
 
+    fun updateDigitalZoom(factor: Float) {
+        previewCoordinator.setPhotoDigitalZoom(factor)
+    }
+
     fun updatePreviewCrop(mode: CaptureMode, resolution: VideoResolutionMode) {
         // The recorder's frame (VideoCropRequest); native resolves Open Gate and applies the
         // aspect with the same rule, for the viewfinder and the prewarm.

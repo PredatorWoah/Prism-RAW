@@ -147,6 +147,8 @@ data class CaptureUiState(
     val videoAspect: com.rawr.camera.video.VideoAspect = com.rawr.camera.video.VideoAspect.Native,
     /** Photo aspect ratio; crops the JPEG, never the DNG. */
     val photoAspect: PhotoAspect = PhotoAspect.Native,
+    /** Honest per-lens photo digital zoom crop factor (1.0..20.0); JPEG & live preview only, DNG stays uncropped. */
+    val digitalZoomFactor: Float = 1f,
     val jpegEnabled: Boolean = true,
     val dngEnabled: Boolean = true,
     val grid: GridMode = GridMode.Off,

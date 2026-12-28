@@ -2,12 +2,10 @@ package com.rawr.camera.ui.gallery
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
-import androidx.exifinterface.media.ExifInterface
-import androidx.core.graphics.scale
 import android.net.Uri
 import android.provider.MediaStore
 import android.widget.Toast
@@ -15,236 +13,734 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
-import com.rawr.camera.ui.icons.Icons as CaptureIcons
-import com.rawr.camera.ui.icons.rounded.Tune
-import com.rawr.camera.ui.icons.rounded.Image as GalleryIcon
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import com.rawr.camera.renderer.RendererActivity
-import com.rawr.camera.renderer.library.DngLibrary
-import com.rawr.camera.storage.*
+import com.rawr.camera.storage.CaptureFile
+import com.rawr.camera.storage.GalleryFavoritesStore
+import com.rawr.camera.storage.GalleryMediaStore
+import com.rawr.camera.storage.RawrCaptureMedia
+import com.rawr.camera.storage.groupBursts
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureMono
+import com.rawr.camera.ui.GlassSelectedBorder
+import com.rawr.camera.ui.GlassSelectedFill
 import com.rawr.camera.ui.GlassStyle
+import com.rawr.camera.ui.GlassTileBorder
+import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.glass
 import com.rawr.camera.ui.holdDetail
+import com.rawr.camera.ui.icons.Icons as CaptureIcons
+import com.rawr.camera.ui.icons.rounded.Tune
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
-import kotlin.math.*
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-private data class Review(val bitmap: Bitmap?, val metadata: String, val bins: IntArray, val mp: String)
-
-private fun String.fmt(vararg args: Any) = String.format(Locale.US, this, *args)
-
-private suspend fun loadReview(context: Context, shot: RawrCaptureMedia): Review = withContext(Dispatchers.IO) {
-    val file = shot.preview
-    val resolver = context.contentResolver
-    val bitmap = runCatching {
-        if (file.raw) {
-            val embedded = runCatching { resolver.openInputStream(file.uri)?.use { stream ->
-                val exif = ExifInterface(stream)
-                exif.thumbnailBitmap?.let { image ->
-                    val degrees = when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-                        6 -> 90f
-                        3 -> 180f
-                        8 -> 270f
-                        else -> 0f
-                    }
-                    Bitmap.createBitmap(image, 0, 0, image.width, image.height, android.graphics.Matrix().apply { postRotate(degrees) }, true)
-                }
-            } }.getOrNull()
-            embedded?.takeIf { max(it.width, it.height) >= 1024 }
-                ?: DngLibrary.get(context).thumbnail(file.uri, 1024) ?: embedded
-        }
-        else ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, file.uri)) { decoder, info, _ ->
-            val size = info.size
-            val ratio = min(1f, 2400f / max(size.width, size.height))
-            decoder.setTargetSize(max(1, (size.width * ratio).roundToInt()), max(1, (size.height * ratio).roundToInt()))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-    }.getOrNull()
-    val exif = runCatching { resolver.openInputStream(file.uri)?.use { ExifInterface(it) } }.getOrNull()
-    fun value(key: String) = exif?.getAttributeDouble(key, Double.NaN)?.takeIf { it.isFinite() }
-    val w = file.width.takeIf { it > 0 } ?: value(ExifInterface.TAG_IMAGE_WIDTH)?.toInt() ?: 0
-    val h = file.height.takeIf { it > 0 } ?: value(ExifInterface.TAG_IMAGE_LENGTH)?.toInt() ?: 0
-    val info = listOfNotNull(
-        value(ExifInterface.TAG_FOCAL_LENGTH)?.let { "%.1f mm".fmt(it) },
-        value(ExifInterface.TAG_F_NUMBER)?.let { "f/%.2f".fmt(it).trimEnd('0').trimEnd('.') },
-        value(ExifInterface.TAG_EXPOSURE_TIME)?.takeIf { it > 0 }?.let {
-            if (it < .5) "1/${(1 / it).roundToInt()} s" else "%.2f s".fmt(it)
-        },
-        value("ISOSpeedRatings")?.let { "ISO ${it.toInt()}" },
-        value(ExifInterface.TAG_EXPOSURE_BIAS_VALUE)?.let { "%+.1f EV".fmt(it) }
-    ).joinToString("   ")
-    val model = listOfNotNull(exif?.getAttribute(ExifInterface.TAG_MODEL), exif?.getAttribute("LensModel")).joinToString(" · ")
-    val pixels = if (w > 0 && h > 0) "$w × $h   " else ""
-    val raw = shot.dng
-    val rawPixels = if (raw != null && shot.jpg != null && raw.width > 0 && raw.height > 0)
-        "DNG  ${raw.width} × ${raw.height}" else ""
-    val sensorPixels = if (rawPixels.isNotEmpty()) requireNotNull(raw).let { it.width.toDouble() * it.height } else w.toDouble() * h
-    val bytes = "%.1f MB".fmt(shot.files.sumOf { it.bytes } / 1e6)
-    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(file.time))
-    val bins = IntArray(96)
-    if (bitmap != null) {
-        val sample = bitmap.scale(160, 160)
-        val data = IntArray(160 * 160)
-        sample.getPixels(data, 0, 160, 0, 0, 160, 160)
-        for (pixel in data) {
-            val y = 54 * (pixel shr 16 and 255) + 183 * (pixel shr 8 and 255) + 19 * (pixel and 255)
-            bins[y * bins.size / 65536]++
-        }
-    }
-    Review(bitmap, listOf(model, info, rawPixels, (if (rawPixels.isNotEmpty()) "JPG  " else "") + pixels + bytes, date, file.name).filter { it.isNotBlank() }.joinToString("\n"),
-        bins, if (sensorPixels == 0.0) "" else "%.1f MP · ".fmt(sensorPixels / 1e6))
+private enum class GalleryFilter(val label: String) {
+    All("All"),
+    Favorites("Favorites"),
+    Raw("RAW")
 }
 
 @Composable
-internal fun GalleryReviewSheet(latest: Uri?, changed: () -> Unit, close: () -> Unit) {
+internal fun GalleryReviewSheet(
+    latest: Uri?,
+    thumbnailBounds: Rect? = null,
+    changed: () -> Unit,
+    close: () -> Unit
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalCaptureHaptics.current
+    val favoritesStore = remember(context) { GalleryFavoritesStore(context) }
+    val viewerPrefs = remember(context) { context.getSharedPreferences("gallery_viewer_prefs", Context.MODE_PRIVATE) }
+
     var revision by remember { mutableIntStateOf(0) }
-    var entries by remember { mutableStateOf<List<RawrCaptureMedia>?>(null) }
-    var info by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<RawrCaptureMedia?>(null) }
+    var rawEntries by remember { mutableStateOf<List<RawrCaptureMedia>?>(null) }
+    var favorites by remember { mutableStateOf(favoritesStore.load()) }
+    var filter by remember { mutableStateOf(GalleryFilter.All) }
+    var showFilmstrip by remember { mutableStateOf(viewerPrefs.getBoolean("show_filmstrip", true)) }
+    var showRawVersion by remember { mutableStateOf(false) }
+    var holdCompareAlt by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
-    val items = entries.orEmpty()
-    val pager = rememberPagerState { items.size }
-    val shot = items.getOrNull(pager.currentPage)
+    var moreOpen by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<RawrCaptureMedia?>(null) }
+    var expandedBurst by remember { mutableStateOf<RawrCaptureMedia?>(null) }
+    var zoomed by remember { mutableStateOf(false) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // Shared-element entry/exit progress (0 = at thumbnail, 1 = fullscreen viewer)
+    val openProgress = remember { Animatable(if (thumbnailBounds != null) 0f else 1f) }
+    // Swipe-up Info Sheet progress (0 = fullscreen photo, 1 = photo resized top + info sheet open)
+    val infoProgress = remember { Animatable(0f) }
+    // Interactive swipe-down dismiss state (pixels + horizontal drift)
+    val dismissDragY = remember { Animatable(0f) }
+    val dismissDragX = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    val items = remember(rawEntries, favorites, filter) {
+        val base = rawEntries.orEmpty()
+        when (filter) {
+            GalleryFilter.All -> base
+            GalleryFilter.Favorites -> base.filter { GalleryFavoritesStore.keyOf(it) in favorites }
+            GalleryFilter.Raw -> base.filter { it.dng != null }
+        }
+    }
+
+    val pager = rememberPagerState(pageCount = { items.size })
+    val activeEntry = items.getOrNull(pager.currentPage)
+    val activeBurstItems = expandedBurst?.burstItems?.takeIf { it.isNotEmpty() }
+    val activeShot = activeBurstItems?.firstOrNull() ?: activeEntry
+    val effectiveRaw = if (holdCompareAlt) !showRawVersion else showRawVersion
+
+    // Clear large decoded caches when leaving gallery to keep camera memory lean.
+    DisposableEffect(Unit) {
+        onDispose { GalleryImageCache.clear() }
+    }
+
+    LaunchedEffect(Unit) {
+        if (thumbnailBounds != null) {
+            openProgress.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 520f))
+        }
+    }
+
+    LaunchedEffect(revision, latest) {
+        rawEntries = withContext(Dispatchers.IO) {
+            runCatching {
+                val list = GalleryMediaStore(context).queryRecentRawrCaptures(80)
+                val grouped = groupBursts(list)
+                if (grouped.isNotEmpty() || latest == null) {
+                    grouped
+                } else {
+                    val isRaw = GalleryMediaStore(context).isDng(latest)
+                    context.contentResolver.query(latest, arrayOf("_display_name", "_size", "date_added"), null, null, null)?.use {
+                        if (!it.moveToFirst()) return@use emptyList()
+                        val f = CaptureFile(latest, "", it.getString(0), it.getLong(1), it.getLong(2) * 1000)
+                        listOf(if (isRaw) RawrCaptureMedia(null, f) else RawrCaptureMedia(f, null))
+                    }.orEmpty()
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    // Prefetch adjacent previews & filmstrip thumbs cleanly inside LRU budget.
+    LaunchedEffect(pager.currentPage, items) {
+        showRawVersion = false
+        holdCompareAlt = false
+        expandedBurst = null
+        val cur = pager.currentPage
+        listOf(cur - 1, cur + 1).mapNotNull { items.getOrNull(it) }.forEach { neighbor ->
+            launch(Dispatchers.IO) { GalleryImageCache.loadPreview(context, neighbor.preview, 1800) }
+        }
+        ((cur - 4)..(cur + 4)).mapNotNull { items.getOrNull(it) }.forEach { near ->
+            launch(Dispatchers.IO) { GalleryImageCache.loadThumb(context, near.preview, 140) }
+        }
+    }
+
+    fun animateClose() {
+        if (closing) return
+        closing = true
+        scope.launch {
+            if (infoProgress.value > 0.01f) {
+                infoProgress.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = 620f))
+            }
+            if (thumbnailBounds != null) {
+                openProgress.animateTo(0f, spring(dampingRatio = 0.90f, stiffness = 640f))
+            }
+            close()
+        }
+    }
+
+    fun toggleInfo(open: Boolean = infoProgress.value < 0.5f) {
+        scope.launch {
+            haptics.selection()
+            infoProgress.animateTo(
+                if (open) 1f else 0f,
+                spring(dampingRatio = 0.86f, stiffness = 480f)
+            )
+        }
+    }
+
+    BackHandler {
+        when {
+            moreOpen -> moreOpen = false
+            expandedBurst != null -> expandedBurst = null
+            infoProgress.value > 0.1f -> toggleInfo(false)
+            else -> animateClose()
+        }
+    }
+
     val deletion = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) {
             revision++
             changed()
         }
     }
-    LaunchedEffect(revision, latest) {
-        entries = withContext(Dispatchers.IO) {
-            runCatching {
-                val list = GalleryMediaStore(context).queryRecentRawrCaptures()
-                if (list.isNotEmpty() || latest == null) {
-                    list
-                } else {
-                    val raw = GalleryMediaStore(context).isDng(latest)
-                    context.contentResolver.query(latest, arrayOf("_display_name", "_size", "date_added"), null, null, null)?.use {
-                        if (!it.moveToFirst()) return@use emptyList()
-                        val f = CaptureFile(latest, "", it.getString(0), it.getLong(1), it.getLong(2) * 1000)
-                        listOf(if (raw) RawrCaptureMedia(null, f) else RawrCaptureMedia(f, null))
-                    }.orEmpty()
-                }
-            }.getOrDefault(emptyList())
-        }
-    }
-    BackHandler { if (info) info = false else close() }
+
     fun safely(action: () -> Unit) {
         runCatching { action() }.onFailure { Toast.makeText(context, "Could not open this action", Toast.LENGTH_SHORT).show() }
     }
+
+    fun openRextone(target: RawrCaptureMedia) {
+        target.dng?.let { dng ->
+            safely {
+                context.startActivity(
+                    Intent(context, RendererActivity::class.java)
+                        .setAction(Intent.ACTION_VIEW)
+                        .setDataAndType(dng.uri, "image/x-adobe-dng")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                )
+            }
+        }
+    }
+
+    fun openEditor(target: RawrCaptureMedia) {
+        val uri = (if (effectiveRaw) target.dng else target.jpg)?.uri ?: target.preview.uri
+        safely {
+            context.startActivity(
+                Intent(Intent.ACTION_EDIT)
+                    .setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        }
+    }
+
     pendingDelete?.let { target ->
         DeleteConfirmation(target, cancel = { pendingDelete = null }) {
             pendingDelete = null
-            // Some Android builds skip their own prompt for app-owned photos.
-            if (target == shot) safely {
+            safely {
                 val request = MediaStore.createDeleteRequest(context.contentResolver, target.files.map { it.uri })
                 deletion.launch(IntentSenderRequest.Builder(request).build())
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("gallery_review")
-        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }) {
-        if (items.isEmpty()) Text(if (entries == null) "Loading…" else "No recent captures", Modifier.align(Alignment.Center), color = Color.White)
-        var mp by remember { mutableStateOf("") }
-        HorizontalPager(pager, Modifier.fillMaxSize().testTag("gallery_pages"), key = { items[it].preview.uri.toString() }) { index ->
-            val entry = items[index]
-            val review by produceState<Review?>(null, entry) { value = loadReview(context, entry) }
-            val current = review
-            LaunchedEffect(current, shot) { if (shot == entry) mp = current?.mp.orEmpty() }
-            Box(Modifier.fillMaxSize()) {
-                val bitmap = current?.bitmap
-                if (bitmap != null) ReviewImage(bitmap, entry.preview, close) { chrome = !chrome }
-                else if (current != null) Text("Preview unavailable", Modifier.align(Alignment.Center), color = Color.White)
-                if (chrome && info && current != null) {
-                    Column(Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth()
-                        .glass(RoundedCornerShape(24.dp), style = GlassStyle.Frosted, dock = true)
-                        .testTag("gallery_exif").padding(16.dp)) {
-                        Text(current.metadata, color = Color.White, fontSize = 13.sp, lineHeight = 20.sp)
-                        Canvas(Modifier.fillMaxWidth().height(84.dp).padding(top = 10.dp)
-                            .holdDetail("Luminance", "Distribution of brightness in the displayed preview, from shadows to highlights.")) {
-                            val step = size.width / current.bins.size
-                            val peak = sqrt(current.bins.max().coerceAtLeast(1).toFloat())
-                            current.bins.forEachIndexed { i, count ->
-                                val h = size.height * sqrt(count.toFloat()) / peak
-                                drawRect(Color.White.copy(.85f), Offset(step * i, size.height - h), Size(step, h))
-                            }
+
+    // Active metadata parsed asynchronously for top bar + swipe-up info sheet.
+    val activeFile = activeShot?.let { if (effectiveRaw && it.dng != null) it.dng else it.preview }
+    val activePreviewBitmap by produceState<Bitmap?>(activeFile?.let(GalleryImageCache::peekPreview), activeFile) {
+        value = if (activeFile != null) GalleryImageCache.loadPreview(context, activeFile, 2200) else null
+    }
+    val activeMeta by produceState<GalleryMetadata?>(null, activeShot?.id, activePreviewBitmap != null) {
+        value = if (activeShot != null) GalleryMetadataParser.parse(context, activeShot, activePreviewBitmap) else null
+    }
+
+    val openP = openProgress.value
+    val infoP = infoProgress.value
+    val dismissFrac = (dismissDragY.value / 520f).coerceIn(0f, 1f)
+    val backdropAlpha = (openP * (1f - dismissFrac * 0.72f)).coerceIn(0f, 1f)
+    val chromeAlpha = ((if (chrome) 1f else 0f) * openP * (1f - dismissFrac * 1.4f)).coerceIn(0f, 1f)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportSize = it }
+            .testTag("gallery_review")
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
+    ) {
+        // Backdrop scrim that fades cleanly with shared-element transition & swipe-down dismiss.
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backdropAlpha)))
+
+        // Main photo stage transformed smoothly for:
+        //  (a) thumbnail shared-element entry/exit
+        //  (b) interactive swipe-down dismiss
+        //  (c) swipe-up info sheet smoothly repositioning/scaling photo into upper ~42%
+        val stageModifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height.coerceAtLeast(1f)
+                // Shared-element interpolation from camera thumbnail rect
+                if (thumbnailBounds != null && openP < 0.999f) {
+                    val tCx = thumbnailBounds.center.x
+                    val tCy = thumbnailBounds.center.y
+                    val targetScale = max(thumbnailBounds.width / w, thumbnailBounds.height / h).coerceIn(0.05f, 1f)
+                    val s = targetScale + (1f - targetScale) * openP
+                    scaleX = s
+                    scaleY = s
+                    translationX = (tCx - w * 0.5f) * (1f - openP)
+                    translationY = (tCy - h * 0.5f) * (1f - openP)
+                    shape = RoundedCornerShape(((1f - openP) * 28f).dp)
+                    clip = true
+                } else {
+                    // Swipe-down dismiss + Swipe-up info sheet resize
+                    val dScale = 1f - dismissFrac * 0.28f
+                    val iScale = 1f - infoP * 0.50f
+                    val s = dScale * iScale
+                    scaleX = s
+                    scaleY = s
+                    translationX = dismissDragX.value
+                    translationY = dismissDragY.value - infoP * (h * 0.29f)
+                    transformOrigin = TransformOrigin(0.5f, 0.44f)
+                    if (dismissFrac > 0.01f) {
+                        shape = RoundedCornerShape((dismissFrac * 24f).dp)
+                        clip = true
+                    }
+                }
+            }
+
+        Box(stageModifier) {
+            if (items.isEmpty()) {
+                val msg = when {
+                    rawEntries == null -> "Loading…"
+                    filter == GalleryFilter.Favorites -> "No favorite captures yet"
+                    filter == GalleryFilter.Raw -> "No RAW captures found"
+                    else -> "No recent captures"
+                }
+                Text(msg, Modifier.align(Alignment.Center), color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp)
+            } else {
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxSize().testTag("gallery_pages"),
+                    userScrollEnabled = !zoomed && infoP < 0.05f,
+                    key = { items[it].id }
+                ) { index ->
+                    val entry = items[index]
+                    val fileToShow = if (entry == activeEntry && effectiveRaw && entry.dng != null) entry.dng else entry.preview
+                    val bmp by produceState<Bitmap?>(GalleryImageCache.peekPreview(fileToShow), fileToShow) {
+                        value = GalleryImageCache.loadPreview(context, fileToShow, 2200)
+                    }
+                    val image = bmp
+                    if (image != null) {
+                        InteractivePhotoViewport(
+                            bitmap = image,
+                            file = fileToShow,
+                            infoProgress = infoProgress,
+                            dismissY = dismissDragY,
+                            dismissX = dismissDragX,
+                            onZoomChanged = { if (index == pager.currentPage) zoomed = it },
+                            onSingleTap = {
+                                if (infoProgress.value > 0.1f) toggleInfo(false)
+                                else chrome = !chrome
+                            },
+                            onDismiss = ::animateClose
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Loading preview…", color = Color.White.copy(alpha = 0.50f), fontSize = 13.sp)
                         }
                     }
                 }
             }
         }
-        if (chrome) {
-            Row(Modifier.align(Alignment.TopCenter).padding(10.dp).fillMaxWidth()
-                .glass(CircleShape, style = GlassStyle.Frosted, dock = true).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                Tool("Back", Icons.AutoMirrored.Rounded.ArrowBack, "Return to the viewfinder.", close)
-                if (shot != null) {
-                    val uri = shot.preview.uri
-                    Text((mp + shot.format).replace(" · ", "\n"), color = Color.White, fontSize = 11.sp,
-                        lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.weight(1f).clip(CircleShape).background(Color.White.copy(.1f))
-                            .holdDetail("Format", "Paired RAW and JPEG files share one gallery page.")
-                            .clickable { info = !info }.padding(vertical = 5.dp))
-                    Tool("Info", Icons.Rounded.Info, "Show exposure details and the luminance histogram.") { info = !info }
-                    shot.dng?.let { dng ->
-                        Tool("Rextone", CaptureIcons.Rounded.Tune, "Open this RAW file in the renderer.") {
-                            safely { context.startActivity(Intent(context, RendererActivity::class.java)
-                                .setAction(Intent.ACTION_VIEW).setDataAndType(dng.uri, "image/x-adobe-dng")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                        }
+
+        // Swipe-up OriginOS-style frosted dark Titanium Info Sheet
+        if (infoP > 0.005f && activeMeta != null && activeShot != null) {
+            val sheetMaxHeight = with(LocalDensity.current) {
+                (viewportSize.height * 0.58f).toDp().coerceAtLeast(320.dp)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(sheetMaxHeight)
+                    .graphicsLayer {
+                        translationY = (1f - infoP) * size.height
+                        alpha = (infoP * 1.4f).coerceIn(0f, 1f)
                     }
-                    Tool("Share", Icons.Rounded.Share, "Choose where to send this capture and its paired files.") {
-                        safely {
-                            val uris = ArrayList(shot.files.map { it.uri })
-                            val send = Intent(if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
-                                type = "image/*"
-                                if (uris.size > 1) putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                                else putExtra(Intent.EXTRA_STREAM, uri)
-                                clipData = ClipData.newRawUri("Capture", uri).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .pointerInput(Unit) {
+                        // Swipe down on the info sheet header/body to collapse smoothly
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var dy = 0f
+                            val vt = VelocityTracker()
+                            var tracking = false
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val delta = ch.position.y - down.position.y
+                                vt.addPosition(ch.uptimeMillis, ch.position)
+                                if (ch.position.y < 120.dp.toPx() && delta > viewConfiguration.touchSlop) {
+                                    tracking = true
+                                }
+                                if (tracking) {
+                                    dy = delta.coerceAtLeast(0f)
+                                    val next = (1f - dy / size.height.toFloat()).coerceIn(0f, 1f)
+                                    scope.launch { infoProgress.snapTo(next) }
+                                    ch.consume()
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (tracking) {
+                                val vy = vt.calculateVelocity().y
+                                toggleInfo(open = vy < 700f && infoProgress.value > 0.65f)
                             }
-                            context.startActivity(Intent.createChooser(send, "Share capture"))
                         }
                     }
-                    Tool("Delete", Icons.Rounded.Delete, "Review the files before requesting deletion.") {
-                        pendingDelete = shot
+            ) {
+                GalleryInfoSheet(
+                    metadata = activeMeta!!,
+                    showRawVersion = effectiveRaw,
+                    hasDng = activeShot.dng != null,
+                    onOpenRextone = { openRextone(activeShot) },
+                    onEdit = { openEditor(activeShot) },
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                )
+            }
+        }
+
+        // Top Bar (Titanium Liquid Glass, OriginOS-inspired)
+        if (chromeAlpha > 0.01f && infoP < 0.7f) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .graphicsLayer { alpha = chromeAlpha * (1f - infoP * 1.4f).coerceIn(0f, 1f) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassCircleIcon(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        desc = "Back",
+                        tag = "gallery_Back",
+                        hint = "Return to the camera viewfinder.",
+                        onClick = ::animateClose
+                    )
+                    Column {
+                        Text(
+                            text = activeMeta?.relativeDay ?: "Gallery",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        activeMeta?.timeLabel?.let { time ->
+                            Text(
+                                text = time + (if (filter != GalleryFilter.All) " · ${filter.label}" else ""),
+                                color = Color.White.copy(alpha = 0.68f),
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    Tool("Gallery", CaptureIcons.Rounded.GalleryIcon, "Open this image with another gallery app.") {
-                        safely { context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                }
+
+                if (activeShot != null) {
+                    Row(
+                        modifier = Modifier
+                            .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 6.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (activeShot.isPaired) {
+                            // Single tap switches RAW/JPG; hold temporarily flips to compare!
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (effectiveRaw) Modifier
+                                            .background(GlassSelectedFill, CircleShape)
+                                            .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                                        else Modifier.background(Color.White.copy(alpha = 0.12f), CircleShape)
+                                    )
+                                    .testTag("gallery_format_toggle")
+                                    .pointerInput(activeShot.id) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                haptics.selection()
+                                                showRawVersion = !showRawVersion
+                                            },
+                                            onLongPress = {
+                                                haptics.longPress()
+                                                holdCompareAlt = true
+                                            },
+                                            onPress = {
+                                                tryAwaitRelease()
+                                                holdCompareAlt = false
+                                            }
+                                        )
+                                    }
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (effectiveRaw) "RAW" else "JPG",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = CaptureMono
+                                )
+                            }
+                        } else if (activeShot.isRawOnly) {
+                            Text(
+                                text = "RAW",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CaptureMono,
+                                modifier = Modifier
+                                    .background(GlassSelectedFill, CircleShape)
+                                    .border(0.8.dp, GlassSelectedBorder, CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        val favKey = GalleryFavoritesStore.keyOf(activeShot)
+                        val isFav = favKey in favorites
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .testTag("gallery_favorite")
+                                .holdDetail("Favorite", "Mark or unmark this capture as a favorite.")
+                                .clickable {
+                                    haptics.detent()
+                                    favorites = favoritesStore.toggle(favKey, favorites)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                "Favorite",
+                                tint = if (isFav) Color(0xFFFF6B93) else Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .testTag("gallery_Info")
+                                .holdDetail("Info", "Swipe up or tap for full EXIF, RGB histogram & file specs.")
+                                .clickable { toggleInfo(true) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Info, "Info", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Filmstrip + OriginOS-style Floating Action Dock
+        if (chromeAlpha > 0.01f && infoP < 0.25f && !zoomed && activeShot != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp)
+                    .graphicsLayer { alpha = chromeAlpha * (1f - infoP * 4f).coerceIn(0f, 1f) },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AnimatedVisibility(visible = showFilmstrip && items.size > 1, enter = fadeIn(), exit = fadeOut()) {
+                    GalleryFilmstrip(
+                        items = items,
+                        currentIndex = pager.currentPage,
+                        onSelect = { idx ->
+                            scope.launch { pager.animateScrollToPage(idx) }
+                        }
+                    )
+                }
+
+                // Floating Dock: [Share]  [Rextone · Edit · Delete]  [More]
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    GlassCircleIcon(
+                        icon = Icons.Rounded.Share,
+                        desc = "Share",
+                        tag = "gallery_Share",
+                        hint = "Share this capture and its paired files.",
+                        onClick = {
+                            safely {
+                                val uris = ArrayList(activeShot.files.map { it.uri })
+                                val send = Intent(if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+                                    type = "image/*"
+                                    if (uris.size > 1) putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                                    else putExtra(Intent.EXTRA_STREAM, uris.first())
+                                    clipData = ClipData.newRawUri("Capture", uris.first()).apply {
+                                        uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                                    }
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share capture"))
+                            }
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 6.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (activeShot.dng != null) {
+                            DockIcon(CaptureIcons.Rounded.Tune, "Rextone", "gallery_Rextone", "Develop RAW in Rextone Lab.") {
+                                openRextone(activeShot)
+                            }
+                        }
+                        DockIcon(Icons.Rounded.Edit, "Edit", "gallery_Edit", "Open in photo editor.") {
+                            openEditor(activeShot)
+                        }
+                        DockIcon(Icons.Rounded.Delete, "Delete", "gallery_Delete", "Review affected files before deleting.") {
+                            pendingDelete = activeShot
+                        }
+                    }
+
+                    Box {
+                        GlassCircleIcon(
+                            icon = Icons.Rounded.MoreVert,
+                            desc = "More",
+                            tag = "gallery_More",
+                            hint = "System gallery, copy EXIF, filmstrip toggle, and filters.",
+                            onClick = { moreOpen = true }
+                        )
+                        DropdownMenu(
+                            expanded = moreOpen,
+                            onDismissRequest = { moreOpen = false },
+                            modifier = Modifier.background(Color(0xF017181E))
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Open in System Gallery", color = Color.White) },
+                                onClick = {
+                                    moreOpen = false
+                                    val uri = activeFile?.uri ?: activeShot.preview.uri
+                                    safely {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW)
+                                                .setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
+                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        )
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Copy Metadata", color = Color.White) },
+                                onClick = {
+                                    moreOpen = false
+                                    activeMeta?.let { meta ->
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Prism EXIF", meta.formatClipboardSummary()))
+                                        Toast.makeText(context, "Metadata copied", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (showFilmstrip) "Hide Filmstrip" else "Show Filmstrip", color = Color.White) },
+                                onClick = {
+                                    moreOpen = false
+                                    showFilmstrip = !showFilmstrip
+                                    viewerPrefs.edit { putBoolean("show_filmstrip", showFilmstrip) }
+                                }
+                            )
+                            GalleryFilter.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "Filter: ${option.label}" + if (filter == option) "  ✓" else "",
+                                            color = if (filter == option) CaptureColors.Accent else Color.White
+                                        )
+                                    },
+                                    onClick = {
+                                        moreOpen = false
+                                        filter = option
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -253,88 +749,226 @@ internal fun GalleryReviewSheet(latest: Uri?, changed: () -> Unit, close: () -> 
 }
 
 @Composable
-private fun Tool(name: String, icon: ImageVector, hint: String, click: () -> Unit) {
-    Box(Modifier.size(40.dp, 48.dp).testTag("gallery_$name").holdDetail(name, hint)
-        .clickable(onClick = click), contentAlignment = Alignment.Center) {
-        Icon(icon, name, tint = Color.White, modifier = Modifier.size(20.dp))
+private fun GlassCircleIcon(
+    icon: ImageVector,
+    desc: String,
+    tag: String,
+    hint: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 6.dp)
+            .clip(CircleShape)
+            .testTag(tag)
+            .holdDetail(desc, hint)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }
 
 @Composable
-private fun ReviewImage(bitmap: Bitmap, file: CaptureFile, close: () -> Unit, toggle: () -> Unit) {
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun DockIcon(
+    icon: ImageVector,
+    desc: String,
+    tag: String,
+    hint: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(46.dp, 42.dp)
+            .clip(CircleShape)
+            .testTag(tag)
+            .holdDetail(desc, hint)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun InteractivePhotoViewport(
+    bitmap: Bitmap,
+    file: CaptureFile,
+    infoProgress: Animatable<Float, *>,
+    dismissY: Animatable<Float, *>,
+    dismissX: Animatable<Float, *>,
+    onZoomChanged: (Boolean) -> Unit,
+    onSingleTap: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
-    var viewport by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    // Decode only the visible pixels after a gesture settles. A full 50 MP
-    // ARGB bitmap would consume about 200 MB and can exceed the canvas limit.
+    val scope = rememberCoroutineScope()
+    val zoomAnim = remember { Animatable(1f) }
+    val panX = remember { Animatable(0f) }
+    val panY = remember { Animatable(0f) }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val latestOnZoomChanged by rememberUpdatedState(onZoomChanged)
+    val latestOnSingleTap by rememberUpdatedState(onSingleTap)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
+    val zoom = zoomAnim.value
+    val offset = Offset(panX.value, panY.value)
+
+    LaunchedEffect(zoom > 1.02f) {
+        latestOnZoomChanged(zoom > 1.02f)
+    }
+
+    // Progressive crisp region decoding for JPEG zoomed > 1.25x
     val region = remember(zoom, offset, viewport, file) {
-        if (file.raw || zoom <= 1f || viewport.width == 0) null
+        if (file.raw || zoom <= 1.25f || viewport.width == 0) null
         else visibleRegion(file, viewport, offset, zoom)
     }
-    val detail by produceState<Pair<Region, Bitmap>?>(null, region, file) {
+    val detailTile by produceState<Pair<Region, Bitmap>?>(null, region, file) {
         value = null
         if (region != null) {
-            kotlinx.coroutines.delay(110)
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val source = ImageDecoder.createSource(context.contentResolver, file.uri)
-                    region to ImageDecoder.decodeBitmap(source) { decoder, image, _ ->
-                        val crop = android.graphics.Rect(region.crop)
-                        require(crop.intersect(0, 0, image.size.width, image.size.height))
-                        decoder.setCrop(crop)
-                    }
-                }.getOrNull()
-            }
+            delay(75)
+            val decoded = GalleryImageCache.decodeRegion(context, file, region.crop, region.sampleSize)
+            if (decoded != null) value = region to decoded
         }
     }
-    Box(Modifier.fillMaxSize().testTag("gallery_photo").onSizeChanged { viewport = it }
-        .pointerInput(bitmap) {
-            detectTapGestures(onTap = { toggle() }, onDoubleTap = { point ->
-                val fit = min(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
-                val ratio = if (file.raw) 1f else max(file.width, file.height).toFloat() / max(bitmap.width, bitmap.height)
-                zoom = if (zoom > 1f) 1f else (ratio.coerceAtLeast(1f) / fit).coerceIn(1f, 8f)
-                offset = constrain((point - Offset(size.width / 2f, size.height / 2f)) * (1f - zoom), bitmap, zoom, size.width, size.height)
-            })
-        }.pointerInput(bitmap) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var transforming = false
-                var dismiss = false
-                var dy = 0f
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val d = event.changes.first()
-                    val delta = d.position - down.position
-                    if (event.changes.size > 1 || (zoom > 1f && delta.getDistance() > viewConfiguration.touchSlop)) {
-                        transforming = true
-                    }
-                    if (transforming) {
-                        val old = zoom
-                        zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
-                        val center = event.calculateCentroid(useCurrent = false)
-                        if (center != Offset.Unspecified) {
-                            val focus = center - Offset(size.width / 2f, size.height / 2f)
-                            offset = constrain(focus + (offset - focus) * (zoom / old) + event.calculatePan(), bitmap, zoom, size.width, size.height)
+
+    val decay = remember { exponentialDecay<Float>(frictionMultiplier = 1.6f) }
+
+    fun maxBounds(z: Float): Pair<Float, Float> {
+        if (viewport.width == 0 || viewport.height == 0) return 0f to 0f
+        val fit = min(viewport.width.toFloat() / bitmap.width, viewport.height.toFloat() / bitmap.height) * z
+        return max(0f, (bitmap.width * fit - viewport.width) * 0.5f) to
+            max(0f, (bitmap.height * fit - viewport.height) * 0.5f)
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .testTag("gallery_photo")
+            .onSizeChanged { viewport = it }
+            .pointerInput(bitmap, file.uri) {
+                detectTapGestures(
+                    onTap = { latestOnSingleTap() },
+                    onDoubleTap = { point ->
+                        scope.launch {
+                            if (zoomAnim.value > 1.05f) {
+                                launch { zoomAnim.animateTo(1f, spring(0.84f, 520f)) }
+                                launch { panX.animateTo(0f, spring(0.84f, 520f)) }
+                                launch { panY.animateTo(0f, spring(0.84f, 520f)) }
+                            } else {
+                                val fit = min(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
+                                val ratio = if (file.raw) 2f else max(file.width, file.height).toFloat() / max(bitmap.width, bitmap.height)
+                                val targetZ = (ratio.coerceAtLeast(1.8f) / fit).coerceIn(2f, 8f)
+                                val focus = point - Offset(size.width * 0.5f, size.height * 0.5f)
+                                val (mx, my) = maxBounds(targetZ)
+                                val tx = (focus.x * (1f - targetZ)).coerceIn(-mx, mx)
+                                val ty = (focus.y * (1f - targetZ)).coerceIn(-my, my)
+                                launch { zoomAnim.animateTo(targetZ, spring(0.84f, 480f)) }
+                                launch { panX.animateTo(tx, spring(0.84f, 480f)) }
+                                launch { panY.animateTo(ty, spring(0.84f, 480f)) }
+                            }
                         }
-                        event.changes.forEach { it.consume() }
-                    } else if (dismiss || (delta.y > viewConfiguration.touchSlop && delta.y > abs(delta.x) * 1.4f)) {
-                        dismiss = true
-                        dy = delta.y
-                        d.consume()
-                    } else if (abs(delta.x) > viewConfiguration.touchSlop) break
-                } while (event.changes.any { it.pressed })
-                if (!transforming && dismiss && dy > 86.dp.toPx()) close()
+                    }
+                )
             }
-        }) {
-        Image(bitmap.asImageBitmap(), "Capture preview",
-            Modifier.fillMaxSize().graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
-                translationX = offset.x
-                translationY = offset.y
-            })
-        detail?.takeIf { it.first == region }?.let { (area, tile) ->
+            .pointerInput(bitmap, file.uri) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val vt = VelocityTracker()
+                    var mode = 0 // 0=undecided, 1=zoom/pan, 2=vertical-info, 3=vertical-dismiss
+                    val startInfo = infoProgress.value
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val primary = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull() ?: break
+                        vt.addPosition(primary.uptimeMillis, primary.position)
+                        val delta = primary.position - down.position
+
+                        if (mode == 0) {
+                            when {
+                                event.changes.size >= 2 || (zoomAnim.value > 1.02f && delta.getDistance() > viewConfiguration.touchSlop) -> mode = 1
+                                abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) > abs(delta.x) * 1.25f -> {
+                                    mode = if (startInfo > 0.05f || delta.y < 0f) 2 else 3
+                                }
+                                abs(delta.x) > viewConfiguration.touchSlop && zoomAnim.value <= 1.02f -> break
+                            }
+                        }
+
+                        when (mode) {
+                            1 -> {
+                                val oldZ = zoomAnim.value
+                                val nextZ = (oldZ * event.calculateZoom()).coerceIn(1f, 8f)
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                val pan = event.calculatePan()
+                                val (mx, my) = maxBounds(nextZ)
+                                val focus = if (centroid != Offset.Unspecified) centroid - Offset(size.width * 0.5f, size.height * 0.5f) else Offset.Zero
+                                val nx = (focus.x + (panX.value - focus.x) * (nextZ / oldZ) + pan.x).coerceIn(-mx, mx)
+                                val ny = (focus.y + (panY.value - focus.y) * (nextZ / oldZ) + pan.y).coerceIn(-my, my)
+                                scope.launch {
+                                    zoomAnim.snapTo(nextZ)
+                                    panX.snapTo(nx)
+                                    panY.snapTo(ny)
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                            2 -> {
+                                val next = (startInfo - delta.y / (size.height * 0.48f)).coerceIn(0f, 1f)
+                                scope.launch { infoProgress.snapTo(next) }
+                                primary.consume()
+                            }
+                            3 -> {
+                                scope.launch {
+                                    dismissY.snapTo(delta.y.coerceAtLeast(0f))
+                                    dismissX.snapTo(delta.x * 0.45f)
+                                }
+                                primary.consume()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+
+                    val vel = vt.calculateVelocity()
+                    when (mode) {
+                        1 -> {
+                            val (mx, my) = maxBounds(zoomAnim.value)
+                            scope.launch {
+                                panX.updateBounds(-mx, mx)
+                                panY.updateBounds(-my, my)
+                                launch { panX.animateDecay(vel.x, decay) }
+                                launch { panY.animateDecay(vel.y, decay) }
+                            }
+                        }
+                        2 -> {
+                            val open = vel.y < -600f || (vel.y < 600f && infoProgress.value > 0.35f)
+                            scope.launch { infoProgress.animateTo(if (open) 1f else 0f, spring(0.86f, 480f)) }
+                        }
+                        3 -> {
+                            if (dismissY.value > 110.dp.toPx() || vel.y > 1200f) {
+                                latestOnDismiss()
+                            } else {
+                                scope.launch {
+                                    launch { dismissY.animateTo(0f, spring(0.82f, 520f)) }
+                                    launch { dismissX.animateTo(0f, spring(0.82f, 520f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = "Capture preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = offset.x
+                    translationY = offset.y
+                }
+        )
+        detailTile?.takeIf { it.first == region }?.let { (area, tile) ->
             Canvas(Modifier.fillMaxSize()) {
                 drawImage(tile.asImageBitmap(), dstOffset = area.origin, dstSize = area.size)
             }
@@ -342,7 +976,7 @@ private fun ReviewImage(bitmap: Bitmap, file: CaptureFile, close: () -> Unit, to
     }
 }
 
-private data class Region(val crop: android.graphics.Rect, val origin: IntOffset, val size: IntSize)
+private data class Region(val crop: android.graphics.Rect, val origin: IntOffset, val size: IntSize, val sampleSize: Int)
 
 private fun visibleRegion(file: CaptureFile, viewport: IntSize, offset: Offset, zoom: Float): Region? {
     val quarterTurn = file.rotation % 180 != 0
@@ -350,43 +984,116 @@ private fun visibleRegion(file: CaptureFile, viewport: IntSize, offset: Offset, 
     val height = if (quarterTurn) file.width else file.height
     if (width <= 0 || height <= 0) return null
     val fit = min(viewport.width.toFloat() / width, viewport.height.toFloat() / height) * zoom
-    if (fit < .45f) return null
-    val left = (viewport.width - width * fit) / 2 + offset.x
-    val top = (viewport.height - height * fit) / 2 + offset.y
+    val left = (viewport.width - width * fit) * 0.5f + offset.x
+    val top = (viewport.height - height * fit) * 0.5f + offset.y
     val crop = android.graphics.Rect(
-        max(0, floor(-left / fit).toInt()), max(0, floor(-top / fit).toInt()),
+        max(0, floor(-left / fit).toInt()),
+        max(0, floor(-top / fit).toInt()),
         min(width, ceil((viewport.width - left) / fit).toInt()),
         min(height, ceil((viewport.height - top) / fit).toInt())
     )
-    if (crop.isEmpty || crop.width().toLong() * crop.height() > 12_000_000) return null
-    return Region(crop, IntOffset((left + crop.left * fit).roundToInt(), (top + crop.top * fit).roundToInt()),
-        IntSize((crop.width() * fit).roundToInt(), (crop.height() * fit).roundToInt()))
-}
-
-private fun constrain(p: Offset, bitmap: Bitmap, zoom: Float, w: Int, h: Int): Offset {
-    val fit = min(w.toFloat() / bitmap.width, h.toFloat() / bitmap.height) * zoom
-    val x = max(0f, (bitmap.width * fit - w) / 2)
-    val y = max(0f, (bitmap.height * fit - h) / 2)
-    return Offset(p.x.coerceIn(-x, x), p.y.coerceIn(-y, y))
+    if (crop.isEmpty) return null
+    val sample = when {
+        fit < 0.25f -> 4
+        fit < 0.5f -> 2
+        else -> 1
+    }
+    if (crop.width().toLong() * crop.height() / (sample * sample) > 16_000_000L) return null
+    return Region(
+        crop = crop,
+        origin = IntOffset((left + crop.left * fit).roundToInt(), (top + crop.top * fit).roundToInt()),
+        size = IntSize((crop.width() * fit).roundToInt(), (crop.height() * fit).roundToInt()),
+        sampleSize = sample
+    )
 }
 
 @Composable
 internal fun DeleteConfirmation(shot: RawrCaptureMedia, cancel: () -> Unit, confirm: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = cancel) {
-        Column(Modifier.fillMaxWidth().background(Color(0xff141820), RoundedCornerShape(26.dp))
-            .glass(RoundedCornerShape(26.dp), style = GlassStyle.Frosted)
-            .testTag("confirm_delete").padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (shot.files.size == 2) "Delete both files?" else "Delete this photo?", color = Color.White, fontSize = 19.sp)
-            Text("This may permanently delete the following " + if (shot.files.size == 2) "files." else "file.",
-                color = Color.White, fontSize = 14.sp)
-            shot.files.forEach { Text(it.name, color = Color.White.copy(.84f), fontSize = 12.sp) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xF514161D), RoundedCornerShape(26.dp))
+                .glass(RoundedCornerShape(26.dp), style = GlassStyle.Frosted)
+                .border(0.9.dp, GlassTileBorder, RoundedCornerShape(26.dp))
+                .testTag("confirm_delete")
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (shot.files.size == 2) "Delete paired RAW + JPG?" else "Delete this photo?",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "This will permanently delete the following " + if (shot.files.size == 2) "files:" else "file:",
+                color = Color.White.copy(alpha = 0.80f),
+                fontSize = 13.sp
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                shot.files.forEach { f ->
+                    val mb = String.format(Locale.US, "%.1f MB", f.bytes / 1e6)
+                    val ext = if (f.raw) "DNG" else "JPG"
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                f.name,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 11.sp,
+                                fontFamily = CaptureMono,
+                                maxLines = 1,
+                                overflow = TextOverflow.MiddleEllipsis
+                            )
+                        }
+                        Text(
+                            "$ext · $mb",
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = CaptureMono
+                        )
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Cancel", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).testTag("delete_cancel").clip(CircleShape)
-                        .background(Color.White.copy(.14f)).clickable(onClick = cancel).padding(vertical = 13.dp))
-                Text("Delete", color = Color(0xffff9696), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).testTag("delete_confirm").clip(CircleShape)
-                        .background(Color.Red.copy(.15f)).clickable(onClick = confirm).padding(vertical = 13.dp))
+                Text(
+                    "Cancel",
+                    color = Color.White,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("delete_cancel")
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable(onClick = cancel)
+                        .padding(vertical = 13.dp)
+                )
+                Text(
+                    "Delete",
+                    color = Color(0xFFFF8F8F),
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("delete_confirm")
+                        .clip(CircleShape)
+                        .background(Color.Red.copy(alpha = 0.18f))
+                        .border(0.8.dp, Color(0xFFFF6B6B).copy(alpha = 0.5f), CircleShape)
+                        .clickable(onClick = confirm)
+                        .padding(vertical = 13.dp)
+                )
             }
         }
     }

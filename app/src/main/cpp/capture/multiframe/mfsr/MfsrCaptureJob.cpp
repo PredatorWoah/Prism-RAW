@@ -1221,7 +1221,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                 mergedJpeg.output.aperture = job->referenceMetadata.aperture;
                 mergedJpeg.output.focalLengthMm = job->referenceMetadata.focalLengthMm;
                 mergedJpeg.output.digitalZoomRatio = rawrcam::encoding::jpeg::captureDigitalZoomRatio(
-                    camera.geometry.activeArray, job->referenceMetadata.scalerCropRegion);
+                    camera.geometry.activeArray, job->referenceMetadata.scalerCropRegion,
+                    mergedJpeg.output.digitalZoomFactor);
                 mergedJpeg.output.captureSensorSizeMm = camera.sensorPhysicalSizeMm;
                 mergedJpeg.output.captureLensFacing = camera.lensFacing;
                 const auto widestAperture = rawrcam::encoding::widestLensAperture(camera.availableApertures);
@@ -1434,7 +1435,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                 // Aspect-cropped shots keep the CPU path too: the writer crops base and map after fit,
                 // while the CPU fit runs on the cropped map.
                 const bool cropEdges = crop && (crop->cropLeft || crop->cropRight || crop->cropTop || crop->cropBottom);
-                const bool aspectCrop = mergedJpeg.output.aspectNum && mergedJpeg.output.aspectDen;
+                const bool aspectCrop = (mergedJpeg.output.aspectNum && mergedJpeg.output.aspectDen) ||
+                                        mergedJpeg.output.digitalZoomFactor > 1.001f;
                 const uint64_t pixels = uint64_t(renderedContext.width) * renderedContext.height;
                 if (uh.enabled && uh.fullResMap && uh.gamma == 1.f && uh.gainMapMinLog2 == 0.f &&
                     uh.gainMapMaxLog2 > 0.f && uh.offsetSdr > 0.f && uh.offsetHdr > 0.f &&

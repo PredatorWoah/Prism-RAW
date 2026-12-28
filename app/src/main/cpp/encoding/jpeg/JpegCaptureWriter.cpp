@@ -239,13 +239,14 @@ bool JpegCaptureWriter::start(std::uint64_t requestId, const void* rgba8, std::s
     std::vector<unsigned char> aspectPixels;
     // The crop copies the image (hundreds of MB at 200 MP): an allocation failure must release the writer.
     try {
-        if (context.aspectNum && context.aspectDen) {
-            const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
+        if ((context.aspectNum && context.aspectDen) || context.digitalZoomFactor > 1.001f) {
+            const auto crop = composeCrop(width, height, context.digitalZoomFactor, context.aspectNum, context.aspectDen);
             if (crop.width != width || crop.height != height) {
                 aspectPixels = cropPlanes(pixels, width, height, 1, crop);
                 __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
-                                    "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u",
-                                    (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
+                                    "JPEG_CROP requestId=%llu zoom=%.2f aspect=%u:%u %ux%u -> %ux%u",
+                                    (unsigned long long)requestId, context.digitalZoomFactor,
+                                    context.aspectNum, context.aspectDen, width, height,
                                     crop.width, crop.height);
                 pixels = aspectPixels.data();
                 width = crop.width;
@@ -422,8 +423,8 @@ bool JpegCaptureWriter::startUltraHdr(std::uint64_t requestId, const void* rgba8
     std::vector<unsigned char> aspectPixels, aspectMap;
     // The crop copies the image (hundreds of MB at 200 MP): an allocation failure must release the writer.
     try {
-        if (context.aspectNum && context.aspectDen) {
-            const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
+        if ((context.aspectNum && context.aspectDen) || context.digitalZoomFactor > 1.001f) {
+            const auto crop = composeCrop(width, height, context.digitalZoomFactor, context.aspectNum, context.aspectDen);
             if (crop.width != width || crop.height != height) {
                 const auto mapCrop = scaledCrop(crop, width, height, mapWidth, mapHeight);
                 aspectPixels = cropPlanes(pixels, width, height, 1, crop);
@@ -431,8 +432,9 @@ bool JpegCaptureWriter::startUltraHdr(std::uint64_t requestId, const void* rgba8
                 // the chromaticity plane was already folded into the remap.
                 aspectMap = cropPlanes(mapPixels, mapWidth, mapHeight, mapHasChromaticityPlane ? 2u : 1u, mapCrop);
                 __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
-                                    "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u map %ux%u -> %ux%u",
-                                    (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
+                                    "JPEG_CROP requestId=%llu zoom=%.2f aspect=%u:%u %ux%u -> %ux%u map %ux%u -> %ux%u",
+                                    (unsigned long long)requestId, context.digitalZoomFactor,
+                                    context.aspectNum, context.aspectDen, width, height,
                                     crop.width, crop.height, mapWidth, mapHeight, mapCrop.width, mapCrop.height);
                 pixels = aspectPixels.data();
                 width = crop.width;

@@ -19,7 +19,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -87,14 +91,31 @@ internal fun ObsidianControlCenter(
             beyondViewportPageCount = if (warmed) 1 else 0,
             verticalAlignment = Alignment.Top,
             pageSpacing = 16.dp,
-            modifier = Modifier.fillMaxWidth().weight(1f)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fadePx = 22.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startY = size.height - fadePx,
+                            endY = size.height
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
         ) { index ->
             Column(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = reveal.value
-                    translationY = (1f - alpha) * 6.dp.toPx()
-                }.verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id)
-                    .padding(top = 2.dp, bottom = 12.dp),
+                Modifier.fillMaxSize().then(
+                    if (reveal.value < 0.999f) Modifier.graphicsLayer {
+                        alpha = reveal.value
+                        translationY = (1f - alpha) * 6.dp.toPx()
+                    } else Modifier
+                ).verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id)
+                    .padding(top = 2.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (val tab = tabs[index]) {

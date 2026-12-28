@@ -137,6 +137,9 @@ class FrameSubmitCoordinator final {
         videoCropOutWidth_.store(width, std::memory_order_relaxed);
         videoCropOutHeight_.store(height, std::memory_order_relaxed);
     }
+    void setPhotoDigitalZoom(float factor) noexcept {
+        photoDigitalZoom_.store(factor, std::memory_order_relaxed);
+    }
     // Preview-only downsample divisor (2..4, default 2). Per-frame, no
     // restart or engine rebuild: the arena stays sized for 2.
     void setViewfinderDivisor(uint32_t value) noexcept { viewfinderDivisor_ = std::clamp(value, 1u, 4u); }
@@ -329,6 +332,7 @@ class FrameSubmitCoordinator final {
     std::atomic<uint32_t> videoCropOutWidth_{0};
     std::atomic<bool> videoHighFps_{false};
     std::atomic<uint32_t> videoCropOutHeight_{0};
+    std::atomic<float> photoDigitalZoom_{1.0f};
     spektrafilm_native::FilmLook filmLook_{};
     uint32_t viewfinderDivisor_ = 2;
     std::string colorMode_ = "auto";

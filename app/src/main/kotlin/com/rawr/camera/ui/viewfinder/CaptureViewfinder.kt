@@ -12,7 +12,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,7 +83,9 @@ internal fun CaptureViewfinder(
     onParamScrub: ((RulerPanel) -> Unit)? = null,
     onPullProgress: ((Float?) -> Unit)? = null,
     onPullDown: (() -> Unit)? = null,
-    onSwipeUp: (() -> Unit)? = null
+    onSwipeUp: (() -> Unit)? = null,
+    onPinchZoom: ((Float) -> Unit)? = null,
+    onPinchEnd: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
     Box(
@@ -136,6 +142,33 @@ internal fun CaptureViewfinder(
                 .then(
                     if (!popupOpen && (onPullDown != null || onSwipeUp != null)) {
                         Modifier.verticalSwipes(onPullProgress, onPullDown, onSwipeUp)
+                    } else Modifier
+                )
+                .then(
+                    if (!popupOpen && onPinchZoom != null) {
+                        val latestPinch by rememberUpdatedState(onPinchZoom)
+                        val latestPinchEnd by rememberUpdatedState(onPinchEnd)
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                var pinching = false
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount >= 2) {
+                                        val zoomStep = event.calculateZoom()
+                                        if (zoomStep.isFinite() && kotlin.math.abs(zoomStep - 1f) > 0.004f) {
+                                            pinching = true
+                                            latestPinch(zoomStep)
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    } else if (pinching) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                if (pinching) latestPinchEnd?.invoke()
+                            }
+                        }
                     } else Modifier
                 )
         )

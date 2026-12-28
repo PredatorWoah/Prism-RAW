@@ -73,5 +73,7 @@ struct DngCaptureContext {
     DngCompression compression = DngCompression::LosslessJpeg;
     // DNG ShadowScale, for data stored below a BaselineExposure lift. Not persisted.
     std::optional<float> shadowScale;
+    // Honest digital zoom ratio recorded in EXIF only; raw mosaic pixels are NEVER cropped or upscaled.
+    float digitalZoomFactor = 1.0f;
 };
 }  // namespace rawrcam::encoding::dng

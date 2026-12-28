@@ -3,6 +3,7 @@ package com.rawr.camera.settings.ui
 import com.rawr.camera.ui.glass
 
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -383,7 +384,7 @@ private fun RextoneSheet(stage: RextoneStageState, values: SettingsValues, onPic
             val (id, frame) = shown
             val tile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val scale = 480f / maxOf(frame.width, frame.height)
-                if (scale >= 1f) frame else Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1), true)
+                if (scale >= 1f) frame else frame.scale((frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1))
             }
             tiles[id] = tile
         }
@@ -444,7 +445,7 @@ private fun RextoneViewer(stage: RextoneStageState, scope: RextoneScopeUi, modif
         } else {
             if (stage.references.isEmpty()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RextoneImportButton("Add a DNG", rextoneTag("add_reference_big"), stage.add, Modifier.width(200.dp))
+                    RextoneImportButton("Add a DNG", rextoneTag("add_reference_big"), stage.add, Modifier.width(200.dp), fillWidth = false)
                     CaptureText("Up to 12.5 MP", color = MutedLabelColor, size = 10)
                 }
             } else {
@@ -651,9 +652,12 @@ private fun ChangedDot() {
 
 /** A full-width outlined button with a plus, for adding a file. */
 @Composable
-private fun RextoneImportButton(label: String, testTag: String, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), showPlus: Boolean = true) {
+private fun RextoneImportButton(label: String, testTag: String, onClick: () -> Unit, modifier: Modifier = Modifier, showPlus: Boolean = true, fillWidth: Boolean = true) {
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(9.dp))
+        modifier
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+            .padding(vertical = 8.dp)
+            .height(40.dp).clip(RoundedCornerShape(9.dp))
             .border(1.dp, CaptureColors.Accent.copy(alpha = .6f), RoundedCornerShape(9.dp))
             .clickable(onClick = onClick).testTag(testTag),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically

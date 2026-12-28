@@ -135,13 +135,20 @@ void fillDngExif(TinyDngWriteParams& p, const rawrcam::imaging::RawSnapshot& fra
     ex.has_sensing_method = 1;
     ex.flash = (frame.metadata.flashState == 3 || frame.metadata.flashState == 4) ? 1 : 0;
     ex.has_flash = 1;
+    const float extraZoom = (std::isfinite(captureContext.digitalZoomFactor) && captureContext.digitalZoomFactor > 1.001f)
+                                ? std::min(captureContext.digitalZoomFactor, 20.0f)
+                                : 1.0f;
     if (validRect(frame.metadata.scalerCropRegion) && validRect(ctx.geometry.activeArray)) {
         const double fullW = rectWidth(ctx.geometry.activeArray);
         const double cropW = rectWidth(frame.metadata.scalerCropRegion);
         if (cropW > 0.0 && fullW >= cropW) {
-            quantizeURational(float(fullW / cropW), ex.digital_zoom_rational[0], ex.digital_zoom_rational[1]);
+            quantizeURational(float((fullW / cropW) * double(extraZoom)), ex.digital_zoom_rational[0],
+                              ex.digital_zoom_rational[1]);
             ex.has_digital_zoom = 1;
         }
+    } else if (extraZoom > 1.001f) {
+        quantizeURational(extraZoom, ex.digital_zoom_rational[0], ex.digital_zoom_rational[1]);
+        ex.has_digital_zoom = 1;
     }
     auto time = metadata::exifTime(captureContext.wallClockUnixMillis, captureContext.utcOffsetMinutes);
     if (!time.dateTime.empty()) {

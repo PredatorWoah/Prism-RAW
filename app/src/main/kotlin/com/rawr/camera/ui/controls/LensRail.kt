@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.first
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.GlassSelectedBorder
+import com.rawr.camera.ui.GlassSelectedFill
 import com.rawr.camera.ui.LensOpticsResolver
 import com.rawr.camera.ui.LiquidSegmentItem
 import com.rawr.camera.ui.LiquidSegmentedPill
@@ -197,14 +199,8 @@ internal fun LensRail(
                         Modifier.height(34.dp).widthIn(min = 38.dp)
                             .then(
                                 if (active) {
-                                    Modifier.background(Color.White.copy(alpha = 0.22f), pillShape)
-                                        .border(
-                                            0.6.dp,
-                                            Brush.verticalGradient(
-                                                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
-                                            ),
-                                            pillShape
-                                        )
+                                    Modifier.background(GlassSelectedFill, pillShape)
+                                        .border(0.85.dp, GlassSelectedBorder, pillShape)
                                 } else Modifier
                             )
                             .padding(horizontal = 7.dp),
@@ -320,14 +316,8 @@ private fun LensVariantRow(
                             Modifier.height(30.dp).widthIn(min = 36.dp)
                                 .then(
                                     if (active) {
-                                        Modifier.background(Color.White.copy(alpha = 0.22f), pillShape)
-                                            .border(
-                                                0.6.dp,
-                                                Brush.verticalGradient(
-                                                    listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
-                                                ),
-                                                pillShape
-                                            )
+                                        Modifier.background(GlassSelectedFill, pillShape)
+                                            .border(0.85.dp, GlassSelectedBorder, pillShape)
                                     } else Modifier
                                 )
                                 .padding(horizontal = 8.dp),

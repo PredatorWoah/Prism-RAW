@@ -14,42 +14,40 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro** stills experience (**Prism RAW 0.6** removes video recording UI clutter in favor of speed and precision), **Prism Purple/Pink/Blue iridescent Liquid Glass**, a **borderless floating Control Center**, an **in-app Swipe Gallery & EXIF viewer**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro** stills experience (**Prism RAW 0.7.0 Titanium**), featuring **customizable 2-/3-stop Liquid Glass gradients**, an **honest `0.6×–20×` digital zoom ruler**, a **native-album-grade Swipe Gallery with 4-channel RGB & Luminance histograms**, a **borderless floating Control Center**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
 ## Screenshots
 
-These earlier interface previews show the original Rawr branding.
-
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/photo-mode.jpg" alt="Photo Mode, Liquid Glass Capture" width="210" />
-      <br /><sub><b>Photo Mode</b><br />Refractive lens & mode glass pills</sub>
+      <img src="docs/assets/screenshots/prism-control-center.jpg" alt="Liquid Glass Control Center" width="210" />
+      <br /><sub><b>Control Center</b><br />Refractive frost &amp; custom gradients</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/pro-manual-focus.jpg" alt="Pro Mode, Manual Focus Slider" width="210" />
-      <br /><sub><b>Pro Mode + Manual Focus</b><br />5-tab precision dock &amp; NEAR–∞ ruler</sub>
+      <img src="docs/assets/screenshots/prism-zoom-20x.jpg" alt="0.6x to 20x Honest Zoom Dial" width="210" />
+      <br /><sub><b>0.6×–20× Zoom Dial</b><br />Honest crop ruler &amp; optical handoff</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/looks-drawer.jpg" alt="Looks & LUT Drawer" width="210" />
-      <br /><sub><b>Looks &amp; LUTs</b><br />Origin-anchored frosted sheet</sub>
+      <img src="docs/assets/screenshots/prism-gallery.jpg" alt="Built-in Swipe Gallery" width="210" />
+      <br /><sub><b>Built-In Gallery</b><br />Filmstrip, RAW/JPG &amp; favorites</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/settings-glass.jpg" alt="Liquid Glass Settings" width="210" />
-      <br /><sub><b>Liquid Glass Settings</b><br />iOS 26 pills, cards &amp; switches</sub>
+      <img src="docs/assets/screenshots/prism-gallery-info.jpg" alt="Swipe-Up EXIF & RGB Histogram" width="210" />
+      <br /><sub><b>EXIF &amp; Histogram</b><br />Swipe-up sheet with RAW/JPG specs</sub>
     </td>
   </tr>
 </table>
 
-## Titanium · unreleased
+## What's New in Prism RAW 0.7.0 (Titanium)
 
-The 4A Titanium icon pairs a machined focus ring with a blue and violet lens. The signed download above still points to the last release.
-
-- Open **Control Center → Customize** for a solid accent, the original Prism swatch, or a gradient with two or three stops. Select a numbered stop, then a swatch. Undo restores the previous edit.
-- In **Pro**, tap **Auto** beside ISO or shutter to release that lock. Auto beside EV returns compensation to zero. The circular arrow resets exposure, focus and white balance together.
-- The exposure, focus and white balance rulers give light feedback on each line. Fast swipes combine ticks within one input event.
+- **4A Titanium Identity & Custom Glass Gradients:** Machined titanium lens icon paired with configurable accents (**Solid**, **Prism**, **2-stop**, or **3-stop gradients**) in **Control Center → Customize**, propagated seamlessly across Capture, Control Center, Gallery, Auto-Updater, and Settings.
+- **Honest `0.6×–20×` Digital Zoom:** Logarithmic Liquid Glass zoom ruler (`obsidian_zoom_trigger`), quick presets, and two-finger pinch-to-zoom with optical boundary hysteresis that preserves `50 MP` (`H1x`/`H3.5x`) variants on lens handoff. Live Vulkan preview, tap-to-focus, spot-AE, and face boxes track the exact crop window pixel-for-pixel; JPEGs crop honestly with zero upscaling and record `DigitalZoomRatio` EXIF while DNGs stay 100% full-frame raw.
+- **Revamped Built-In Image Viewer:** Native-album-grade viewer with shared-element thumbnail open/close transitions, unified gesture arbitration (`HorizontalPager`, `1×–8×` pinch + `BitmapRegionDecoder` region tiling, double-tap `1:1`, inertial pan fling, single-tap chrome fade), finger-tracked **swipe-up Info Sheet** smoothly resizing and lifting the photograph, 4-channel **RGB + Luminance histogram**, separate **RAW / JPG spec switcher**, 5-column exposure strip (`ISO · Focal · EV · Aperture · Shutter`), Color/LUT and permission-free gated GPS metadata, **Copy EXIF**, synced bottom **filmstrip**, burst grouping, **Favorites**, `All / Favorites / RAW` filter, tap-toggle & hold-to-compare RAW vs JPG, and explicit deletion confirmation showing exact filenames, formats, and sizes.
+- **Pro Controls & Smoothness Overhaul:** Per-axis **Auto** release on ISO/Shutter/EV, one-tap Pro **Reset**, subtle per-line ruler haptics, Favorite Looks pinned first, and `onTrimMemory` cache hygiene. Draw-loop allocation caching, isolated 10 Hz Pro header reads, and 80 ms heavy-sheet glass cadence cut Photo idle legacy jank **`76% → 23%`** (`p95 28 ms → 21 ms`), Control Center legacy jank **`48% → 8.8%`** (`Slow UI 10 → 1`, `Slow draws 62 → 29`), and reduced lint issues **`22 → 1`** (`VendorCameraGate` `PrivateApi` only).
+- **vivo X300 Global (`V2515`) Support:** Dynamic probe-based routing for direct cameras `2/3/4` (`UW`, `1x`, `3x`) with sensor-gated experimental 50 MP photo routes alongside verified `V2514` and `V2502A`/`V2502DA` X300 Pro support.
 
 ## Liquid Glass UI Overhaul (Prism 0.6)
 

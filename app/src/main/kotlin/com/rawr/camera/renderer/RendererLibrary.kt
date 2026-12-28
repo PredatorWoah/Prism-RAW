@@ -4,6 +4,7 @@ import com.rawr.camera.ui.glass
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -194,7 +195,12 @@ internal fun RendererLibrary(
             ) {
                 if (access != MediaAccess.Full) item(key = "access") {
                     AccessCard(access) {
-                        permission.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+                        val perms = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                        } else {
+                            arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                        }
+                        permission.launch(perms)
                     }
                 }
                 if (tab.showsJobs) items(jobs, key = { "job_${it.id}" }) { job ->
@@ -205,7 +211,7 @@ internal fun RendererLibrary(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         SortMenu(sort) {
                             sort = it
-                            prefs.edit().putString("sort", it.name).apply()
+                            prefs.edit { putString("sort", it.name) }
                         }
                         Spacer(Modifier.weight(1f))
                         if (tab == LibraryTab.HighRes && visible.isNotEmpty()) TextButton(onClick = {

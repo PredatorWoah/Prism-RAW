@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
+import androidx.core.content.edit
 
 /**
  * Vendor state a lens route needs while its streams are configured (profile lens field `vendorGate`). Native
@@ -210,15 +211,18 @@ internal class VivoFullSizeGate(
             else -> intArrayOf(prefs.getInt(PID, 0), prefs.getInt(PREVIOUS, 0))
         }
 
-        // commit(): the process may die right after the change.
+        // commit = true: the process may die right after the vendor key change.
         override fun write(pid: Int, previous: Int, previousVcf: Int?) {
-            prefs.edit().clear().putInt(PID, pid).putInt(PREVIOUS, previous)
-                .apply { if (previousVcf != null) putInt(PREVIOUS_VCF, previousVcf) }
-                .commit()
+            prefs.edit(commit = true) {
+                clear()
+                putInt(PID, pid)
+                putInt(PREVIOUS, previous)
+                if (previousVcf != null) putInt(PREVIOUS_VCF, previousVcf)
+            }
         }
 
         override fun clear() {
-            prefs.edit().clear().commit()
+            prefs.edit(commit = true) { clear() }
         }
 
         private companion object {

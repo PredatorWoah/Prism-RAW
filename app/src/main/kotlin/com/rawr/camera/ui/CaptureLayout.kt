@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -38,6 +39,7 @@ import com.rawr.camera.architecture.CloseFocusSelector
 import com.rawr.camera.architecture.CloseTopBarPanels
 import com.rawr.camera.architecture.SelectLens
 import com.rawr.camera.architecture.SetCaptureMode
+import com.rawr.camera.architecture.SetDigitalZoom
 import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
@@ -101,6 +103,9 @@ internal fun PhysicalCaptureLayout(
     }
     val minimal = arrangement.minimal
     var gallery by rememberSaveable { mutableStateOf(false) }
+    var thumbnailBounds by remember { mutableStateOf<Rect?>(null) }
+    var zoomDialVisible by remember { mutableStateOf(false) }
+    var zoomInteractTick by remember { mutableIntStateOf(0) }
     var diagnosticsOpen by remember { mutableStateOf(false) }
     var pro by rememberSaveable { mutableStateOf(false) }
     var looks by rememberSaveable { mutableStateOf(false) }
@@ -142,6 +147,8 @@ internal fun PhysicalCaptureLayout(
     val glassCamera = LocalGlass.current
     SideEffect {
         glassCamera?.idlePowerSave = idleActive
+        glassCamera?.paused = gallery
+        glassCamera?.heavySheetOpen = topOpen || diagnosticsOpen || looks
     }
     LaunchedEffect(idleActive) {
         onIdlePowerSaveChanged(idleActive)
@@ -149,6 +156,8 @@ internal fun PhysicalCaptureLayout(
     DisposableEffect(Unit) {
         onDispose {
             glassCamera?.idlePowerSave = false
+            glassCamera?.paused = false
+            glassCamera?.heavySheetOpen = false
             onIdlePowerSaveChanged(false)
         }
     }
@@ -169,7 +178,32 @@ internal fun PhysicalCaptureLayout(
     }
 
     val lookHistory = remember { LookHistory() }
+    val zoomAnchors = remember(lensGroups, state.selectedLensId, state.capabilities.cameraProfileId, quick.lensVariants) {
+        com.rawr.camera.model.ZoomTopology.anchors(
+            lensGroups, state.selectedLensId, state.capabilities.cameraProfileId, quick.lensVariants
+        )
+    }
+    val currentAnchor = zoomAnchors.firstOrNull { a -> a.group.lenses.any { it.id == state.selectedLensId } }
+    val totalZoom = (currentAnchor?.baseZoom ?: 1f) * state.digitalZoomFactor
+    LaunchedEffect(zoomDialVisible, zoomInteractTick) {
+        if (zoomDialVisible) {
+            kotlinx.coroutines.delay(2_200L)
+            zoomDialVisible = false
+        }
+    }
+    fun applyTotalZoom(requested: Float) {
+        val resolved = com.rawr.camera.model.ZoomTopology.resolve(requested, zoomAnchors, state.selectedLensId)
+        if (resolved.lensId != state.selectedLensId) {
+            dispatch(SelectLens(resolved.lensId))
+        }
+        dispatch(SetDigitalZoom(resolved.digitalFactor))
+    }
     val appContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(state.capabilities.lenses) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            LensOpticsResolver.prewarm(appContext, state.capabilities.lenses)
+        }
+    }
     val latestDispatch by rememberUpdatedState(dispatch)
     val latestSelectLook by rememberUpdatedState(onSelectRenderProfile)
     val latestQuick by rememberUpdatedState(quick)
@@ -240,6 +274,7 @@ internal fun PhysicalCaptureLayout(
         BackHandler(looks && !blocked) { looks = false }
         fun chooseLens(id: String) {
             onQuickEvent(CaptureQuickEvent.PreferLensVariant(id))
+            dispatch(SetDigitalZoom(1f))
             if (state.selectedLensId != id) dispatch(SelectLens(id))
             lensPickerOpen = false
         }
@@ -274,7 +309,14 @@ internal fun PhysicalCaptureLayout(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Minimal keeps the bar's height so the viewfinder never moves.
             if (minimal) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
-            else ObsidianBar(state, quick, dispatch, onQuickEvent, !blocked, onOpenSettings, ::chooseLens)
+            else ObsidianBar(
+                state, quick, dispatch, onQuickEvent, !blocked, onOpenSettings, ::chooseLens,
+                totalZoom = totalZoom,
+                onToggleZoomDial = if (zoomAnchors.isNotEmpty()) ({
+                    zoomDialVisible = !zoomDialVisible
+                    if (zoomDialVisible) zoomInteractTick++
+                }) else null
+            )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
                 val bodySemantics = if (blocked) Modifier.semantics { hideFromAccessibility() } else Modifier
                 Box(Modifier.fillMaxSize().then(bodySemantics)) {
@@ -288,7 +330,13 @@ internal fun PhysicalCaptureLayout(
                         showControls = false,
                         controlsInTray = true,
                         onPullDown = if (!blocked) ({ openDrawer(DrawerEdge.Top) }) else null,
-                        onSwipeUp = if (!blocked) ({ openDrawer(DrawerEdge.Bottom) }) else null
+                        onSwipeUp = if (!blocked) ({ openDrawer(DrawerEdge.Bottom) }) else null,
+                        onPinchZoom = if (!blocked && zoomAnchors.isNotEmpty()) ({ zoomStep ->
+                            zoomDialVisible = true
+                            zoomInteractTick++
+                            applyTotalZoom(totalZoom * zoomStep)
+                        }) else null,
+                        onPinchEnd = { zoomInteractTick++ }
                     )
                     if (arrangement.viewfinderHud && !minimal && !gallery &&
                         !panelVisible && tooltipState.active == null
@@ -315,6 +363,16 @@ internal fun PhysicalCaptureLayout(
                             { openViewfinderPanel(false) }, { openAspectPanel() },
                             roomForExposure = viewfinderMaxHeight - photoFrame.height >= 68.dp,
                             focalLengthLabels = arrangement.focalLengthLabels,
+                            onThumbnailBounds = { thumbnailBounds = it },
+                            zoomDialVisible = zoomDialVisible,
+                            totalZoom = totalZoom,
+                            zoomAnchors = zoomAnchors,
+                            onSelectZoom = { target ->
+                                zoomDialVisible = true
+                                zoomInteractTick++
+                                applyTotalZoom(target)
+                            },
+                            onZoomInteract = { zoomInteractTick++ },
                             modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f)
                         )
                 }
@@ -402,7 +460,11 @@ internal fun PhysicalCaptureLayout(
                 }
             }
         }
-        if (gallery) com.rawr.camera.ui.gallery.GalleryReviewSheet(latestImageUri, onGalleryChanged) { gallery = false }
+        if (gallery) com.rawr.camera.ui.gallery.GalleryReviewSheet(
+            latest = latestImageUri,
+            thumbnailBounds = thumbnailBounds,
+            changed = onGalleryChanged
+        ) { gallery = false }
         with(this@BoxWithConstraints) {
                 ObsidianTooltipBanner(
                     state = tooltipState,

@@ -377,6 +377,7 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     restored->mergedJpeg.output.outputGamut = original.mergedJpeg.output.outputGamut;
                     restored->mergedJpeg.output.aspectNum = original.mergedJpeg.output.aspectNum;
                     restored->mergedJpeg.output.aspectDen = original.mergedJpeg.output.aspectDen;
+                    restored->mergedJpeg.output.digitalZoomFactor = original.mergedJpeg.output.digitalZoomFactor;
                     MfsrCaptureJob::Context ctx{vulkan_,
                                                 queue0Mutex_,
                                                 filesDir_,

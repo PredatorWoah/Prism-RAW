@@ -219,6 +219,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 .distinctUntilChanged().collect { settingsSync.updateFlash(controller.state.value) }
         }
         viewModelScope.launch {
+            controller.state.map { it.digitalZoomFactor }.distinctUntilChanged().collect { factor ->
+                settingsSync.updateDigitalZoom(factor)
+            }
+        }
+        viewModelScope.launch {
             combine(settingsEditor.values.map { it.toRenderProfileQuickState() }.distinctUntilChanged(), discardedLookTweak) { quick, discarded ->
                 quick.copy(lookDiscarded = discarded != null)
             }.distinctUntilChanged().collect { mutableRenderProfiles.value = it }

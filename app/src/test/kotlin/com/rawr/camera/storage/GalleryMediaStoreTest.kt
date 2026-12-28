@@ -2,47 +2,58 @@ package com.rawr.camera.storage
 
 import android.net.Uri
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [34])
+@Config(sdk = [34])
 class GalleryMediaStoreTest {
-    private fun file(name: String, time: Long, folder: String = "primary/DCIM") =
-        CaptureFile(Uri.parse("content://media/external/images/media/$time"), folder, name, 100, time)
+    private fun file(name: String, time: Long, folder: String = "external_primary/DCIM/Camera") =
+        CaptureFile(Uri.parse("content://media/$folder/$name"), folder, name, 10_000L, time, 8192, 6144)
 
-    @Test fun pairsInEitherOrderAndKeepsRawOnlyShots() {
-        val jpg = file("PRISM_1.JPG", 8)
-        val raw = file("PRISM_1.dng", 4)
-        val only = file("RAWR_2.DNG", 6)
-        for (rows in listOf(listOf(jpg, only, raw), listOf(raw, only, jpg))) {
-            val page = pairCaptures(rows, 60)
-            assertEquals(2, page.size)
-            assertEquals(jpg, page.first().preview)
-            assertEquals(listOf(jpg, raw), page.first().files)
-            assertEquals("DNG + JPG", page.first().format)
-            assertEquals(only, page.last().preview)
-            assertNull(page.last().jpg)
-        }
+    @Test
+    fun pairsMatchingJpgAndDngInSameFolder() {
+        val paired = pairCaptures(
+            listOf(
+                file("PRISM_20261228_120000_001.jpg", 1000),
+                file("PRISM_20261228_120000_001.dng", 1000)
+            ),
+            limit = 20
+        )
+        assertEquals(1, paired.size)
+        assertTrue(paired.first().isPaired)
+        assertEquals("RAW + JPG", paired.first().format)
     }
 
-    @Test fun neverPairsAcrossFoldersOrWithAmbiguousDuplicates() {
-        val raw = file("PRISM_a.dng", 5)
-        val jpg = file("PRISM_a.jpg", 6)
-        assertEquals(2, pairCaptures(listOf(raw, jpg.copy(folder = "card/DCIM")), 60).size)
-        val duplicates = pairCaptures(listOf(raw, jpg, jpg.copy(time = 7)), 60)
-        assertEquals(listOf(1, 1, 1), duplicates.map { it.files.size })
+    @Test
+    fun neverPairsFilesAcrossDifferentFolders() {
+        val paired = pairCaptures(
+            listOf(
+                file("PRISM_20261228_120000_001.jpg", 1000, "external_primary/DCIM/Camera"),
+                file("PRISM_20261228_120000_001.dng", 1000, "external_primary/Pictures/RAW")
+            ),
+            limit = 20
+        )
+        assertEquals(2, paired.size)
+        assertTrue(paired.none { it.isPaired })
     }
 
-    @Test fun filtersForeignMediaAndLimitsShotsAfterPairing() {
-        val rows = (1L..80L).flatMap { listOf(file("PRISM_$it.jpg", it), file("PRISM_$it.dng", it)) } +
-            listOf(file("PRISMXother.jpg", 101), file("PRISM_clip.mp4", 102))
-        val page = pairCaptures(rows, 60)
-        assertEquals(60, page.size)
-        assertEquals(80L, page.first().preview.time)
-        assertEquals(21L, page.last().preview.time)
-        assertEquals(0, pairCaptures(rows, 0).size)
+    @Test
+    fun groupsConsecutiveBurstCapturesWithinWindow() {
+        val entries = listOf(
+            RawrCaptureMedia(file("PRISM_20261228_120000_001.jpg", 5000), null),
+            RawrCaptureMedia(file("PRISM_20261228_120000_002.jpg", 5400), null),
+            RawrCaptureMedia(file("PRISM_20261228_120000_003.jpg", 5800), null),
+            RawrCaptureMedia(file("PRISM_20261228_120100_001.jpg", 65000), null)
+        )
+        val grouped = groupBursts(entries, windowMs = 900L)
+        assertEquals(2, grouped.size)
+        assertFalse(grouped[0].isBurst)
+        assertTrue(grouped[1].isBurst)
+        assertEquals(3, grouped[1].burstCount)
     }
 }

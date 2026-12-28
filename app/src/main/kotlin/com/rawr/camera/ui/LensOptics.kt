@@ -17,6 +17,10 @@ internal object LensOpticsResolver {
     private val cache = ConcurrentHashMap<String, LensOpticsInfo>()
     private val ExplicitMmPattern = Regex("""^[LHDFQZ]?(\d{2,3})(?:mm)?$""", RegexOption.IGNORE_CASE)
 
+    fun prewarm(context: Context, lenses: List<LensCapability>) {
+        lenses.forEach { resolve(context, it) }
+    }
+
     fun resolve(context: Context, lens: LensCapability): LensOpticsInfo {
         val key = "${lens.cameraId}|${lens.physicalCameraId}|${lens.id}|${lens.displayName}"
         cache[key]?.let { return it }
@@ -64,7 +68,7 @@ internal object LensOpticsResolver {
         ExplicitMmPattern.matchEntire(lens.displayName.trim())?.groupValues?.get(1)?.toIntOrNull()
             ?.takeIf { it in 8..600 }?.let { return it }
         return when (lens.id.trim().uppercase()) {
-            "UW", "0.6X" -> 15
+            "UW", "HUW", "0.6X" -> 15
             "1X", "H1X" -> 23
             "2X", "H2X" -> 46
             "3X", "H3X" -> 70

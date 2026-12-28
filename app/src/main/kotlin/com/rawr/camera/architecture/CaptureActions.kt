@@ -66,6 +66,9 @@ data class SetVideoAspect(val value: com.rawr.camera.video.VideoAspect) : Presen
 
 data class SetPhotoAspect(val value: com.rawr.camera.model.PhotoAspect) : PresentationCaptureAction
 
+/** Sets honest per-lens digital zoom factor (1.0..20.0) without upscaling or altering DNG pixels. */
+data class SetDigitalZoom(val factor: Float) : PresentationCaptureAction
+
 /** Cycles the self-timer Off → 3s → 5s → 10s → Off; cancels any active countdown. */
 data object CycleSelfTimer : PresentationCaptureAction
 

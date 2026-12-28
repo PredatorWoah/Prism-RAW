@@ -64,6 +64,7 @@ class SessionEngine {
     // Base record frame (1920x1080, 3840x2160, or 0x0 = Open Gate) and the
     // aspect crop inside it (0:0 = none). 0x0 with no aspect clears the crop.
     void setVideoPreviewCropOut(uint32_t width, uint32_t height, uint32_t aspectNum = 0, uint32_t aspectDen = 0);
+    void setPhotoDigitalZoom(float factor);
     // Video mode above 30 fps: frame inside the high-fps sensor mode's image area (image.cropEdgesHighFps).
     void setVideoHighFps(bool high);
     // Keeps the recording processing for this size (0x0 = full RAW, Open
@@ -310,6 +311,7 @@ class SessionEngine {
     uint32_t videoCropBaseHeight_ = 0;
     uint32_t videoAspectNum_ = 0;
     uint32_t videoAspectDen_ = 0;
+    float photoDigitalZoom_ = 1.0f;  // mu_: centered honest preview zoom (1.0..20.0)
     void applyVideoCropLocked();
     // Base frame (0x0 = the image area) with the aspect crop applied.
     void videoFrameLocked(uint32_t& width, uint32_t& height) const;

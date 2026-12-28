@@ -1,5 +1,6 @@
 package com.rawr.camera.renderer.library
 
+import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
@@ -40,7 +41,7 @@ data class DngConvertState(
  * Sequential conversion queue. Runs under [DngConvertService] so it survives
  * leaving the screen; pending tasks are persisted and resumed on next start.
  */
-class DngConvertQueue private constructor(private val context: Context) {
+class DngConvertQueue private constructor(private val context: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences("dng_convert_queue", Context.MODE_PRIVATE)
     private val publisher = DngConvertPublisher(context)
@@ -153,6 +154,6 @@ class DngConvertQueue private constructor(private val context: Context) {
         private const val KEY = "tasks"
         @Volatile private var instance: DngConvertQueue? = null
         fun get(context: Context): DngConvertQueue =
-            instance ?: synchronized(this) { instance ?: DngConvertQueue(context.applicationContext).also { instance = it } }
+            instance ?: synchronized(this) { instance ?: DngConvertQueue(context.applicationContext as Application).also { instance = it } }
     }
 }

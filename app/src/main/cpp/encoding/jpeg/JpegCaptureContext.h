@@ -52,6 +52,8 @@ struct JpegCaptureContext {
     // crops the JPEG (and its gain map) to it; the DNG is never cropped.
     std::uint32_t aspectNum = 0;
     std::uint32_t aspectDen = 0;
+    // Honest digital zoom crop factor (>= 1.0, max 20.0). Applied to JPEG only; DNG keeps full sensor pixels.
+    float digitalZoomFactor = 1.0f;
     ChromaSubsampling subsampling = ChromaSubsampling::Yuv420;
     // Requested by the app; the capture job resolves it (film/log renders stay sRGB) before rendering.
     OutputGamut outputGamut = OutputGamut::SRgb;

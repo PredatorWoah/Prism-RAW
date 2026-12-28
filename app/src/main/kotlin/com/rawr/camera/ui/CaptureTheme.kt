@@ -26,6 +26,10 @@ private fun ExposeTestTags(content: @Composable () -> Unit) {
 
 @Composable
 fun CaptureTheme(content: @Composable () -> Unit) {
+    val palette = LocalPalette.current
+    val primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF14151A), palette.start, 0.22f)
+    val secondaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF14151A), palette.end, 0.16f)
+    val onSecondaryContainer = androidx.compose.ui.graphics.lerp(palette.accent, Color.White, 0.55f)
     MaterialTheme(
         colorScheme =
             darkColorScheme(
@@ -34,12 +38,12 @@ fun CaptureTheme(content: @Composable () -> Unit) {
                 primary = CaptureColors.Accent,
                 onPrimary = Color.Black,
                 onSecondary = Color.Black,
-                tertiary = LocalPalette.current.middle,
+                tertiary = palette.middle,
                 surfaceTint = Color.Transparent,
-                primaryContainer = Color(0xFF281F44),
+                primaryContainer = primaryContainer,
                 onPrimaryContainer = CaptureColors.Accent,
-                secondaryContainer = Color(0xFF212236),
-                onSecondaryContainer = Color(0xFFE2D6FF),
+                secondaryContainer = secondaryContainer,
+                onSecondaryContainer = onSecondaryContainer,
                 surfaceVariant = Color(0xFF242426),
                 onSurfaceVariant = Color(0xFFCECDD1),
                 surfaceContainerHigh = Color(0xFF242426),

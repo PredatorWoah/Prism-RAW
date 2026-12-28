@@ -144,7 +144,9 @@ internal fun ObsidianBar(
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     enabled: Boolean,
     onSettings: () -> Unit,
-    onLens: (String) -> Unit
+    onLens: (String) -> Unit,
+    totalZoom: Float = 1f,
+    onToggleZoomDial: (() -> Unit)? = null
 ) {
     val brand = androidx.compose.ui.res.stringResource(com.rawr.camera.R.string.capture_brand)
     val toggle = resolveResolutionToggle(state)
@@ -189,6 +191,41 @@ internal fun ObsidianBar(
             }
             ObsidianFlashButton(state, dispatch, enabled)
             ObsidianHighlightChip(quick, onQuickEvent, enabled && !quick.locked)
+            if (onToggleZoomDial != null) {
+                val isDigital = state.digitalZoomFactor > 1.001f
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .widthIn(min = 38.dp)
+                        .then(
+                            if (isDigital) Modifier
+                                .background(GlassSelectedFill, CircleShape)
+                                .border(0.9.dp, GlassSelectedBorder, CircleShape)
+                            else Modifier.glass(CircleShape, style = GlassStyle.Chrome, dock = true, elevation = 3.dp)
+                        )
+                        .clip(CircleShape)
+                        .holdDetail(
+                            "Zoom (${com.rawr.camera.model.ZoomTopology.formatZoom(totalZoom)})",
+                            "Tap to open the 0.6×–20× zoom ruler and presets. You can also pinch the viewfinder."
+                        )
+                        .testTag("obsidian_zoom_trigger")
+                        .clickable(enabled = enabled, role = Role.Button) {
+                            haptics.selection()
+                            onToggleZoomDial()
+                        }
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = com.rawr.camera.model.ZoomTopology.formatZoom(totalZoom),
+                        color = if (isDigital) Color.White else Color.White.copy(alpha = 0.88f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CaptureMono,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
         // Right cluster: unified format/resolution glass capsule + circular settings button.
@@ -453,8 +490,7 @@ private enum class PrecisionTab { Exposure, WhiteBalance, Focus }
 internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
     var param by rememberSaveable { mutableStateOf(state.exposureOwners().first()) }
     var tab by rememberSaveable { mutableStateOf(PrecisionTab.Exposure) }
-    val live = state.withLiveReadouts()
-    val applied = live.exposureApplied
+    val liveState = rememberLiveState(state)
     val owners = state.exposureOwners()
     val haptics = LocalCaptureHaptics.current
     // The lens follows the user's choice while the camera confirms the new mode.
@@ -476,62 +512,6 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
         active == ExposureParameter.Shutter -> 1
         else -> 2
     }
-    val focusLabel = when (live.focus.mode) {
-        FocusMode.Mf -> live.focusDistanceLabel()
-        FocusMode.AfLock -> "AFL"
-        FocusMode.Af -> "AF"
-    }
-    val items = listOf(
-        LiquidSegmentItem(
-            applied.iso?.displayLabel ?: "Auto",
-            "precision_iso",
-            "ISO",
-            hintTitle = "ISO Sensitivity",
-            hintDetail = "Set ISO manually. Use Auto beside the scale to release the ISO lock."
-        ) {
-            choose(ExposureParameter.Iso, ExposureMode.IsoPriority)
-        },
-        LiquidSegmentItem(
-            applied.shutter?.displayLabel ?: "Auto",
-            "precision_shutter",
-            tr("Shutter"),
-            hintTitle = "Shutter Speed",
-            hintDetail = "Set exposure time in Shutter Priority mode to freeze motion or capture light trails."
-        ) {
-            choose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
-        },
-        LiquidSegmentItem(
-            applied.evOrMeter?.displayLabel ?: "0",
-            "precision_ev",
-            "EV",
-            hintTitle = "Exposure Compensation (EV)",
-            hintDetail = "Bias auto exposure brighter or darker across -3.0 to +3.0 stops."
-        ) {
-            choose(ExposureParameter.Ev, ExposureMode.Auto)
-        },
-        LiquidSegmentItem(
-            live.whiteBalanceTemperatureK.toString() + "K",
-            "precision_wb",
-            "WB",
-            hintTitle = "White Balance",
-            hintDetail = "Adjust Kelvin temperature & green/magenta tint manually, or open preset palettes."
-        ) {
-            if (tab == PrecisionTab.WhiteBalance || !state.capabilities.manualWhiteBalanceSupported) {
-                dispatch(ToggleWhiteBalancePanel)
-            } else {
-                tab = PrecisionTab.WhiteBalance
-            }
-        },
-        LiquidSegmentItem(
-            focusLabel,
-            "precision_mf",
-            tr("Focus"),
-            hintTitle = "Manual Focus (MF)",
-            hintDetail = "Drag the focus ruler from near to infinity (∞) for manual focus, or tap AF to return to autofocus."
-        ) {
-            tab = PrecisionTab.Focus
-        }
-    )
 
     Column(
         modifier = Modifier
@@ -541,15 +521,21 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        LiquidSegmentedPill(
-            items = items,
+        LivePrecisionHeader(
+            state = state,
+            liveState = liveState,
             selectedIndex = selectedIndex,
-            modifier = Modifier.weight(1f),
-            height = 52.dp,
-            fontSize = 12.sp,
-            activeTextColor = Color.White,
-            inactiveTextColor = Color.White.copy(alpha = 0.74f),
-            role = Role.Button
+            tab = tab,
+            onChoose = ::choose,
+            onToggleWb = {
+                if (tab == PrecisionTab.WhiteBalance || !state.capabilities.manualWhiteBalanceSupported) {
+                    dispatch(ToggleWhiteBalancePanel)
+                } else {
+                    tab = PrecisionTab.WhiteBalance
+                }
+            },
+            onOpenFocus = { tab = PrecisionTab.Focus },
+            modifier = Modifier.weight(1f)
         )
         androidx.compose.material3.IconButton(
             modifier = Modifier.testTag("precision_reset")
@@ -699,6 +685,80 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             }
         }
     }
+}
+
+@Composable
+private fun LivePrecisionHeader(
+    state: CaptureUiState,
+    liveState: () -> CaptureUiState,
+    selectedIndex: Int,
+    tab: PrecisionTab,
+    onChoose: (ExposureParameter, ExposureMode) -> Unit,
+    onToggleWb: () -> Unit,
+    onOpenFocus: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Only this compact header reads 10 Hz live AE/AF/WB readouts so the outer frosted glass and rails never recompose.
+    val live = liveState()
+    val applied = live.exposureApplied
+    val focusLabel = when (live.focus.mode) {
+        FocusMode.Mf -> live.focusDistanceLabel()
+        FocusMode.AfLock -> "AFL"
+        FocusMode.Af -> "AF"
+    }
+    val items = listOf(
+        LiquidSegmentItem(
+            applied.iso?.displayLabel ?: "Auto",
+            "precision_iso",
+            "ISO",
+            hintTitle = "ISO Sensitivity",
+            hintDetail = "Set ISO manually. Use Auto beside the scale to release the ISO lock."
+        ) {
+            onChoose(ExposureParameter.Iso, ExposureMode.IsoPriority)
+        },
+        LiquidSegmentItem(
+            applied.shutter?.displayLabel ?: "Auto",
+            "precision_shutter",
+            tr("Shutter"),
+            hintTitle = "Shutter Speed",
+            hintDetail = "Set exposure time in Shutter Priority mode to freeze motion or capture light trails."
+        ) {
+            onChoose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
+        },
+        LiquidSegmentItem(
+            applied.evOrMeter?.displayLabel ?: "0",
+            "precision_ev",
+            "EV",
+            hintTitle = "Exposure Compensation (EV)",
+            hintDetail = "Bias auto exposure brighter or darker across -3.0 to +3.0 stops."
+        ) {
+            onChoose(ExposureParameter.Ev, ExposureMode.Auto)
+        },
+        LiquidSegmentItem(
+            live.whiteBalanceTemperatureK.toString() + "K",
+            "precision_wb",
+            "WB",
+            hintTitle = "White Balance",
+            hintDetail = "Adjust Kelvin temperature & green/magenta tint manually, or open preset palettes."
+        ) { onToggleWb() },
+        LiquidSegmentItem(
+            focusLabel,
+            "precision_mf",
+            tr("Focus"),
+            hintTitle = "Manual Focus (MF)",
+            hintDetail = "Drag the focus ruler from near to infinity (∞) for manual focus, or tap AF to return to autofocus."
+        ) { onOpenFocus() }
+    )
+    LiquidSegmentedPill(
+        items = items,
+        selectedIndex = selectedIndex,
+        modifier = modifier,
+        height = 52.dp,
+        fontSize = 12.sp,
+        activeTextColor = Color.White,
+        inactiveTextColor = Color.White.copy(alpha = 0.74f),
+        role = Role.Button
+    )
 }
 
 internal fun autoModeFor(mode: ExposureMode, parameter: ExposureParameter): ExposureMode = when (parameter) {

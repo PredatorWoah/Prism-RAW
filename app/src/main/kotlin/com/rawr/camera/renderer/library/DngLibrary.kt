@@ -1,5 +1,6 @@
 package com.rawr.camera.renderer.library
 
+import android.app.Application
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
@@ -77,7 +78,7 @@ enum class DngConversion(val nativeMode: Int, val label: String, val pixelFracti
  * once (cached by id, size and modification time), produces RAW thumbnails
  * (cached on disk), and rescans when MediaStore changes.
  */
-class DngLibrary private constructor(private val context: Context) {
+class DngLibrary private constructor(private val context: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val scanLock = Mutex()
     // RAW thumbnails decode whole tile rows; four at a time bounds memory.
@@ -297,7 +298,7 @@ class DngLibrary private constructor(private val context: Context) {
         @Volatile private var instance: DngLibrary? = null
 
         fun get(context: Context): DngLibrary =
-            instance ?: synchronized(this) { instance ?: DngLibrary(context.applicationContext).also { instance = it } }
+            instance ?: synchronized(this) { instance ?: DngLibrary(context.applicationContext as Application).also { instance = it } }
 
         internal fun orient(bitmap: Bitmap, orientation: Int): Bitmap {
             val m = Matrix()

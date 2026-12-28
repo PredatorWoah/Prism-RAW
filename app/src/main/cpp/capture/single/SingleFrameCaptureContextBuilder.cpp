@@ -138,7 +138,7 @@ develop::rendered::RenderedStillContext makeSingleFrameRenderContext(
             const uint64_t pixels = uint64_t(rendered.width) * rendered.height;
             if (uh.fullResMap && uh.gamma == 1.0f && uh.gainMapMinLog2 == 0.0f && uh.gainMapMaxLog2 > 0.0f &&
                 uh.offsetSdr > 0.0f && uh.offsetHdr > 0.0f && !(output.aspectNum && output.aspectDen) &&
-                pixels <= color::kGainMapFitMaxPixels)
+                !(output.digitalZoomFactor > 1.001f) && pixels <= color::kGainMapFitMaxPixels)
                 rendered.gainMapFitParams = uh;
         }
         rendered.cfaPattern = captured.metadata.cameraContext->rawPreviewCfa;
@@ -192,7 +192,8 @@ void applySingleFrameCaptureMetadata(encoding::jpeg::JpegCaptureContext& output,
     output.aperture = captured.metadata.aperture;
     output.focalLengthMm = captured.metadata.focalLengthMm;
     output.digitalZoomRatio = encoding::jpeg::captureDigitalZoomRatio(camera.geometry.activeArray,
-                                                                     captured.metadata.scalerCropRegion);
+                                                                     captured.metadata.scalerCropRegion,
+                                                                     output.digitalZoomFactor);
     output.captureSensorSizeMm = camera.sensorPhysicalSizeMm;
     output.captureLensFacing = camera.lensFacing;
     const auto widestAperture = encoding::widestLensAperture(camera.availableApertures);

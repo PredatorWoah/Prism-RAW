@@ -48,6 +48,12 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
     /** Frozen into each capture at the shutter, so it is set at once rather than posted. */
     fun setPhotoAspect(num: Int, den: Int) = native.setPhotoAspect(num, den)
 
+    /** Sets honest digital zoom (1.0..20.0) immediately so quick shutter taps match the live preview. */
+    fun setPhotoDigitalZoom(factor: Float) {
+        val clamped = if (factor.isFinite() && factor > 1.001f) factor.coerceAtMost(20f) else 1f
+        native.setPhotoDigitalZoom(nativeHandle, clamped)
+    }
+
     /** Frozen into each capture at the shutter, like the aspect. */
     fun setPhotoDisplayP3(enabled: Boolean) = native.setPhotoDisplayP3(enabled)
 

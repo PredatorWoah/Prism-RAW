@@ -158,6 +158,8 @@ using rawrcam::jni::DenoiseIntent;
 // into each capture's JPEG context at the shutter, so a later change never reaches it.
 std::atomic<uint32_t> gPhotoAspectNum{0};
 std::atomic<uint32_t> gPhotoAspectDen{0};
+// Honest digital zoom factor (>= 1.0, max 20.0), frozen into each capture at the shutter.
+std::atomic<float> gPhotoDigitalZoom{1.0f};
 // JPEG output primaries (Display P3 when set), frozen into each capture at the shutter the same way.
 std::atomic<bool> gPhotoDisplayP3{false};
 using rawrcam::jni::parseDenoiseSpec;
@@ -182,6 +184,7 @@ void fillJpegContext(JNIEnv* env, rawrcam::capture::JpegCaptureRequest& jpeg, ji
     jpeg.output.quality = quality;
     jpeg.output.aspectNum = gPhotoAspectNum.load(std::memory_order_relaxed);
     jpeg.output.aspectDen = gPhotoAspectDen.load(std::memory_order_relaxed);
+    jpeg.output.digitalZoomFactor = gPhotoDigitalZoom.load(std::memory_order_relaxed);
     jpeg.develop = rawrcam::jni::readCaptureDevelopSettings(
         {pipelineDiagnosticsEnabled, colorRenderProfile, jString(env, importedLutProfileId), dualAutoContrast,
          dualContrastPercent, fccSteps, defringeEnabled, defringeStrength, defringeEdgeThreshold, defringeLumaFloor,
@@ -205,6 +208,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     const bool valid = num > 0 && den > 0;
     gPhotoAspectNum.store(valid ? static_cast<uint32_t>(num) : 0u, std::memory_order_relaxed);
     gPhotoAspectDen.store(valid ? static_cast<uint32_t>(den) : 0u, std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setPhotoDigitalZoom(
+    JNIEnv*, jobject, jlong h, jfloat factor) {
+    const float clamped = (std::isfinite(factor) && factor > 1.001f) ? std::min(factor, 20.0f) : 1.0f;
+    gPhotoDigitalZoom.store(clamped, std::memory_order_relaxed);
+    rawrcam::session::setPhotoDigitalZoom(handle(h), clamped);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setPhotoDisplayP3(
     JNIEnv*, jobject, jboolean enabled) {
@@ -823,6 +832,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     dng.level = captureLevel(env, level);
     dng.appLensShadingCorrection = lensShadingCorrectionEnabled == JNI_TRUE;
     dng.appDistortionCorrection = distortionCorrectionEnabled == JNI_TRUE;
+    dng.digitalZoomFactor = gPhotoDigitalZoom.load(std::memory_order_relaxed);
     freezeCaptureIntent(env, dng, captureTone, captureFilmValues, captureFilmEnums, captureFilmEnabled == JNI_TRUE);
     describeLookForDng(env, dng, captureRecipe);
     rawrcam::capture::JpegCaptureRequest jpeg{};
@@ -865,6 +875,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     base.level = captureLevel(env, level);
     base.appLensShadingCorrection = lensShadingCorrectionEnabled == JNI_TRUE;
     base.appDistortionCorrection = distortionCorrectionEnabled == JNI_TRUE;
+    base.digitalZoomFactor = gPhotoDigitalZoom.load(std::memory_order_relaxed);
     freezeCaptureIntent(env, base, captureTone, captureFilmValues, captureFilmEnums, captureFilmEnabled == JNI_TRUE);
     rawrcam::encoding::dng::DngCaptureContext merged = base;
     merged.outputFd = rawrcam::encoding::OutputFd(mergedDngFd);

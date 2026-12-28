@@ -336,6 +336,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            com.rawr.camera.ui.gallery.GalleryImageCache.trim()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         // Opened as Android's camera (CameraIntentActivity): Photo, or Video for the video camera action.

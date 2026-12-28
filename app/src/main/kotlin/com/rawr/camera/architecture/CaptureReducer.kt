@@ -115,6 +115,10 @@ object CaptureReducer {
         }
 
         is SetPhotoAspect -> state.copy(photoAspect = action.value)
+        is SetDigitalZoom -> {
+            val f = if (action.factor.isFinite() && action.factor > 1.001f) action.factor.coerceAtMost(20f) else 1f
+            if (kotlin.math.abs(state.digitalZoomFactor - f) < 0.001f) state else state.copy(digitalZoomFactor = f)
+        }
         is SetVideoAspect -> if (state.captureMode == CaptureMode.Video) state.copy(videoAspect = action.value) else state
         ToggleVideoLog -> if (state.captureMode == CaptureMode.Video) state.copy(videoLogEnabled = !state.videoLogEnabled) else state
 

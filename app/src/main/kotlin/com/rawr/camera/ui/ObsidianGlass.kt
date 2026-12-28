@@ -161,6 +161,21 @@ internal class GlassCamera {
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
     var origin by mutableStateOf(Offset.Zero)
     var bounds by mutableStateOf(IntSize.Zero)
+    var paused by mutableStateOf(false)
+    private var activeBitmap: Bitmap? = null
+
+    fun setActiveBitmap(bitmap: Bitmap?) {
+        activeBitmap = bitmap
+    }
+
+    /** Copies the current 160x214 preview frame so double-buffering never overwrites saved look cards. */
+    fun snapshotThumbnail(): ImageBitmap? {
+        val src = activeBitmap ?: return null
+        return runCatching {
+            val copy = src.copy(Bitmap.Config.ARGB_8888, false)
+            copy?.asImageBitmap()
+        }.getOrNull()
+    }
 
     // Positions and surface bounds use window pixels. Only the main thread
     // updates this registry, independently of the camera frame clock.
@@ -169,6 +184,7 @@ internal class GlassCamera {
     var dockReaders = 0
     var ambient by mutableStateOf<BitmapShader?>(null)
     var idlePowerSave by mutableStateOf(false)
+    var heavySheetOpen by mutableStateOf(false)
 
     fun needsFrame(): Boolean {
         if (thumbnailReaders > 0) return true
@@ -229,6 +245,10 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
             try {
                 while (isActive) {
                     val surface = view.holder.surface
+                    if (target.paused) {
+                        delay(120)
+                        continue
+                    }
                     val detail = target.needsFrame()
                     val tintOnly = !detail && target.dockReaders > 0
                     if (!detail && !tintOnly) {
@@ -261,27 +281,31 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         }
                         if (ok) {
                             activeIndex = nextIndex
-                            target.origin = nextOrigin
-                            target.bounds = nextBounds
+                            if (target.origin != nextOrigin) target.origin = nextOrigin
+                            if (target.bounds != nextBounds) target.bounds = nextBounds
                             if (detail) {
                                 target.frame = shaders[activeIndex]
+                                target.setActiveBitmap(bitmaps[activeIndex])
                                 target.thumbnail = imageBitmaps[activeIndex]
                                 target.frameVersion++
                             } else {
                                 target.frame = null
+                                target.setActiveBitmap(null)
                                 target.thumbnail = null
                             }
                             if (target.dockReaders > 0) target.ambient = tints[activeIndex]
                         }
                     } else {
                         target.frame = null
+                        target.setActiveBitmap(null)
                         target.thumbnail = null
                     }
-                    delay(if (tintOnly) 120 else if (target.idlePowerSave) 200 else 40)
+                    delay(if (tintOnly) 120 else if (target.idlePowerSave) 200 else if (target.heavySheetOpen) 80 else 40)
                 }
             } finally {
                 target.ambient = null
                 target.frame = null
+                target.setActiveBitmap(null)
                 target.thumbnail = null
                 copyThread.quitSafely()
             }
@@ -297,8 +321,9 @@ internal fun lookSample(camera: GlassCamera?, key: String): State<ImageBitmap?> 
     }
     val result = remember(key) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(camera, key) {
-        delay(300)
-        result.value = snapshotFlow { camera?.thumbnail }.filterNotNull().first()
+        delay(120)
+        snapshotFlow { camera?.frameVersion ?: 0 }.first { it > 0 }
+        result.value = camera?.snapshotThumbnail()
     }
     return result
 }
@@ -342,6 +367,7 @@ internal fun Modifier.glass(
     val palette = LocalPalette.current
     val position = remember { mutableStateOf(Offset.Zero) }
     val lens = remember { lazy { RuntimeShader(LiquidLens) } }
+    val shaderBrush = remember { lazy { ShaderBrush(lens.value) } }
     val rim = if (selected) Modifier.border(1.3.dp, prismGlassBorderBrush(0.95f), shape) else Modifier
     val reflection = source.takeIf { dock }
     DisposableEffect(reflection) {
@@ -430,6 +456,18 @@ internal fun Modifier.glass(
             GlassStyle.Chrome -> 2f
             GlassStyle.Tinted -> 3f
         }
+        val selectedFillBrush = if (selected) {
+            Brush.linearGradient(
+                colors = listOf(
+                    palette.start.copy(alpha = 0.22f),
+                    palette.middle.copy(alpha = 0.14f),
+                    palette.end.copy(alpha = 0.19f)
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+        } else null
+        val selectedColorKey = palette
         onDrawBehind {
             if (shadowStroke != null) {
                 drawOutline(outline, Color.Black.copy(alpha = 0.24f), style = shadowStroke)
@@ -486,9 +524,11 @@ internal fun Modifier.glass(
                 shader.setFloatUniform("press", pressProgress().coerceIn(0f, 1f))
                 val pPos = pressOffset ?: Offset(size.width * 0.5f, size.height * 0.5f)
                 shader.setFloatUniform("pressPos", pPos.x, pPos.y)
-                drawOutline(outline, ShaderBrush(shader))
+                drawOutline(outline, shaderBrush.value)
             }
-            if (selected) {
+            if (selectedFillBrush != null && selectedColorKey == palette) {
+                drawOutline(outline, selectedFillBrush)
+            } else if (selected) {
                 drawOutline(
                     outline,
                     Brush.linearGradient(
@@ -687,6 +727,12 @@ internal fun LiquidSegmentedPill(
             .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
     }
     val opticalLayer = rememberGraphicsLayer()
+    val restFillStops = remember(palette) {
+        listOf(palette.start.copy(alpha = 0.30f), palette.middle.copy(alpha = 0.20f), palette.end.copy(alpha = 0.26f))
+    }
+    val restBorderStops = remember(palette) {
+        listOf(palette.start.copy(alpha = 0.88f), palette.middle.copy(alpha = 0.74f), palette.end.copy(alpha = 0.84f))
+    }
     Box(modifier.height(height).then(touch).drawWithContent {
         val pressure = lift.coerceIn(0f, 1f)
         if (!hardware || pressure < .001f || size.minDimension <= 1f) {
@@ -726,33 +772,21 @@ internal fun LiquidSegmentedPill(
             val top = size.height / 2f - radius
             val pillSize = androidx.compose.ui.geometry.Size(width, radius * 2f)
             val corner = androidx.compose.ui.geometry.CornerRadius(radius)
+            val startPt = Offset(left, top)
+            val endPt = Offset(left + width, top + pillSize.height)
             drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        palette.start.copy(alpha = 0.30f * resting),
-                        palette.middle.copy(alpha = 0.20f * resting),
-                        palette.end.copy(alpha = 0.26f * resting)
-                    ),
-                    start = Offset(left, top),
-                    end = Offset(left + width, top + pillSize.height)
-                ),
-                topLeft = Offset(left, top),
-                size = pillSize,
-                cornerRadius = corner
-            )
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        palette.start.copy(alpha = 0.88f * resting),
-                        palette.middle.copy(alpha = 0.74f * resting),
-                        palette.end.copy(alpha = 0.84f * resting)
-                    ),
-                    start = Offset(left, top),
-                    end = Offset(left + width, top + pillSize.height)
-                ),
-                topLeft = Offset(left, top),
+                brush = Brush.linearGradient(colors = restFillStops, start = startPt, end = endPt),
+                topLeft = startPt,
                 size = pillSize,
                 cornerRadius = corner,
+                alpha = resting
+            )
+            drawRoundRect(
+                brush = Brush.linearGradient(colors = restBorderStops, start = startPt, end = endPt),
+                topLeft = startPt,
+                size = pillSize,
+                cornerRadius = corner,
+                alpha = resting,
                 style = Stroke(width = 1.0.dp.toPx())
             )
         }

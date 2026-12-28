@@ -118,6 +118,8 @@ struct RawDevelopRecordInput {
     bool distortionCorrectionEnabled = false;
     // Video mode above 30 fps: frame inside the high-fps sensor mode's image area.
     bool videoHighFps = false;
+    // Honest photo digital zoom factor (1.0..20.0) applied on top of aspect/kept preview crop.
+    float photoDigitalZoom = 1.0f;
     // Multiframe on a buffer-direct frame: fills the ring straight from the import buffer where the bridge copy would
     // run, so the bridge is skipped (unset: the ring takes the bridge copy afterwards).
     std::function<void(VkBuffer buffer, uint32_t rowLengthPixels)> pushMultiframeFromBuffer{};

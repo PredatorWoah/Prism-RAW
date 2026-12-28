@@ -33,6 +33,8 @@ class NativePreviewEngine {
     external fun setVideoSurface(handle: Long, surface: Surface?, width: Int, height: Int, bitDepth: Int): Boolean
     /** Photo aspect for the next shutters (JPEG crop); 0:0 = full frame. Thread-safe, no posting needed. */
     external fun setPhotoAspect(num: Int, den: Int)
+    /** Honest digital zoom crop factor (1.0..20.0) for live preview & JPEG crop. DNG stays uncropped. */
+    external fun setPhotoDigitalZoom(handle: Long, factor: Float)
     /** JPEG output primaries for the next shutters: false = sRGB, true = Display P3. Thread-safe. */
     external fun setPhotoDisplayP3(enabled: Boolean)
     external fun setVideoPreviewCrop(handle: Long, width: Int, height: Int, aspectNum: Int, aspectDen: Int)

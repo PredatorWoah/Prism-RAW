@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ObsidianHudPill(
@@ -47,8 +48,16 @@ internal fun ObsidianHudPill(
     val applied = live.exposureApplied
     var extended by rememberSaveable { mutableStateOf(false) }
 
+    val digitalZoom = state.digitalZoomFactor
+    val isCrop = digitalZoom > 1.001f
     val parts = buildList {
-        optics.equivalentFocalMm?.let { add("${it}mm") }
+        optics.equivalentFocalMm?.let { base ->
+            val mm = if (isCrop) (base * digitalZoom).roundToInt() else base
+            add("${mm}mm")
+        }
+        if (isCrop) {
+            add("${String.format(Locale.US, "%.1f", digitalZoom)}×")
+        }
         optics.aperture?.let { add("f/%.1f".format(Locale.US, it)) }
         applied.shutter?.displayLabel?.let { add(it) }
         applied.iso?.displayLabel?.let { add("ISO $it") }
@@ -99,13 +108,18 @@ internal fun ObsidianHudPill(
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = 0.96f),
             style = TextStyle(
                 fontFamily = CaptureMono,
                 fontSize = 10.sp,
                 lineHeight = 13.sp,
-                fontWeight = FontWeight.Medium,
-                fontFeatureSettings = "tnum"
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                    blurRadius = 3f
+                )
             ),
             maxLines = if (extended) 2 else 1,
             overflow = TextOverflow.Ellipsis

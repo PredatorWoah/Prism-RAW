@@ -339,6 +339,15 @@ void SessionEngine::setVideoPreviewCropOut(uint32_t width, uint32_t height, uint
     applyVideoCropLocked();
 }
 
+void SessionEngine::setPhotoDigitalZoom(float factor) {
+    const float clamped = (std::isfinite(factor) && factor > 1.001f) ? std::min(factor, 20.0f) : 1.0f;
+    std::lock_guard<std::mutex> lock(mu_);
+    if (std::fabs(photoDigitalZoom_ - clamped) < 0.001f) return;
+    photoDigitalZoom_ = clamped;
+    realtime_.coordinator().setPhotoDigitalZoom(clamped);
+    swapchainRenderer_.resetLogging();
+}
+
 void SessionEngine::videoFrameLocked(uint32_t& width, uint32_t& height) const {
     if (width == 0 || height == 0) {
         // Open Gate: the image area, padded raw edges left out (as VideoSession resolves it).
@@ -383,19 +392,39 @@ void SessionEngine::setVideoHighFps(bool high) {
 
 rawrcam::geometry::SourceCropRect SessionEngine::previewVideoCropRectLocked() const {
     rawrcam::geometry::SourceCropRect crop{};
-    if (videoCropOutWidth_ == 0 || videoCropOutHeight_ == 0 || !realtime_.configured()) {
-        return crop;
-    }
-    const uint32_t rawW = realtime_.rawWidth();
-    const uint32_t rawH = realtime_.rawHeight();
+    if (!realtime_.configured()) return crop;
     const uint32_t previewW = realtime_.previewWidth();
     const uint32_t previewH = realtime_.previewHeight();
-    if (rawW < 2 || rawH < 2 || previewW == 0 || previewH == 0) return crop;
-    const auto kept = lastCameraContext_ ? videoKeptAreaLocked(*lastCameraContext_) : rawrcam::video::VideoKeptArea{};
-    const auto full = rawrcam::video::videoSourceRect(rawW, rawH, videoCropOutWidth_, videoCropOutHeight_, kept);
-    if (full.width == 0) return crop;
-    auto scaled = rawrcam::video::scaleVideoSourceRect(full, rawW, rawH, previewW, previewH);
-    if (scaled.width == 0) return crop;
+    if (previewW == 0 || previewH == 0) return crop;
+
+    const bool hasVideoCrop = videoCropOutWidth_ != 0 && videoCropOutHeight_ != 0;
+    const bool hasDigitalZoom = photoDigitalZoom_ > 1.001f;
+    if (!hasVideoCrop && !hasDigitalZoom) return crop;
+
+    rawrcam::video::VideoSourceRect scaled{};
+    if (hasVideoCrop) {
+        const uint32_t rawW = realtime_.rawWidth();
+        const uint32_t rawH = realtime_.rawHeight();
+        if (rawW < 2 || rawH < 2) return crop;
+        const auto kept = lastCameraContext_ ? videoKeptAreaLocked(*lastCameraContext_) : rawrcam::video::VideoKeptArea{};
+        const auto full = rawrcam::video::videoSourceRect(rawW, rawH, videoCropOutWidth_, videoCropOutHeight_, kept);
+        if (full.width == 0) return crop;
+        scaled = rawrcam::video::scaleVideoSourceRect(full, rawW, rawH, previewW, previewH);
+        if (scaled.width == 0) return crop;
+    } else {
+        scaled = {0u, 0u, previewW, previewH};
+    }
+
+    if (hasDigitalZoom) {
+        const float z = std::min(photoDigitalZoom_, 20.0f);
+        const uint32_t zw = std::clamp(uint32_t(std::lround(double(scaled.width) / z)) & ~1u, 16u, scaled.width);
+        const uint32_t zh = std::clamp(uint32_t(std::lround(double(scaled.height) / z)) & ~1u, 16u, scaled.height);
+        scaled.x += ((scaled.width - zw) / 2u) & ~1u;
+        scaled.y += ((scaled.height - zh) / 2u) & ~1u;
+        scaled.width = zw;
+        scaled.height = zh;
+    }
+
     // The window the preview presents: mirrored with the lens, as RawDevelopRecorder passes it.
     const uint32_t mirror = lastCameraContext_ ? lastCameraContext_->profileMirror : 0u;
     scaled = rawrcam::video::mirrorVideoSourceRect(scaled, previewW, previewH,

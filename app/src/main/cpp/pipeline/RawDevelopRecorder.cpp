@@ -718,6 +718,18 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
     // Framing matches the undistorted photo or recording (Kotlin sends the
     // current mode's setting); diagnostics show the sensor image as is. The
     // idle video crop zooms like the recorder, which only demosaics the crop.
+    if (in.diagnosticMode == 0u && in.photoDigitalZoom > 1.001f && in.previewWidth >= 16u && in.previewHeight >= 16u) {
+        if (previewCrop.width == 0u || previewCrop.height == 0u) {
+            previewCrop = {0u, 0u, in.previewWidth, in.previewHeight, false};
+        }
+        const float z = std::min(in.photoDigitalZoom, 20.0f);
+        const uint32_t zw = std::clamp(uint32_t(std::lround(double(previewCrop.width) / z)) & ~1u, 16u, previewCrop.width);
+        const uint32_t zh = std::clamp(uint32_t(std::lround(double(previewCrop.height) / z)) & ~1u, 16u, previewCrop.height);
+        previewCrop.x += ((previewCrop.width - zw) / 2u) & ~1u;
+        previewCrop.y += ((previewCrop.height - zh) / 2u) & ~1u;
+        previewCrop.width = zw;
+        previewCrop.height = zh;
+    }
     auto presented = monitorFrame;
     // The mirror applies regardless of the distortion setting, like the recorder and stills.
     if (in.diagnosticMode == 0u && in.metadata.cameraContext)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,28 @@ inline PixelCrop aspectCrop(std::uint32_t width, std::uint32_t height, std::uint
         if (nh >= 2) c = {0, ((height - nh) / 2u) & ~1u, width, nh};
     }
     return c;
+}
+
+// Honest centred digital zoom crop (never upscales). Clamps output to >= 16 px.
+inline PixelCrop digitalZoomCrop(std::uint32_t width, std::uint32_t height, float zoom) {
+    PixelCrop c{0, 0, width, height};
+    if (!(zoom > 1.001f) || !std::isfinite(zoom) || width < 16u || height < 16u) return c;
+    const float clamped = std::min(zoom, 20.0f);
+    const std::uint32_t nw = std::clamp(std::uint32_t(std::lround(double(width) / clamped)) & ~1u, 16u, width);
+    const std::uint32_t nh = std::clamp(std::uint32_t(std::lround(double(height) / clamped)) & ~1u, 16u, height);
+    c.x = ((width - nw) / 2u) & ~1u;
+    c.y = ((height - nh) / 2u) & ~1u;
+    c.width = nw;
+    c.height = nh;
+    return c;
+}
+
+// Applies digital zoom crop first, then optional aspect crop inside that zoomed rect.
+inline PixelCrop composeCrop(std::uint32_t width, std::uint32_t height, float zoom, std::uint32_t num,
+                             std::uint32_t den) {
+    const auto z = digitalZoomCrop(width, height, zoom);
+    const auto a = aspectCrop(z.width, z.height, num, den);
+    return {z.x + a.x, z.y + a.y, a.width, a.height};
 }
 
 // The same window in an image of another size (the Ultra HDR gain map).

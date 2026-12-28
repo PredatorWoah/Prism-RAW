@@ -3,8 +3,8 @@ package com.rawr.camera.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 
 /** The width, in dp, the capture layout is drawn for: the viewfinder, tray and footer are tuned to it. */
@@ -25,7 +25,8 @@ internal val LocalUserFontScale = staticCompositionLocalOf { 1f }
 @Composable
 internal fun CaptureScaleProvider(content: @Composable () -> Unit) {
     val system = LocalDensity.current
-    val widthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val widthPx = LocalWindowInfo.current.containerSize.width
+    val widthDp = if (widthPx > 0) widthPx / system.density else DesignWidthDp
     val fit = (widthDp / DesignWidthDp).coerceIn(.5f, 1f)
     CompositionLocalProvider(
         LocalDensity provides Density(system.density * fit, minOf(system.fontScale, TrayFontScaleCap)),

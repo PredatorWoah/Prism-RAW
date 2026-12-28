@@ -38,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -119,7 +122,7 @@ internal fun ObsidianViewfinderRow(
             ) {
                 Row(
                     modifier = Modifier
-                        .widthIn(max = 124.dp)
+                        .widthIn(max = if (groups.size <= 3) 148.dp else 124.dp)
                         .height(36.dp)
                         .liquidPressScale({ looksPress.value })
                         .background(Color.White.copy(alpha = 0.10f), CircleShape)
@@ -149,8 +152,15 @@ internal fun ObsidianViewfinderRow(
                         maxLines = 1
                     )
                     if (!active.isNullOrBlank() && active != "PRISM NTRL") {
+                        val compactName = remember(active) {
+                            active.removePrefix("PRISM ")
+                                .removePrefix("AgX ")
+                                .replace(Regex("""\s+v\d+(?:\.\d+)*$""", RegexOption.IGNORE_CASE), "")
+                                .replace(Regex("""\s+Refined$""", RegexOption.IGNORE_CASE), "")
+                                .trim()
+                        }
                         Text(
-                            text = active.removePrefix("PRISM ").removePrefix("AgX "),
+                            text = compactName,
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -182,7 +192,10 @@ internal fun ObsidianViewfinderRow(
                     onOpenPicker = { showPicker(true) },
                     onClosePicker = { showPicker(false) },
                     onPickVariant = pick,
-                    onSelectLens = { dispatch(SelectLens(it)) },
+                    onSelectLens = {
+                        dispatch(com.rawr.camera.architecture.SetDigitalZoom(1f))
+                        dispatch(SelectLens(it))
+                    },
                     onOpenLensSettings = editLens,
                     // The liquid selection and its shadow extend past the rail during a drag.
                     // Only the scrollable variant picker needs a circular mask.
@@ -221,7 +234,13 @@ internal fun ObsidianDeck(
     aspect: () -> Unit,
     roomForExposure: Boolean,
     modifier: Modifier = Modifier,
-    focalLengthLabels: Boolean = false
+    focalLengthLabels: Boolean = false,
+    onThumbnailBounds: (Rect) -> Unit = {},
+    zoomDialVisible: Boolean = false,
+    totalZoom: Float = 1f,
+    zoomAnchors: List<com.rawr.camera.model.ZoomAnchor> = emptyList(),
+    onSelectZoom: (Float) -> Unit = {},
+    onZoomInteract: () -> Unit = {}
 ) {
     val haptics = LocalCaptureHaptics.current
     val density = LocalDensity.current.density
@@ -311,6 +330,21 @@ internal fun ObsidianDeck(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val activeLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+                            ?: state.capabilities.lenses.firstOrNull()
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        val optics = remember(activeLens) { activeLens?.let { LensOpticsResolver.resolve(ctx, it) } }
+                        if (zoomAnchors.isNotEmpty()) {
+                            ObsidianZoomDial(
+                                visible = zoomDialVisible || state.digitalZoomFactor > 1.001f,
+                                totalZoom = totalZoom,
+                                digitalFactor = state.digitalZoomFactor,
+                                equivalentMm = optics?.equivalentFocalMm,
+                                anchors = zoomAnchors,
+                                onSelectZoom = onSelectZoom,
+                                onInteract = onZoomInteract
+                            )
+                        }
                         ObsidianViewfinderRow(
                             state = state,
                             dispatch = dispatch,
@@ -479,6 +513,7 @@ internal fun ObsidianDeck(
             Box(
                 Modifier
                     .size(50.dp)
+                    .onGloballyPositioned { onThumbnailBounds(it.boundsInWindow()) }
                     .holdDetail("Gallery & Look Lab", "Tap to open the latest photo. Long-press briefly to jump to Rextone Look Studio."),
                 contentAlignment = Alignment.Center
             ) {

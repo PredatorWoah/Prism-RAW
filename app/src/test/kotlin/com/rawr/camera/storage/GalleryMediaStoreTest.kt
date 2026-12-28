@@ -1,6 +1,8 @@
 package com.rawr.camera.storage
 
+import android.content.Context
 import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -55,5 +58,38 @@ class GalleryMediaStoreTest {
         assertFalse(grouped[0].isBurst)
         assertTrue(grouped[1].isBurst)
         assertEquals(3, grouped[1].burstCount)
+    }
+
+    @Test
+    fun isDngFallsBackToFileExtensionWhenMimeMissing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = GalleryMediaStore(context)
+        assertTrue(store.isDng(Uri.parse("content://media/external/images/media/PRISM_20261228_142133_227.dng")))
+        assertFalse(store.isDng(Uri.parse("content://media/external/images/media/PRISM_20261228_142133_227.jpg")))
+    }
+
+    @Test
+    fun rememberPublishedCapturePersistsLatestUriFallback() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = GalleryMediaStore(context)
+        val tmp = File(context.cacheDir, "PRISM_20261228_142133_227.dng").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        try {
+            val uri = Uri.fromFile(tmp)
+            store.rememberPublishedCapture(uri)
+            assertEquals(uri, store.findLatestRawrImage())
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
+    fun pairCapturesPreservesDngOnlyCapture() {
+        val paired = pairCaptures(
+            listOf(file("PRISM_20261228_142133_227.dng", 2000)),
+            limit = 20
+        )
+        assertEquals(1, paired.size)
+        assertTrue(paired.first().isRawOnly)
+        assertEquals("RAW", paired.first().format)
     }
 }

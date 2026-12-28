@@ -3,6 +3,7 @@ package com.rawr.camera.storage
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 
@@ -123,9 +124,11 @@ internal class GalleryFavoritesStore(context: Context) {
 class GalleryMediaStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("gallery_thumbnail", Context.MODE_PRIVATE)
 
-    fun rememberPublishedJpeg(uri: Uri) {
+    fun rememberPublishedCapture(uri: Uri) {
         prefs.edit { putString("latest_jpeg_uri", uri.toString()) }
     }
+
+    fun rememberPublishedJpeg(uri: Uri) = rememberPublishedCapture(uri)
 
     internal fun queryRecentRawrCaptures(limit: Int = 80): List<RawrCaptureMedia> {
         if (limit <= 0) return emptyList()
@@ -137,29 +140,33 @@ class GalleryMediaStore(private val context: Context) {
         val patterns = arrayOf("PRISM_%.jpg", "PRISM_%.dng", "RAWR_%.jpg", "RAWR_%.dng")
         val selection = patterns.joinToString(" OR ", "(", ") AND is_pending = 0") { "_display_name LIKE ?" }
         val files = mutableListOf<CaptureFile>()
-        context.contentResolver.query(collection, columns, selection, patterns, "date_added DESC, _id DESC")?.use { cursor ->
-            while (files.size < limit * 4 && cursor.moveToNext()) {
-                val volume = cursor.getString(2) ?: MediaStore.VOLUME_EXTERNAL
-                val relPath = cursor.getString(3).orEmpty()
-                val uri = android.content.ContentUris.withAppendedId(
-                    MediaStore.Images.Media.getContentUri(volume),
-                    cursor.getLong(0)
-                )
-                files.add(
-                    CaptureFile(
-                        uri = uri,
-                        folder = "$volume/$relPath",
-                        name = cursor.getString(1) ?: continue,
-                        bytes = cursor.getLong(4),
-                        time = cursor.getLong(5).takeIf { it > 0 } ?: (cursor.getLong(6) * 1000),
-                        width = cursor.getInt(7),
-                        height = cursor.getInt(8),
-                        rotation = cursor.getInt(9),
-                        relativePath = relPath,
-                        mimeType = cursor.getString(10).orEmpty()
+        runCatching {
+            context.contentResolver.query(collection, columns, selection, patterns, "date_added DESC, _id DESC")?.use { cursor ->
+                while (files.size < limit * 4 && cursor.moveToNext()) {
+                    val volume = cursor.getString(2) ?: MediaStore.VOLUME_EXTERNAL
+                    val relPath = cursor.getString(3).orEmpty()
+                    val uri = android.content.ContentUris.withAppendedId(
+                        MediaStore.Images.Media.getContentUri(volume),
+                        cursor.getLong(0)
                     )
-                )
+                    files.add(
+                        CaptureFile(
+                            uri = uri,
+                            folder = "$volume/$relPath",
+                            name = cursor.getString(1) ?: continue,
+                            bytes = cursor.getLong(4),
+                            time = cursor.getLong(5).takeIf { it > 0 } ?: (cursor.getLong(6) * 1000),
+                            width = cursor.getInt(7),
+                            height = cursor.getInt(8),
+                            rotation = cursor.getInt(9),
+                            relativePath = relPath,
+                            mimeType = cursor.getString(10).orEmpty()
+                        )
+                    )
+                }
             }
+        }.onFailure {
+            Log.w("PrismGallery", "queryRecentRawrCaptures failed", it)
         }
         return pairCaptures(files, limit)
     }
@@ -172,6 +179,14 @@ class GalleryMediaStore(private val context: Context) {
         }
 
     /** True for DNG content (loadThumbnail cannot decode most RAWs). */
-    fun isDng(uri: Uri): Boolean =
-        context.contentResolver.getType(uri)?.let { it == "image/x-adobe-dng" || it == "image/dng" || it == "image/x-dng" } == true
+    fun isDng(uri: Uri): Boolean {
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        if (mime == "image/x-adobe-dng" || mime == "image/dng" || mime == "image/x-dng") return true
+        if (uri.lastPathSegment?.endsWith(".dng", ignoreCase = true) == true) return true
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf("_display_name"), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.endsWith(".dng", ignoreCase = true) == true else false
+            } ?: false
+        }.getOrDefault(false)
+    }
 }

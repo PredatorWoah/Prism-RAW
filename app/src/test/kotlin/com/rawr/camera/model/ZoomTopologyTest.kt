@@ -75,4 +75,38 @@ class ZoomTopologyTest {
         assertEquals("3.5×", ZoomTopology.formatZoom(3.5f))
         assertEquals("20×", ZoomTopology.formatZoom(20.0f))
     }
+
+    @Test
+    fun barStopsAdaptToTelephotoNonTelephotoAndHardwareIsz() {
+        // vivo X300 Pro (V2514): no verified 7x hardware ISZ -> omits 7x.
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.5f, 5.0f, 10.0f), ZoomTopology.barStops(anchors))
+
+        // vivo X300 Global (V2515): native 3x tele.
+        val v2515Tele = PhysicalLensGroup("tele", "3x", listOf(LensCapability("3x", "3x")))
+        val v2515Anchors = ZoomTopology.anchors(listOf(uw, main, v2515Tele), "1x", "vivo_x300", emptyMap())
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.0f, 5.0f, 10.0f), ZoomTopology.barStops(v2515Anchors))
+
+        // Dual-lens phone with no optical tele: substitutes 3x.
+        val dualAnchors = ZoomTopology.anchors(listOf(uw, main), "1x", "generic", emptyMap())
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.0f, 5.0f, 10.0f), ZoomTopology.barStops(dualAnchors))
+
+        // Device with verified hardware 7x ISZ route (e.g. Z170): includes 7x and flags resolution.
+        val isz7 = PhysicalLensGroup("isz7", "Z170", listOf(LensCapability("Z170", "7x ISZ")))
+        val iszAnchors = ZoomTopology.anchors(listOf(uw, main, tele, isz7), "1x", "vivo_x300_ultra", emptyMap())
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.5f, 5.0f, 7.0f, 10.0f), ZoomTopology.barStops(iszAnchors))
+        val res7 = ZoomTopology.resolve(7.0f, iszAnchors, "1x")
+        assertTrue(res7.isHardwareIsz)
+        assertFalse(res7.isDigitalCrop)
+    }
+
+    @Test
+    fun formatStopLabelHandlesZoomAndFocalMmModes() {
+        assertEquals("0.6", ZoomTopology.formatStopLabel(0.6f, active = false, focalMm = 15, useFocalMm = false))
+        assertEquals("1×", ZoomTopology.formatStopLabel(1.0f, active = true, focalMm = 24, useFocalMm = false))
+        assertEquals("2", ZoomTopology.formatStopLabel(2.0f, active = false, focalMm = 48, useFocalMm = false))
+        assertEquals("3.5×", ZoomTopology.formatStopLabel(3.5f, active = true, focalMm = 85, useFocalMm = false))
+        assertEquals("15", ZoomTopology.formatStopLabel(0.6f, active = false, focalMm = 15, useFocalMm = true))
+        assertEquals("24mm", ZoomTopology.formatStopLabel(1.0f, active = true, focalMm = 24, useFocalMm = true))
+        assertEquals("48", ZoomTopology.formatStopLabel(2.0f, active = false, focalMm = 48, useFocalMm = true))
+    }
 }

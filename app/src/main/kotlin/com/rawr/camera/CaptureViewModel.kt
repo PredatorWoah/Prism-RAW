@@ -38,6 +38,7 @@ import com.rawr.camera.settings.model.FilmSimSpecs
 import com.rawr.camera.settings.model.SettingsCatalog
 import com.rawr.camera.settings.model.withRenderProfile
 import com.rawr.camera.settings.model.SettingsValues
+import com.rawr.camera.model.forNight
 import com.rawr.camera.settings.model.withMaster
 import com.rawr.camera.settings.model.options
 import com.rawr.camera.settings.model.persistedId
@@ -112,19 +113,22 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private val mutableLatestGalleryImage = MutableStateFlow<Uri?>(null)
     val latestGalleryImage: StateFlow<Uri?> = mutableLatestGalleryImage.asStateFlow()
     private val galleryRefreshGeneration = AtomicLong(0L)
+    private fun effectiveSettings() = latestSettings.forNight(controller.state.value.night?.braced)
+
     private val stillCaptureCoordinator =
         StillCaptureCoordinator(
             application = application,
             preview = previewCoordinator,
-            settings = { latestSettings },
+            settings = ::effectiveSettings,
             onJpegPublished = ::onJpegPublished,
-            onDngPublished = ::refreshLatestGalleryImage,
+            onDngPublished = ::onDngPublished,
             gpsSnapshot = cameraLocation::snapshot,
             levelSnapshot = levelSensor::snapshot
         )
     val controller: CaptureScreenController =
         NativeCaptureScreenController(
             previewCoordinator,
+            nightFrameCount = { effectiveSettings().multiframeTuning.maxFrames },
             onCaptureQueued = stillCaptureCoordinator::enqueueCapture,
             requestStillCapture = stillCaptureCoordinator::capture,
             foregroundToken = foreground::token,
@@ -152,7 +156,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     private val settingsSync by lazy {
         com.rawr.camera.integration.CaptureSettingsSync(
-            viewModelScope, settingsEditor.values, { latestSettings }, previewCoordinator, controller,
+            viewModelScope, kotlinx.coroutines.flow.combine(
+                settingsEditor.values, controller.state.map { it.night?.braced }.distinctUntilChanged()
+            ) { saved, braced -> saved.forNight(braced) }, ::effectiveSettings, previewCoordinator, controller,
             { com.rawr.camera.integration.MainsRegion.current(application) }
         )
     }
@@ -251,6 +257,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         mutableLatestGalleryImage.value = uri
     }
 
+    private fun onDngPublished(uri: Uri?) {
+        uri?.let(galleryMediaStore::rememberPublishedCapture)
+        refreshLatestGalleryImage()
+    }
+
     private fun videoSelectionLocked(): Boolean = recording.state.value.let { it.busy || it.recording }
 
     fun selectRenderProfileFromCapture(selection: com.rawr.camera.model.RenderProfileSelection) {
@@ -327,6 +338,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     c.copy(lensProfiles = c.effectiveLensProfiles(DeviceLensDefaults.lenses).map { lens ->
                         if (lens.name == event.lensId) lens.image { selectDcp(event.file) } else lens
                     })
+                is CaptureQuickEvent.SetUltraHdr -> c.copy(ultraHdrEnabled = event.enabled)
                 is CaptureQuickEvent.SetArrangement -> c.copy(controlArrangement = event.arrangement)
                 is CaptureQuickEvent.SetLevelMeter -> c.copy(levelMeterEnabled = event.enabled)
                 is CaptureQuickEvent.SetMemSlots -> c.copy(memSlots = event.slots)

@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
+import android.util.Log
 import android.util.LruCache
 import androidx.exifinterface.media.ExifInterface
 import com.rawr.camera.renderer.library.DngLibrary
@@ -27,6 +28,7 @@ import kotlin.math.roundToInt
  * decode only the visible 1:1 viewport tiles on zoom so 50 MP JPEGs never OOM.
  */
 internal object GalleryImageCache {
+    private const val TAG = "PrismGallery"
     private val maxHeap = Runtime.getRuntime().maxMemory().coerceAtLeast(64L * 1024L * 1024L)
     private val previewBudgetBytes = min(64L * 1024L * 1024L, maxHeap / 7L).toInt()
     private val thumbBudgetBytes = min(12L * 1024L * 1024L, maxHeap / 24L).toInt()
@@ -40,6 +42,7 @@ internal object GalleryImageCache {
     }
 
     private val regionDecoders = ConcurrentHashMap<String, BitmapRegionDecoder>()
+    private val regionInfos = ConcurrentHashMap<String, RegionSourceInfo>()
     private val regionMutex = Mutex()
 
     fun peekPreview(file: CaptureFile): Bitmap? = previews.get(previewKey(file))
@@ -72,30 +75,91 @@ internal object GalleryImageCache {
         }
     }
 
-    /** Fast cropped tile decode using cached [BitmapRegionDecoder] (JPEG only). */
-    suspend fun decodeRegion(context: Context, file: CaptureFile, cropRect: Rect, inSampleSize: Int = 1): Bitmap? {
-        if (file.raw || cropRect.isEmpty) return null
+    /** Authoritative unrotated JPEG dimensions and EXIF orientation for region tiling. */
+    suspend fun regionSourceInfo(context: Context, file: CaptureFile): RegionSourceInfo? {
+        if (file.raw) return null
+        val key = file.uri.toString()
+        regionInfos[key]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            regionMutex.withLock {
+                regionInfos[key]?.let { return@withLock it }
+                val decoder = getOrOpenRegionDecoderLocked(context, file.uri, key) ?: return@withLock null
+                val rotation = runCatching {
+                    context.contentResolver.openInputStream(file.uri)?.use { stream ->
+                        GalleryRegionTransform.exifOrientationToDegrees(
+                            ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+                        )
+                    }
+                }.getOrNull() ?: GalleryRegionTransform.normalizeRotation(file.rotation)
+                RegionSourceInfo(decoder.width, decoder.height, rotation).also {
+                    regionInfos[key] = it
+                }
+            }
+        }
+    }
+
+    /**
+     * Fast cropped tile decode using cached [BitmapRegionDecoder] (JPEG only).
+     * [displayCropRect] is in EXIF-oriented display pixel coordinates; the returned tile
+     * is rotated back to display orientation so it overlays ImageDecoder previews cleanly.
+     */
+    suspend fun decodeRegion(context: Context, file: CaptureFile, displayCropRect: Rect, inSampleSize: Int = 1): Bitmap? {
+        if (file.raw || displayCropRect.isEmpty) return null
         return withContext(Dispatchers.IO) {
             regionMutex.withLock {
                 runCatching {
                     val key = file.uri.toString()
-                    val decoder = regionDecoders[key] ?: openRegionDecoder(context, file.uri)?.also {
-                        // Cap open region decoders to keep file descriptors bounded.
-                        if (regionDecoders.size >= 3) {
-                            val oldest = regionDecoders.keys.firstOrNull()
-                            oldest?.let { regionDecoders.remove(it)?.recycle() }
+                    val decoder = getOrOpenRegionDecoderLocked(context, file.uri, key) ?: return@runCatching null
+                    val info = regionInfos[key] ?: run {
+                        val rotation = runCatching {
+                            context.contentResolver.openInputStream(file.uri)?.use { stream ->
+                                GalleryRegionTransform.exifOrientationToDegrees(
+                                    ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+                                )
+                            }
+                        }.getOrNull() ?: GalleryRegionTransform.normalizeRotation(file.rotation)
+                        RegionSourceInfo(decoder.width, decoder.height, rotation).also {
+                            regionInfos[key] = it
                         }
-                        regionDecoders[key] = it
-                    } ?: return@runCatching null
-                    val safe = Rect(cropRect)
-                    if (!safe.intersect(0, 0, decoder.width, decoder.height)) return@runCatching null
+                    }
+                    val safeRaw = GalleryRegionTransform.displayRectToRawRect(
+                        displayCropRect,
+                        decoder.width,
+                        decoder.height,
+                        info.rotationDegrees
+                    )
+                    if (safeRaw.isEmpty) return@runCatching null
                     val opts = BitmapFactory.Options().apply {
                         this.inSampleSize = inSampleSize.coerceAtLeast(1)
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
-                    decoder.decodeRegion(safe, opts)
+                    val rawTile = decoder.decodeRegion(safeRaw, opts) ?: return@runCatching null
+                    if (info.rotationDegrees == 0) {
+                        rawTile
+                    } else {
+                        val rotated = rotateBitmap(rawTile, info.rotationDegrees.toFloat())
+                        if (rotated !== rawTile) rawTile.recycle()
+                        rotated
+                    }
+                }.onFailure {
+                    Log.w(TAG, "decodeRegion failed for ${file.name}", it)
                 }.getOrNull()
             }
+        }
+    }
+
+    private fun getOrOpenRegionDecoderLocked(context: Context, uri: Uri, key: String): BitmapRegionDecoder? {
+        regionDecoders[key]?.let { return it }
+        return openRegionDecoder(context, uri)?.also {
+            // Cap open region decoders to keep file descriptors bounded.
+            if (regionDecoders.size >= 3) {
+                val oldest = regionDecoders.keys.firstOrNull()
+                oldest?.let { oldKey ->
+                    regionDecoders.remove(oldKey)?.recycle()
+                    regionInfos.remove(oldKey)
+                }
+            }
+            regionDecoders[key] = it
         }
     }
 
@@ -104,6 +168,7 @@ internal object GalleryImageCache {
         thumbs.trimToSize(thumbBudgetBytes / 2)
         regionDecoders.values.forEach { runCatching { it.recycle() } }
         regionDecoders.clear()
+        regionInfos.clear()
     }
 
     fun clear() {
@@ -111,6 +176,7 @@ internal object GalleryImageCache {
         thumbs.evictAll()
         regionDecoders.values.forEach { runCatching { it.recycle() } }
         regionDecoders.clear()
+        regionInfos.clear()
     }
 
     private fun openRegionDecoder(context: Context, uri: Uri): BitmapRegionDecoder? = runCatching {
@@ -127,30 +193,58 @@ internal object GalleryImageCache {
                     val exif = ExifInterface(stream)
                     exif.thumbnailBitmap?.let { image -> rotateBitmap(image, exifOrientationDegrees(exif)) }
                 }
+            }.onFailure {
+                Log.w(TAG, "Embedded EXIF thumbnail read failed for ${file.name}", it)
             }.getOrNull()
             val minAcceptable = min(maxLongEdge, 1024)
             embedded?.takeIf { max(it.width, it.height) >= minAcceptable }
                 ?: DngLibrary.get(context).thumbnail(file.uri, min(maxLongEdge, 1600))
+                ?: DngLibrary.get(context).thumbnail(file.uri, min(maxLongEdge, 1024))
                 ?: embedded
         } else {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, file.uri)) { decoder, info, _ ->
-                val size = info.size
-                val ratio = min(1f, maxLongEdge.toFloat() / max(size.width, size.height).coerceAtLeast(1))
-                decoder.setTargetSize(
-                    max(1, (size.width * ratio).roundToInt()),
-                    max(1, (size.height * ratio).roundToInt())
-                )
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
+            runCatching {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, file.uri)) { decoder, info, _ ->
+                    val size = info.size
+                    val ratio = min(1f, maxLongEdge.toFloat() / max(size.width, size.height).coerceAtLeast(1))
+                    decoder.setTargetSize(
+                        max(1, (size.width * ratio).roundToInt()),
+                        max(1, (size.height * ratio).roundToInt())
+                    )
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.onFailure {
+                Log.w(TAG, "ImageDecoder failed for ${file.name}, falling back to BitmapFactory", it)
+            }.getOrNull() ?: decodeJpegFallback(context, file.uri, maxLongEdge)
         }
+    }.onFailure {
+        Log.w(TAG, "decodePreview failed for ${file.name} (raw=${file.raw})", it)
     }.getOrNull()
 
-    private fun exifOrientationDegrees(exif: ExifInterface): Float = when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-        6 -> 90f
-        3 -> 180f
-        8 -> 270f
-        else -> 0f
+    private fun decodeJpegFallback(context: Context, uri: Uri, maxLongEdge: Int): Bitmap? {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val longest = max(bounds.outWidth, bounds.outHeight)
+        if (longest <= 0) return null
+        var sample = 1
+        while (longest / (sample * 2) >= maxLongEdge) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        val degrees = runCatching {
+            resolver.openInputStream(uri)?.use { exifOrientationDegrees(ExifInterface(it)) } ?: 0f
+        }.getOrDefault(0f)
+        return rotateBitmap(decoded, degrees)
     }
+
+    private fun exifOrientationDegrees(exif: ExifInterface): Float =
+        GalleryRegionTransform.exifOrientationToDegrees(
+            exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+        ).toFloat()
 
     private fun rotateBitmap(image: Bitmap, degrees: Float): Bitmap {
         if (degrees == 0f) return image

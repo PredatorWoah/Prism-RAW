@@ -62,13 +62,29 @@ internal fun ObsidianZoomDial(
     anchors: List<ZoomAnchor>,
     onSelectZoom: (Float) -> Unit,
     onInteract: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isHardwareIsz: Boolean = false,
+    focalLengthLabels: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
     val accent = CaptureColors.Accent
     val minZoom = ZoomTopology.minZoom(anchors)
     val maxZoom = ZoomTopology.maxZoom(anchors)
     val presets = remember(anchors) { ZoomTopology.presets(anchors) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mainMm = remember(anchors, context) {
+        val mainAnchor = anchors.firstOrNull { abs(it.baseZoom - 1.0f) < 0.1f } ?: anchors.firstOrNull()
+        val lens = mainAnchor?.group?.lenses?.firstOrNull { it.id == mainAnchor.representativeLensId }
+            ?: mainAnchor?.group?.lenses?.firstOrNull()
+        lens?.let { LensOpticsResolver.resolve(context, it).equivalentFocalMm }
+    }
+    val classic = remember(anchors, context) {
+        ZoomTopology.classicStops(anchors.mapNotNull { anchor ->
+            val lens = anchor.group.lenses.firstOrNull { it.id == anchor.representativeLensId }
+                ?: anchor.group.lenses.firstOrNull() ?: return@mapNotNull null
+            LensOpticsResolver.resolve(context, lens).equivalentFocalMm?.let { anchor.baseZoom to it }
+        }, maxZoom)
+    }
     val latestZoom by rememberUpdatedState(totalZoom)
     val latestOnSelect by rememberUpdatedState(onSelectZoom)
     val latestOnInteract by rememberUpdatedState(onInteract)
@@ -114,7 +130,19 @@ internal fun ObsidianZoomDial(
                         fontFamily = CaptureMono
                     )
                 }
-                if (isCrop) {
+                if (isHardwareIsz && !isCrop) {
+                    Text(
+                        text = "ISZ",
+                        color = accent,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier
+                            .background(GlassSelectedFill, CircleShape)
+                            .border(0.75.dp, GlassSelectedBorder, CircleShape)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                } else if (isCrop) {
                     Text(
                         text = "CROP",
                         color = accent,
@@ -207,6 +235,25 @@ internal fun ObsidianZoomDial(
                 }
             }
 
+            if (classic.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    classic.forEach { (mm, zoom) ->
+                        val active = equivalentMm != null && (equivalentMm * digitalFactor).roundToInt() == mm
+                        Box(Modifier.weight(1f).height(30.dp).clip(CircleShape)
+                            .then(if (active) Modifier.background(GlassSelectedFill)
+                                .border(1.dp, GlassSelectedBorder, CircleShape) else Modifier)
+                            .testTag("zoom_mm_$mm")
+                            .holdDetail("${mm}mm", "Frame a JPEG crop at this equivalent focal length. RAW keeps the full sensor frame.")
+                            .clickable {
+                                haptics.selection()
+                                latestOnInteract()
+                                latestOnSelect(zoom)
+                            }, contentAlignment = Alignment.Center) {
+                            Text("${mm}mm", color = if (active) accent else Color.White, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
             // Quick-tap preset pills.
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -214,11 +261,12 @@ internal fun ObsidianZoomDial(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 presets.forEach { stop ->
-                    val active = abs(totalZoom - stop) / stop.coerceAtLeast(0.5f) < 0.08f
+                    val active = abs(totalZoom - stop) / stop.coerceAtLeast(0.5f) < 0.01f
+                    val stopMm = mainMm?.let { (it * stop).roundToInt() }
                     Box(
                         modifier = Modifier
                             .height(26.dp)
-                            .widthIn(min = 38.dp)
+                            .weight(1f)
                             .clip(CircleShape)
                             .then(
                                 if (active) Modifier
@@ -232,11 +280,11 @@ internal fun ObsidianZoomDial(
                                 latestOnInteract()
                                 latestOnSelect(stop)
                             }
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = ZoomTopology.formatZoom(stop),
+                            text = ZoomTopology.formatStopLabel(stop, active, stopMm, focalLengthLabels),
                             color = if (active) Color.White else Color.White.copy(alpha = 0.80f),
                             fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,

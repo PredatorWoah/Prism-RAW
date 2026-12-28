@@ -16,6 +16,7 @@ sealed interface CaptureQuickEvent {
     data class SelectDcp(val lensId: String, val file: String?) : CaptureQuickEvent
     data class PreferLensVariant(val lensId: String) : CaptureQuickEvent
     /** The user rearranged the capture-screen slots or drawers. */
+    data class SetUltraHdr(val enabled: Boolean) : CaptureQuickEvent
     data class SetArrangement(val arrangement: com.rawr.camera.model.ControlArrangement) : CaptureQuickEvent
     data class SetLevelMeter(val enabled: Boolean) : CaptureQuickEvent
     /** The MEM places were saved, renamed or deleted. */

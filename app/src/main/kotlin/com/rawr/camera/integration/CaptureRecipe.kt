@@ -256,6 +256,7 @@ internal object CaptureRecipe {
             val value = v.multiframeTuning.sanitized()
             put("mergeAlgorithm", value.mergeAlgorithm.name)
             put("maxFrames", value.maxFrames)
+            put("superResolution2x", value.superResolution2x)
             put("rextureDetailRestore",
                 v.multiframeRextureDetailRestore && value.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture)
             put("rextureGrain", v.multiframeRextureGrain.name)

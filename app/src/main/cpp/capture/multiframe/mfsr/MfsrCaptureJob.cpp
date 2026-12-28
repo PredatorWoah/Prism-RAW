@@ -1,4 +1,6 @@
 #include "capture/multiframe/mfsr/MfsrCaptureJob.h"
+#include "capture/multiframe/mfsr/SuperResolution.h"
+#include "capture/multiframe/MergeExposure.h"
 #include "diagnostics/timing/CaptureStageTimer.h"
 #include "capture/multiframe/MultiframeReadbackPolicy.h"
 
@@ -271,11 +273,19 @@ void MfsrCaptureJob::runStages(Published& published) {
                                            /*rowAlign=*/work->tuning.quadMerge ? 4u : 2u)
                             : std::vector<StripWindow>{};
     const bool stripMode = strips.size() > 1;
-    const bool jpegRequested = work->jpegRequested && !stripMode;
+    // A reconstructed capture goes through the packed CFA develop path, so the
+    // JPEG and DNG use identical samples. Never enlarge an already high-res still.
+    const bool superRes = work->tuning.outputScale == 2.f && !stripMode && !work->tuning.quadMerge &&
+        job->readJournalFrame && job->frames.size() >= 3 && job->metadata.size() == job->frames.size() &&
+        uint64_t(ctx.rawWidth) * ctx.rawHeight <= 14000000 && memAvailable >= 1536ull * 1024 * 1024;
+    if (work->tuning.outputScale == 2.f && !superRes)
+        LOGI("PRISM_SR native fallback %ux%u frames=%zu journal=%d", ctx.rawWidth, ctx.rawHeight,
+             job->frames.size(), int(bool(job->readJournalFrame)));
+    const bool jpegRequested = work->jpegRequested && !stripMode && !superRes;
     // A frame split only to fit memory (<= 56 MP) still gets its JPEG: the stitched CFA is on the CPU at full size and
     // develops like a single still once the arena is released. Larger frames (vivo 200 MP) stay DNG-only.
     const bool stripJpeg =
-        stripMode && work->jpegRequested && std::uint64_t(ctx.rawWidth) * ctx.rawHeight <= kStripMergePixels;
+        (stripMode || superRes) && work->jpegRequested && std::uint64_t(ctx.rawWidth) * ctx.rawHeight <= kStripMergePixels;
     bool stripJpegPublished = !stripJpeg;
     // Rexture JPEG from its own RGB (setting "JPEG demosaic: Rexture native"); the DNG is the mosaic either way.
     const bool nativeRgb = work->tuning.mergeAlgorithm == kMergeAlgorithmRexture && jpegRequested &&
@@ -600,6 +610,13 @@ void MfsrCaptureJob::runStages(Published& published) {
             rawr::raw_multiframe_output::sixteenBitCodeScale(job->referenceMetadata.effectiveWhiteLevel);
         for (auto& black : captured->metadata.blackLevelPhysicalRggb) black *= codeScale;
         captured->metadata.effectiveWhiteLevel *= codeScale;
+        const float headroom = dngHeadroom();
+        if (headroom > 1.0f) {
+            for (auto& g : captured->colorState.baselineWbRggb) g *= headroom;
+        }
+        if (full.width != ctx.rawWidth || full.height != ctx.rawHeight) {
+            captured->metadata.hotPixelMap.clear();
+        }
         return captured;
     };
     auto renderStripJpeg = [&](std::shared_ptr<rawrcam::imaging::RawSnapshot> captured) {
@@ -629,7 +646,7 @@ void MfsrCaptureJob::runStages(Published& published) {
         // Use the range fitted on the GPU by the same develop instead of re-fitting the map on the CPU.
         jpegContext.output.fittedGainMap = completed.fittedGainMap;
         outputInfo.demosaicLabel = "single-frame demosaic on the stitched merge";
-        outputInfo.jpegInput = "stitched strip merge CFA";
+        outputInfo.jpegInput = tuningView.outputScale == 2.f ? "2x multi-frame CFA reconstruction" : "packed merge CFA";
         outputInfo.chromaDenoiseLabel = result->context && result->context->chromaDenoise
                                             ? "chroma (measured per image, merged)"
                                             : "off";
@@ -638,7 +655,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             jpegContext.output.imageDescription =
                 buildExifHeader(job->referenceMetadata.flashMode == 2 /* TORCH */, flashStrobeFired(job->referenceMetadata)) +
                 buildParametersBlock(tuningView, outputInfo, toneUi, filmActual ? jpegContext.output.filmDescription : "",
-                                     filmActual, mergeResult->frameCount, ctx.rawWidth, ctx.rawHeight) +
+                                     filmActual, mergeResult->frameCount, captured->width, captured->height) +
                 formatBracketSection(bracketView(*job, dngHeadroom())) +
                 buildSharpnessSection(baseFrameMode, job->pressWindowBase ? job->pressWindowScores : sharpnessScores, job->referenceIndex,
                                       static_cast<std::uint32_t>(job->frames.size()),
@@ -890,6 +907,37 @@ void MfsrCaptureJob::runStages(Published& published) {
         }
         if (work->awaitDurable) work->awaitDurable();  // outputs follow: the journal must be durable first
         if (startBaseDng) std::exchange(startBaseDng, {})();
+        if (superRes) {
+            const auto begin = std::chrono::steady_clock::now();
+            outputAdapter.initialize(ctx.vulkan.physicalDevice(), ctx.vulkan.device(), ctx.vulkan.queueFamily(),
+                                     mergeSubmit, ctx.rawWidth, ctx.rawHeight);
+            outputAdapterReady = true;
+            stitched = projectMerged(*mergeResult);
+            outputAdapter.releaseDngResources();
+            // All GPU input reads and the journal are complete. Free the scratch arena
+            // before allocating the 2x mosaic and the CPU alignment pyramids.
+            coordinator.releaseScratch();
+            try {
+                const auto& n = mergeResult->estimatedNoise;
+                float shot = 0.f, read = 0.f;
+                if (mergeResult->noiseEstimated) for (int c = 0; c < 4; ++c) {
+                    shot += .25f * n.slopeBySite[c];
+                    read += .25f * n.offsetBySite[c];
+                }
+                size_t used = 0;
+                auto out = sr::reconstruct(*stitched, projectionFor(*mergeResult), job->frames.size(),
+                    job->referenceIndex, job->readJournalFrame,
+                    [&](size_t index) { return double(linearExposure(job->metadata[index])); },
+                    shot > 0.f ? shot : .001f, read > 0.f ? read : .00001f, used);
+                stitched = std::move(out);
+                tuningView.outputScale = 2.f;
+                LOGI("PRISM_SR reconstructed %ux%u frames=%zu elapsed=%.1fms", stitched->width,
+                     stitched->height, used, wallMs(begin));
+            } catch (const std::exception& e) {
+                LOGI("PRISM_SR native fallback: %s", e.what());
+            }
+            projectMs = wallMs(begin);
+        }
         if (stripJpeg && stitched) try {
                 stripJpegFrame = stripWideCodes(*stitched);  // before the merged DNG consumes the stitched CFA
                 outputAdapter.releaseDngResources();  // per-strip projection buffers: nothing reads them any more
@@ -967,7 +1015,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                            mergeResult->frameCount,
                            static_cast<int64_t>((mergeResult->physicalImageBytes * 1000ull) / (1024ull * 1024ull)));
 
-        if (!stripMode) try {
+        if (!stripMode && !superRes) try {
             // Projection reads merge-arena output: keep it on the merge queue
             // so no cross-queue handoff is needed (host fence covers readback).
             outputAdapter.initialize(ctx.vulkan.physicalDevice(), ctx.vulkan.device(), ctx.vulkan.queueFamily(),
@@ -989,7 +1037,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                 mergedFrame->metadata.effectiveWhiteLevel *= projection.codeScale;
                 LOGI("MULTIFRAME_DNG_16BIT scale=%.3f white=%.0f source=%s", projection.codeScale,
                      mergedFrame->metadata.effectiveWhiteLevel, projection.sourceIsCfaR32f ? "r32f" : "rgba16f");
-                mergedDng.reconstructedGeometry = false;
+                mergedDng.reconstructedGeometry = tuningView.outputScale == 2.f;
                 // The merged DNG's NoiseProfile is measured from its own mosaic (every algorithm: the reference frame's
                 // sensor profile describes one frame, and on some devices not even that). Where the mosaic cannot be
                 // measured, HDR+ Quality (an exposure-weighted mean on the raw grid) falls back to the reference profile
@@ -1012,8 +1060,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                     mergedDng.imageDescription =
                         buildExifHeader(job->referenceMetadata.flashMode == 2 /* TORCH */, flashStrobeFired(job->referenceMetadata)) +
                         buildParametersBlock(tuningView, outputInfo, toneUi, filmBlock, work->filmEnabled,
-                                             mergeResult->frameCount, mergeResult->outputExtent.width,
-                                             mergeResult->outputExtent.height) +
+                                             mergeResult->frameCount, mergedFrame->width,
+                                             mergedFrame->height) +
                         formatBracketSection(bracketView(*job, dngHeadroom())) +
                         buildSharpnessSection(baseFrameMode, job->pressWindowBase ? job->pressWindowScores : sharpnessScores, job->referenceIndex,
                                               static_cast<std::uint32_t>(job->frames.size()),

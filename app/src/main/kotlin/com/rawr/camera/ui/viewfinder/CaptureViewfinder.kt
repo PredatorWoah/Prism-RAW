@@ -307,9 +307,9 @@ internal fun CaptureViewfinder(
             }
             // One status pill for every capture wait, in one place: moving it
             // while it fades out left an empty pill behind.
-            CaptureStatusNotice(
+            if (!state.nightHolding) CaptureStatusNotice(
                 longExposure = state.longExposure,
-                holdActive = state.bracketHoldActive,
+                holdActive = state.bracketHoldActive && state.night == null,
                 restoringPreview = state.restoringPreview,
                 stacked = state.experimentalMultiframeEnabled && state.captureMode == CaptureMode.Photo,
                 orientation = state.orientation,

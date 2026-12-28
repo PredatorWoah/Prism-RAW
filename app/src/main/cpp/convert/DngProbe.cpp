@@ -94,12 +94,14 @@ std::vector<uint8_t> thumbnailDng(const std::string& path, uint32_t maxSide, uin
     std::vector<uint8_t> empty;
     std::string error;
     Document d;
-    if (maxSide < 8 || maxSide > 1024 || !d.open(path, false, &error)) return empty;
+    if (maxSide < 8 || maxSide > 2048 || !d.open(path, false, &error)) return empty;
     const auto* image = d.raw;
     const auto& raw = image->raw;
     const uint32_t W = image->width & ~1u, H = image->height & ~1u;
     if (W < 16 || H < 16 || image->samples_per_pixel != 1) return empty;
-    const double scale = double(maxSide) / std::max(W, H);
+    const uint32_t maxSafeSide = std::max(8u, std::max(W, H) / 2u);
+    const uint32_t targetMaxSide = std::min(maxSide, maxSafeSide);
+    const double scale = double(targetMaxSide) / std::max(W, H);
     const uint32_t ow = std::max(1u, uint32_t(W * scale)), oh = std::max(1u, uint32_t(H * scale));
 
     // Per-site black (anchored at the ActiveArea origin) and colors.
@@ -138,7 +140,7 @@ std::vector<uint8_t> thumbnailDng(const std::string& path, uint32_t maxSide, uin
     // Sample a sparse grid of 2x2 Bayer cells inside each output pixel. Bands
     // follow the source tiling so lossless JPEG tiles are decoded once.
     const uint32_t band = std::max(2u, image->tile_length & ~1u);
-    std::vector<double> sum(size_t(ow) * oh * 3, 0.0);
+    std::vector<float> sum(size_t(ow) * oh * 3, 0.0f);
     std::vector<uint32_t> count(size_t(ow) * oh, 0);
     const double cellW = double(W) / ow, cellH = double(H) / oh;
     const uint32_t stepX = std::max(2u, uint32_t(cellW / 4) & ~1u), stepY = std::max(2u, uint32_t(cellH / 4) & ~1u);
@@ -168,8 +170,8 @@ std::vector<uint8_t> thumbnailDng(const std::string& path, uint32_t maxSide, uin
                     rgb[color[s]] += v;
                     n[color[s]] += 1;
                 }
-                double* dst = &sum[(size_t(oy) * ow + ox) * 3];
-                for (int c = 0; c < 3; ++c) dst[c] += n[c] ? rgb[c] / n[c] / neutral[c] : 0.0;
+                float* dst = &sum[(size_t(oy) * ow + ox) * 3];
+                for (int c = 0; c < 3; ++c) dst[c] += float(n[c] ? rgb[c] / n[c] / neutral[c] : 0.0);
                 ++count[size_t(oy) * ow + ox];
             }
         }
@@ -187,7 +189,7 @@ std::vector<uint8_t> thumbnailDng(const std::string& path, uint32_t maxSide, uin
     std::vector<uint8_t> out(size_t(ow) * oh * 3);
     if (sceneLuma) sceneLuma->assign(size_t(ow) * oh, 0.0f);
     for (size_t i = 0; i < size_t(ow) * oh; ++i) {
-        const double* cam = &sum[i * 3];
+        const float* cam = &sum[i * 3];
         const double k = count[i] ? gain / count[i] : 0.0;
         double lin[3];
         for (int r = 0; r < 3; ++r) lin[r] = (toSrgb[r * 3] * cam[0] + toSrgb[r * 3 + 1] * cam[1] + toSrgb[r * 3 + 2] * cam[2]) * k;

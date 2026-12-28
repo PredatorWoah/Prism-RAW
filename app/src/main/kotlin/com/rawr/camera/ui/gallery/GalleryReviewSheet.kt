@@ -1,18 +1,23 @@
 package com.rawr.camera.ui.gallery
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -135,6 +140,12 @@ private enum class GalleryFilter(val label: String) {
     Raw("RAW")
 }
 
+private sealed interface PreviewLoadState {
+    data object Loading : PreviewLoadState
+    data class Ready(val bitmap: Bitmap) : PreviewLoadState
+    data object Failed : PreviewLoadState
+}
+
 @Composable
 internal fun GalleryReviewSheet(
     latest: Uri?,
@@ -161,6 +172,19 @@ internal fun GalleryReviewSheet(
     var expandedBurst by remember { mutableStateOf<RawrCaptureMedia?>(null) }
     var zoomed by remember { mutableStateOf(false) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun hasMediaAccess(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)
+
+    var mediaAccessGranted by remember { mutableStateOf(hasMediaAccess()) }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        mediaAccessGranted = hasMediaAccess()
+        revision++
+    }
 
     // Shared-element entry/exit progress (0 = at thumbnail, 1 = fullscreen viewer)
     val openProgress = remember { Animatable(if (thumbnailBounds != null) 0f else 1f) }
@@ -208,10 +232,13 @@ internal fun GalleryReviewSheet(
                     val isRaw = GalleryMediaStore(context).isDng(latest)
                     context.contentResolver.query(latest, arrayOf("_display_name", "_size", "date_added"), null, null, null)?.use {
                         if (!it.moveToFirst()) return@use emptyList()
-                        val f = CaptureFile(latest, "", it.getString(0), it.getLong(1), it.getLong(2) * 1000)
+                        val displayName = it.getString(0) ?: if (isRaw) "PRISM_capture.dng" else "PRISM_capture.jpg"
+                        val f = CaptureFile(latest, "", displayName, it.getLong(1), it.getLong(2) * 1000)
                         listOf(if (isRaw) RawrCaptureMedia(null, f) else RawrCaptureMedia(f, null))
                     }.orEmpty()
                 }
+            }.onFailure {
+                Log.w("PrismGallery", "Gallery query failed", it)
             }.getOrDefault(emptyList())
         }
     }
@@ -379,7 +406,37 @@ internal fun GalleryReviewSheet(
                     filter == GalleryFilter.Raw -> "No RAW captures found"
                     else -> "No recent captures"
                 }
-                Text(msg, Modifier.align(Alignment.Center), color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp)
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(msg, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp)
+                    if (rawEntries != null && filter == GalleryFilter.All && !mediaAccessGranted) {
+                        Text(
+                            text = "Grant Photos Access",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 4.dp)
+                                .border(0.8.dp, GlassSelectedBorder, CircleShape)
+                                .clickable {
+                                    val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                        arrayOf(
+                                            Manifest.permission.READ_MEDIA_IMAGES,
+                                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                                        )
+                                    } else {
+                                        arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                                    }
+                                    mediaPermissionLauncher.launch(perms)
+                                }
+                                .padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
+                    }
+                }
             } else {
                 HorizontalPager(
                     state = pager,
@@ -389,27 +446,111 @@ internal fun GalleryReviewSheet(
                 ) { index ->
                     val entry = items[index]
                     val fileToShow = if (entry == activeEntry && effectiveRaw && entry.dng != null) entry.dng else entry.preview
-                    val bmp by produceState<Bitmap?>(GalleryImageCache.peekPreview(fileToShow), fileToShow) {
-                        value = GalleryImageCache.loadPreview(context, fileToShow, 2200)
+                    val loadState by produceState<PreviewLoadState>(
+                        initialValue = GalleryImageCache.peekPreview(fileToShow)?.let(PreviewLoadState::Ready)
+                            ?: PreviewLoadState.Loading,
+                        fileToShow
+                    ) {
+                        value = GalleryImageCache.peekPreview(fileToShow)?.let(PreviewLoadState::Ready)
+                            ?: PreviewLoadState.Loading
+                        val decoded = GalleryImageCache.loadPreview(context, fileToShow, 2200)
+                        value = if (decoded != null) PreviewLoadState.Ready(decoded) else PreviewLoadState.Failed
                     }
-                    val image = bmp
-                    if (image != null) {
-                        InteractivePhotoViewport(
-                            bitmap = image,
-                            file = fileToShow,
-                            infoProgress = infoProgress,
-                            dismissY = dismissDragY,
-                            dismissX = dismissDragX,
-                            onZoomChanged = { if (index == pager.currentPage) zoomed = it },
-                            onSingleTap = {
-                                if (infoProgress.value > 0.1f) toggleInfo(false)
-                                else chrome = !chrome
-                            },
-                            onDismiss = ::animateClose
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Loading preview…", color = Color.White.copy(alpha = 0.50f), fontSize = 13.sp)
+                    when (val s = loadState) {
+                        is PreviewLoadState.Ready -> {
+                            InteractivePhotoViewport(
+                                bitmap = s.bitmap,
+                                file = fileToShow,
+                                infoProgress = infoProgress,
+                                dismissY = dismissDragY,
+                                dismissX = dismissDragX,
+                                onZoomChanged = { if (index == pager.currentPage) zoomed = it },
+                                onSingleTap = {
+                                    if (infoProgress.value > 0.1f) toggleInfo(false)
+                                    else chrome = !chrome
+                                },
+                                onDismiss = ::animateClose
+                            )
+                        }
+                        PreviewLoadState.Loading -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("Loading preview…", color = Color.White.copy(alpha = 0.50f), fontSize = 13.sp)
+                            }
+                        }
+                        PreviewLoadState.Failed -> {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = { chrome = !chrome }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .padding(horizontal = 28.dp)
+                                        .glass(RoundedCornerShape(22.dp), source = null, style = GlassStyle.Frosted, elevation = 6.dp)
+                                        .border(0.85.dp, GlassTileBorder, RoundedCornerShape(22.dp))
+                                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Preview unavailable",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = fileToShow.name,
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        fontSize = 11.sp,
+                                        fontFamily = CaptureMono,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.MiddleEllipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        if (entry.dng != null) {
+                                            Text(
+                                                text = "Open in Rextone",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(GlassSelectedFill, CircleShape)
+                                                    .border(0.8.dp, GlassSelectedBorder, CircleShape)
+                                                    .clickable { openRextone(entry) }
+                                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "System Gallery",
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                                                .clickable {
+                                                    safely {
+                                                        context.startActivity(
+                                                            Intent(Intent.ACTION_VIEW)
+                                                                .setDataAndType(
+                                                                    fileToShow.uri,
+                                                                    context.contentResolver.getType(fileToShow.uri) ?: "image/*"
+                                                                )
+                                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        )
+                                                    }
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -819,10 +960,16 @@ private fun InteractivePhotoViewport(
         latestOnZoomChanged(zoom > 1.02f)
     }
 
+    // Authoritative raw JPEG dimensions + EXIF orientation for display-space region tiling
+    val regionSource by produceState<RegionSourceInfo?>(null, file) {
+        value = if (file.raw) null else GalleryImageCache.regionSourceInfo(context, file)
+    }
+
     // Progressive crisp region decoding for JPEG zoomed > 1.25x
-    val region = remember(zoom, offset, viewport, file) {
+    val region = remember(zoom, offset, viewport, regionSource, file.raw) {
+        val source = regionSource ?: return@remember null
         if (file.raw || zoom <= 1.25f || viewport.width == 0) null
-        else visibleRegion(file, viewport, offset, zoom)
+        else visibleRegion(source, viewport, offset, zoom)
     }
     val detailTile by produceState<Pair<Region, Bitmap>?>(null, region, file) {
         value = null
@@ -852,13 +999,16 @@ private fun InteractivePhotoViewport(
                     onTap = { latestOnSingleTap() },
                     onDoubleTap = { point ->
                         scope.launch {
+                            panX.updateBounds(null, null)
+                            panY.updateBounds(null, null)
                             if (zoomAnim.value > 1.05f) {
                                 launch { zoomAnim.animateTo(1f, spring(0.84f, 520f)) }
                                 launch { panX.animateTo(0f, spring(0.84f, 520f)) }
                                 launch { panY.animateTo(0f, spring(0.84f, 520f)) }
                             } else {
                                 val fit = min(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
-                                val ratio = if (file.raw) 2f else max(file.width, file.height).toFloat() / max(bitmap.width, bitmap.height)
+                                val sourceLong = regionSource?.let { max(it.rawWidth, it.rawHeight) } ?: max(file.width, file.height)
+                                val ratio = if (file.raw) 2f else sourceLong.toFloat() / max(bitmap.width, bitmap.height)
                                 val targetZ = (ratio.coerceAtLeast(1.8f) / fit).coerceIn(2f, 8f)
                                 val focus = point - Offset(size.width * 0.5f, size.height * 0.5f)
                                 val (mx, my) = maxBounds(targetZ)
@@ -905,6 +1055,8 @@ private fun InteractivePhotoViewport(
                                 val nx = (focus.x + (panX.value - focus.x) * (nextZ / oldZ) + pan.x).coerceIn(-mx, mx)
                                 val ny = (focus.y + (panY.value - focus.y) * (nextZ / oldZ) + pan.y).coerceIn(-my, my)
                                 scope.launch {
+                                    panX.updateBounds(-mx, mx)
+                                    panY.updateBounds(-my, my)
                                     zoomAnim.snapTo(nextZ)
                                     panX.snapTo(nx)
                                     panY.snapTo(ny)
@@ -978,10 +1130,9 @@ private fun InteractivePhotoViewport(
 
 private data class Region(val crop: android.graphics.Rect, val origin: IntOffset, val size: IntSize, val sampleSize: Int)
 
-private fun visibleRegion(file: CaptureFile, viewport: IntSize, offset: Offset, zoom: Float): Region? {
-    val quarterTurn = file.rotation % 180 != 0
-    val width = if (quarterTurn) file.height else file.width
-    val height = if (quarterTurn) file.width else file.height
+private fun visibleRegion(source: RegionSourceInfo, viewport: IntSize, offset: Offset, zoom: Float): Region? {
+    val width = source.displayWidth
+    val height = source.displayHeight
     if (width <= 0 || height <= 0) return null
     val fit = min(viewport.width.toFloat() / width, viewport.height.toFloat() / height) * zoom
     val left = (viewport.width - width * fit) * 0.5f + offset.x

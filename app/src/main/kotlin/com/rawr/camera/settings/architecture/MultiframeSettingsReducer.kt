@@ -6,6 +6,10 @@ import com.rawr.camera.settings.model.*
 internal fun reduceMultiframeSettings(
     state: SettingsUiState, action: SettingsApplicationAction
 ): SettingsUiState = when (action) {
+    is SetSuperResolution2x -> state.withValues(state.values.copy(
+        experimentalMultiframeEnabled = action.enabled || state.values.experimentalMultiframeEnabled,
+        multiframeTuning = state.values.multiframeTuning.copy(superResolution2x = action.enabled)
+    ))
     is SetMultiframeRextureNativeRgb -> {
         state.withValues(state.values.copy(multiframeRextureNativeRgb = action.enabled))
     }

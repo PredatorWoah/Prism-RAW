@@ -669,6 +669,31 @@ class SettingsModelTest {
         assertEquals(listOf("Even", "Full texture"), MultiframeRextureGrain.entries.map { it.label })
     }
 
+    @Test fun superResolutionOptInPreservesNativeDefaultAndEngine() {
+        var saved: SettingsValues? = null
+        val controller = PersistentSettingsController(onValuesChanged = { saved = it })
+        val initial = controller.state.value.values
+        assertEquals(1f, initial.multiframeTuning.nativeValues().first())
+        controller.dispatch(SetSuperResolution2x(true))
+        val photo = requireNotNull(saved)
+        assertEquals(true, photo.experimentalMultiframeEnabled)
+        assertEquals(2f, photo.multiframeTuning.sanitized().nativeValues().first())
+        assertEquals(initial.multiframeTuning.mergeAlgorithm, photo.multiframeTuning.mergeAlgorithm)
+        assertEquals(initial.multiframeTuning.nativeValues().drop(1), photo.multiframeTuning.nativeValues().drop(1))
+        controller.dispatch(SetSuperResolution2x(false))
+        assertEquals(1f, saved?.multiframeTuning?.nativeValues()?.first())
+    }
+
+    @Test fun focalLengthLabelsToggleSyncsWithControlArrangement() {
+        var saved: SettingsValues? = null
+        val controller = PersistentSettingsController(onValuesChanged = { saved = it })
+        assertEquals(false, controller.state.value.values.controlArrangement.focalLengthLabels)
+        controller.dispatch(SetFocalLengthLabels(true))
+        assertEquals(true, saved?.controlArrangement?.focalLengthLabels)
+        controller.dispatch(SetFocalLengthLabels(false))
+        assertEquals(false, saved?.controlArrangement?.focalLengthLabels)
+    }
+
     @Test fun multiframeNativeContractKeepsItsLayout() {
         val native = MultiframeTuning().nativeValues()
         assertEquals(22, native.size)

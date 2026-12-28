@@ -5,6 +5,9 @@ import com.rawr.camera.model.*
 /** Pure reducer for presentation-only capture-screen state. */
 object CaptureReducer {
     fun reduce(state: CaptureUiState, action: PresentationCaptureAction): CaptureUiState = when (action) {
+        is SetNightMode -> state.nightMode(action.enabled)
+        is NightStabilityChanged -> if (state.night == null || state.nightHolding) state
+            else state.copy(night = state.night.copy(braced = action.braced))
         is RestoreCapturePreferences -> {
             state.copy(
                 jpegEnabled = action.jpegEnabled,
@@ -16,7 +19,7 @@ object CaptureReducer {
                 expandedScope = state.expandedScope.takeIf(action.activeScopes::contains),
                 waveformMode = action.waveformMode,
                 filmSimEnabled = action.filmSimEnabled,
-                experimentalMultiframeEnabled = action.experimentalMultiframeEnabled,
+                experimentalMultiframeEnabled = state.night != null || action.experimentalMultiframeEnabled,
                 multiframeAlgorithm = action.multiframeAlgorithm,
                 captureMode = action.captureMode,
                 videoResolution = action.videoResolution,
@@ -25,13 +28,13 @@ object CaptureReducer {
                 videoAspect = action.videoAspect,
                 photoAspect = action.photoAspect,
                 selfTimer = action.selfTimer,
-                flashMode = action.flashMode,
+                flashMode = if (state.night == null) action.flashMode else com.rawr.camera.settings.model.FlashMode.Off,
                 // A restored preference never resumes a mid-flight countdown.
                 selfTimerRemainingMs = null
             )
         }
 
-        is SetFlashMode -> state.copy(flashMode = action.mode)
+        is SetFlashMode -> if (state.night != null) state else state.copy(flashMode = action.mode)
 
         is SetVideoTorch -> state.copy(videoTorch = action.on)
 
@@ -184,7 +187,7 @@ object CaptureReducer {
             state.copy(filmSimEnabled = !state.filmSimEnabled)
         }
 
-        ToggleMultiframe -> {
+        ToggleMultiframe -> if (state.night != null) state else {
             state.copy(experimentalMultiframeEnabled = !state.experimentalMultiframeEnabled)
         }
 

@@ -617,6 +617,7 @@ internal fun LiquidSegmentedPill(
     activeTextColor: Color = Color.White,
     inactiveTextColor: Color = Color.White.copy(alpha = 0.78f),
     role: Role = Role.Tab,
+    onDoubleTap: ((Int) -> Unit)? = null,
     pulseOnTap: Boolean = (role == Role.Tab),
     enabled: Boolean = true
 ) {
@@ -625,6 +626,7 @@ internal fun LiquidSegmentedPill(
     val palette = LocalPalette.current
     val selectedSlot = selectedIndex.coerceIn(items.indices)
     val currentItems by rememberUpdatedState(items)
+    val doubleTap by rememberUpdatedState(onDoubleTap)
     val haptics = LocalCaptureHaptics.current
     val tooltip = LocalObsidianTooltip.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -673,6 +675,8 @@ internal fun LiquidSegmentedPill(
     val lift by animateFloatAsState(if (raised) 1f else 0f, spring(1f, 850f), label = "lensLift")
     val spread by animateFloatAsState(if (raised) 1f else 0f, spring(1f, 510f), label = "lensWidth")
     val touch = if (!enabled) Modifier else Modifier.pointerInput(count, rtl) {
+        var lastSlot = -1
+        var lastUp = 0L
         awaitEachGesture {
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
             down.consume()
@@ -707,7 +711,20 @@ internal fun LiquidSegmentedPill(
                         // and returning is allowed until the actual release.
                         val locked = moving || change.uptimeMillis - down.uptimeMillis >= 125L
                         val margin = if (locked) maxOf(size.height * 2.5f, 112.dp.toPx()) else size.height * .85f
-                        if (!tooltipShown && point.y in -margin..size.height + margin) currentItems[active].onClick()
+                        if (!tooltipShown && point.y in -margin..size.height + margin) {
+                            val reset = doubleTap
+                            val tap = !moving && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                            if (reset != null && tap && lastSlot == active &&
+                                down.uptimeMillis - lastUp in 0..viewConfiguration.doubleTapTimeoutMillis) {
+                                lastSlot = -1
+                                haptics.selection()
+                                reset(active)
+                            } else {
+                                lastSlot = if (tap) active else -1
+                                lastUp = change.uptimeMillis
+                                currentItems[active].onClick()
+                            }
+                        } else lastSlot = -1
                         break
                     }
                 }

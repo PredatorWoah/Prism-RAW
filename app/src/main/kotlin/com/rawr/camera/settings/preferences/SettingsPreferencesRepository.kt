@@ -602,6 +602,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             multiframeTuning =
                 MultiframeTuning(
                     mergeAlgorithm = enumOrDefault(p[Keys.multiframeMergeAlgorithm], d.multiframeTuning.mergeAlgorithm),
+                    superResolution2x = p[Keys.superResolution2x] ?: d.multiframeTuning.superResolution2x,
                     maxFrames = p[Keys.multiframeMaxFrames] ?: d.multiframeTuning.maxFrames
                 ).sanitized(d.multiframeTuning),
             customGpuDriverEnabled = p[Keys.customGpuDriverEnabled] ?: d.customGpuDriverEnabled,
@@ -850,6 +851,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p.remove(Keys.multiframeNoiseProfile)
         p.remove(Keys.camera2NoiseModelEnabled)
         p[Keys.multiframeMergeAlgorithm] = v.multiframeTuning.mergeAlgorithm.name
+        p[Keys.superResolution2x] = v.multiframeTuning.superResolution2x
         p[Keys.multiframeMaxFrames] = v.multiframeTuning.maxFrames
         p[Keys.customGpuDriverEnabled] = v.customGpuDriverEnabled
         if (v.customGpuDriverName ==
@@ -1158,6 +1160,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val camera2NoiseModelEnabled = booleanPreferencesKey("camera2_noise_model_enabled")
         val multiframeNoiseProfile = stringPreferencesKey("multiframe_noise_profile")
         val multiframeMergeAlgorithm = stringPreferencesKey("multiframe_merge_algorithm")
+        val superResolution2x = booleanPreferencesKey("prism_super_resolution_2x")
         val multiframeMaxFrames = intPreferencesKey("multiframe_max_frames")
         val customGpuDriverEnabled = booleanPreferencesKey("debug_custom_gpu_driver_enabled")
         val customGpuDriverName = stringPreferencesKey("debug_custom_gpu_driver_name")

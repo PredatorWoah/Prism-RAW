@@ -135,7 +135,7 @@ internal fun ObsidianControlCenter(
                         val names = listOf("Camera default") + profiles.map { it.name }
                         var expanded by remember(lens) { mutableStateOf(false) }
                         val selected = profiles.indexOfFirst { it.file == dcp?.selectedFile } + 1
-                        QuickTile("dcp", "DCP profile", Modifier.fillMaxWidth(), enabled = !c.quick.locked,
+                        QuickTile("dcp", "DCP profile", Modifier.fillMaxWidth(), showsChoice = true, enabled = !c.quick.locked,
                             detail = if (profiles.isEmpty()) "No imported profiles" else names[selected],
                             hintDetail = "Choose lens color calibration. Import profiles under Lens settings.") {
                             expanded = !expanded
@@ -172,8 +172,9 @@ private fun QuickHub(
     val s = c.state
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuickTile("multiframe", "Multiframe", Modifier.weight(1f), active = s.experimentalMultiframeEnabled,
-            detail = s.multiframeAlgorithm.label,
-            hintDetail = "Merge multiple exposures for detail and lower noise. Configure the merge below.") { c.dispatch(ToggleMultiframe) }
+            detail = s.multiframeAlgorithm.label, showsChoice = true,
+            onChoice = { c.onClose(); multiframe() },
+            hintDetail = "Tap to toggle merging. Tap the arrow to choose the merge engine.") { c.dispatch(ToggleMultiframe) }
         QuickTile("film_sim", "Film Sim", Modifier.weight(1f), active = s.filmSimEnabled,
             detail = if (s.filmSimEnabled) "On" else "Off", hintDetail = "Switch film simulation processing on or off.") { c.dispatch(ToggleFilmSim) }
     }
@@ -184,12 +185,12 @@ private fun QuickHub(
         val level = c.quick.levelMeterEnabled
         QuickTile("level", "Level", Modifier.weight(1f), active = level, detail = if (level) "On" else "Off",
             hintDetail = "Show the horizon guide to keep the camera straight.") { c.onQuickEvent(CaptureQuickEvent.SetLevelMeter(!level)) }
-        QuickTile("aspect", "Aspect ratio", Modifier.weight(1f),
+        QuickTile("aspect", "Aspect ratio", Modifier.weight(1f), showsChoice = true,
             hintDetail = "Choose the framing crop for your photos.", onClick = aspect)
     }
     DrawerPageContent(DrawerPage.Tools, c)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuickTile("merge_settings", "Merge settings", Modifier.weight(1f),
+        QuickTile("merge_settings", "Merge settings", Modifier.weight(1f), showsChoice = true,
             hintDetail = "Choose Rexture and other multiframe options.") { c.onClose(); multiframe() }
         QuickTile("film_settings", "Film settings", Modifier.weight(1f),
             hintDetail = "Configure film stock and paper response.") { c.onClose(); film() }

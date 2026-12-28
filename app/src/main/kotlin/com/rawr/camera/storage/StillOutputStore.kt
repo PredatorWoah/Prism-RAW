@@ -136,7 +136,7 @@ class StillOutputStore(
             scratch = recoveryScratch.remove(output.jobName).orEmpty())
     }
 
-    data class DngCompletion(val allDone: Boolean, val success: Boolean)
+    data class DngCompletion(val allDone: Boolean, val success: Boolean, val uri: Uri? = null)
     data class JpegCompletion(val uri: Uri?, val success: Boolean)
 
     @Synchronized
@@ -145,11 +145,12 @@ class StillOutputStore(
         val target = item.journal.targets.firstOrNull { it.name == displayName && it.role != "jpeg" && !it.skipped }
             ?: item.journal.targets.firstOrNull { !success && displayName == "merged" && it.role == "merged" && !it.skipped }
             ?: return DngCompletion(false, false)
-        if (!item.done.add(target.name)) return DngCompletion(dngDone(item), target.published)
-        val published = finishTarget(item, target.uri.toUri(), success)
+        val targetUri = target.uri.toUri()
+        if (!item.done.add(target.name)) return DngCompletion(dngDone(item), target.published, if (target.published) targetUri else null)
+        val published = finishTarget(item, targetUri, success)
         val allDone = dngDone(item)
         retireIfDone(requestId, item)
-        return DngCompletion(allDone, published)
+        return DngCompletion(allDone, published, if (published) targetUri else null)
     }
 
     private fun dngDone(item: PendingCapture) = item.journal.targets.filter { it.role != "jpeg" }

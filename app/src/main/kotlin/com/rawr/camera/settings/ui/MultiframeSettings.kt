@@ -20,6 +20,17 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                 checked = enabled
             ) { dispatch.invoke(SetExperimentalMultiframeEnabled(it)) }
         }
+        SettingsGroup(
+            description = "Photo and Night combine shifted RAW frames for up to 50 MP from 12.5 MP. " +
+                "Needs multiframe and at least 3 usable frames. Use the standard sensor mode. " +
+                "Motion, low memory or larger inputs can limit detail or keep the original size. " +
+                "JPEG follows your crop. Base DNG stays native."
+        ) {
+            SettingsSwitchRow(
+                title = "2× Super Resolution",
+                checked = tuning.superResolution2x
+            ) { dispatch.invoke(SetSuperResolution2x(it)) }
+        }
         SettingsGroup {
             SettingsSwitchRow(
                 title = "Save Base DNG",
@@ -32,7 +43,7 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
             description = "Both merges use the sharpest frame of the last quarter second before the shutter as the base. " +
                 "HDR+ Quality: per-frequency merge, cleaner with mild sharpening; a frame is left out of the tiles where it moved, so moving subjects stay sharp. " +
                 "Rexture: kernel-regression merge of the whole burst at native resolution, aligned and weighted per pixel. Up to about 56 MP it merges the whole frame (JPEG and DNG); above that it merges in strips and saves DNG only. " +
-                "(Native resolution only.)"
+                "Super Resolution adds a separate reconstruction pass to either merge."
         ) {
             MultiframeMergeAlgorithm.entries.forEachIndexed { index, candidate ->
                 if (index > 0) SettingDivider()

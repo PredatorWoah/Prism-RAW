@@ -50,6 +50,7 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.physicalLensGroups
+import com.rawr.camera.model.exposureOwners
 import com.rawr.camera.model.separated
 import kotlin.math.roundToInt
 import com.rawr.camera.model.DrawerEdge
@@ -103,7 +104,9 @@ internal fun PhysicalCaptureLayout(
     }
     val minimal = arrangement.minimal
     var gallery by rememberSaveable { mutableStateOf(false) }
+    val nightMeter = rememberNightMeter(state, !gallery, dispatch)
     var thumbnailBounds by remember { mutableStateOf<Rect?>(null) }
+    var inlineStrip by remember { mutableStateOf<InlineStrip?>(null) }
     var zoomDialVisible by remember { mutableStateOf(false) }
     var zoomInteractTick by remember { mutableIntStateOf(0) }
     var diagnosticsOpen by remember { mutableStateOf(false) }
@@ -185,9 +188,10 @@ internal fun PhysicalCaptureLayout(
     }
     val currentAnchor = zoomAnchors.firstOrNull { a -> a.group.lenses.any { it.id == state.selectedLensId } }
     val totalZoom = (currentAnchor?.baseZoom ?: 1f) * state.digitalZoomFactor
+    val currentIsHardwareIsz = currentAnchor?.isHardwareIsz == true && state.digitalZoomFactor <= 1.001f
     LaunchedEffect(zoomDialVisible, zoomInteractTick) {
         if (zoomDialVisible) {
-            kotlinx.coroutines.delay(2_200L)
+            kotlinx.coroutines.delay(5_000L)
             zoomDialVisible = false
         }
     }
@@ -273,7 +277,7 @@ internal fun PhysicalCaptureLayout(
         val activePanel = state.focus.selectorOpen || state.whiteBalancePanelOpen || state.monitorPanelOpen || state.aspectPanelOpen
         BackHandler(looks && !blocked) { looks = false }
         fun chooseLens(id: String) {
-            onQuickEvent(CaptureQuickEvent.PreferLensVariant(id))
+            if (state.night == null) onQuickEvent(CaptureQuickEvent.PreferLensVariant(id))
             dispatch(SetDigitalZoom(1f))
             if (state.selectedLensId != id) dispatch(SelectLens(id))
             lensPickerOpen = false
@@ -311,11 +315,10 @@ internal fun PhysicalCaptureLayout(
             if (minimal) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
             else ObsidianBar(
                 state, quick, dispatch, onQuickEvent, !blocked, onOpenSettings, ::chooseLens,
-                totalZoom = totalZoom,
-                onToggleZoomDial = if (zoomAnchors.isNotEmpty()) ({
-                    zoomDialVisible = !zoomDialVisible
-                    if (zoomDialVisible) zoomInteractTick++
-                }) else null
+                onStrip = { next ->
+                    zoomDialVisible = false
+                    inlineStrip = next.takeUnless { it == inlineStrip }
+                }
             )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
                 val bodySemantics = if (blocked) Modifier.semantics { hideFromAccessibility() } else Modifier
@@ -354,27 +357,74 @@ internal fun PhysicalCaptureLayout(
                                 .zIndex(2f)
                         )
                     }
+                    if (state.night != null) {
+                        NightCaptureOverlay(state, nightMeter, Modifier.fillMaxSize().zIndex(3f))
+                    }
+                    val roomForExposure = viewfinderMaxHeight - photoFrame.height >= 68.dp
+                    val isProOpen = pro && state.night == null
+                    val stackBottomPad by androidx.compose.animation.core.animateDpAsState(
+                        targetValue = when {
+                            isProOpen -> 346.dp
+                            roomForExposure && com.rawr.camera.model.ExposureParameter.Ev in state.exposureOwners() -> 266.dp
+                            else -> 212.dp
+                        },
+                        animationSpec = tween(190),
+                        label = "quickStackPad"
+                    )
+                    if (!minimal && !panelVisible && !looks && !zoomDialVisible) {
+                        ObsidianQuickStack(
+                            state = state,
+                            profiles = renderProfiles,
+                            onMonitor = { openViewfinderPanel(false) },
+                            onLooks = { looks = true },
+                            onAspect = { openAspectPanel() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 10.dp, bottom = stackBottomPad)
+                                .zIndex(5f)
+                        )
+                    }
                         ObsidianDeck(
                             state, dispatch, lensGroups, quick.lensVariants, lensPickerOpen,
                             { lensPickerOpen = it }, ::chooseLens, onOpenLensSettings,
-                            pro, { pro = it }, looks, { looks = it }, activePanel,
+                            isProOpen, { next ->
+                                if (!state.nightHolding && state.selfTimerRemainingMs == null) {
+                                    if (state.night != null) dispatch(com.rawr.camera.architecture.SetNightMode(false))
+                                    pro = next
+                                }
+                            }, nightMeter, looks, { looks = it }, activePanel,
                             renderProfiles, onSelectRenderProfile, latestImageUri,
                             { gallery = true }, onOpenRextone, { openDrawer(DrawerEdge.Top) },
-                            { openViewfinderPanel(false) }, { openAspectPanel() },
-                            roomForExposure = viewfinderMaxHeight - photoFrame.height >= 68.dp,
+                            roomForExposure = roomForExposure,
                             focalLengthLabels = arrangement.focalLengthLabels,
+                            groupLenses = arrangement.groupLenses,
                             onThumbnailBounds = { thumbnailBounds = it },
                             zoomDialVisible = zoomDialVisible,
                             totalZoom = totalZoom,
+                            isHardwareIsz = currentIsHardwareIsz,
                             zoomAnchors = zoomAnchors,
                             onSelectZoom = { target ->
-                                zoomDialVisible = true
                                 zoomInteractTick++
                                 applyTotalZoom(target)
+                            },
+                            onOpenZoomDial = {
+                                inlineStrip = null
+                                zoomDialVisible = true
+                                zoomInteractTick++
                             },
                             onZoomInteract = { zoomInteractTick++ },
                             modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f)
                         )
+                }
+                LaunchedEffect(blocked, minimal, state.selectedLensId, state.captureMode) {
+                    inlineStrip = null
+                }
+                inlineStrip?.takeUnless { blocked || minimal }?.let { strip ->
+                    androidx.activity.compose.BackHandler { inlineStrip = null }
+                    Box(Modifier.matchParentSize().zIndex(8f)) {
+                        Box(Modifier.matchParentSize().captureClickable(shape = RectangleShape, onClick = { inlineStrip = null }))
+                        HudOptionStrip(strip, state, quick, dispatch, onQuickEvent) { inlineStrip = null }
+                    }
                 }
                 if (topOpen || diagnosticsOpen) {
                     Box(

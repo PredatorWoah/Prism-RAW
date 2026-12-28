@@ -434,6 +434,7 @@ add_dependencies(rawrcam_native rawrcam_shader_headers)
 
 
 # CPU image loops must remain optimized in debug builds used for device validation.
+set_source_files_properties(capture/multiframe/mfsr/MfsrCaptureJob.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 set_source_files_properties(renderer/LinearResample.cpp renderer/DngSource.cpp renderer/SceneKeyMeter.cpp renderer/RendererEngine.cpp
   jni/RendererJni.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 

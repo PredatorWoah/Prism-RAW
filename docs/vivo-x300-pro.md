@@ -152,3 +152,19 @@ No safe combination produced genuine 200 MP RAW (`16320 x 12288`) on V2514; only
 | | `ImageFormat.RAW_PRIVATE` at `16320 x 12288` | — | `CAMERA_ERROR (3): createStreamLocked` |
 
 Temporary probe package `com.rawr.camera.x300probe` was uninstalled after testing; `com.rawr.camera`, `com.rawr.camera.debug`, and `com.matthew.rawlens.probe` remain intact, `VivoCameraManager` key 40 was restored to `0`, and `dumpsys media.camera` confirmed `Number of camera devices: 8`.
+
+## Phase 9 Safe Hardware ISZ Probe (`V2514`, 2026-12-28)
+
+Live probe on `com.rawr.camera.debug` (`PD2502BF_EX`, Android 17) testing whether safe `RAW16` preview-session keys trigger hardware in-sensor zoom (ISZ) on Cam 2 (`1x` → `2×`) or Cam 3 (`3.5x` → `7×` / `14×`), **without** `vivo.control.forceSensorMode` (which previously restarted `camerahalserver`):
+
+| Candidate | Cam | Keys Sent | HAL Result | `scalerCrop` | Viewfinder FOV |
+| --- | --- | --- | --- | --- | --- |
+| `Z2A` | 2 | `android.control.zoomRatio=2.0`, `com.mediatek.insensorzoomfeature.insensorzoomIsInternalAP=1` | Session OK; both `verdict=match` | `[0,0,4096,3072]` | 1× (unchanged) |
+| `Z2B` | 2 | `android.control.zoomRatio=2.0`, `vivo.control.seamless.roiRemosaic=4`, `com.vivo.current_ui_module=1` | `create_with_session_keys status=-10000` | — | rejected cleanly |
+| `Z2C` | 2 | `android.control.zoomRatio=2.0`, `cameraScenario=500`, `sensorScenario=8`, `sensorScenarioCustomHint=0` | Session OK; all 4 `verdict=match` (`sensorScenario` `listedAsResult=yes`) | `[0,0,4096,3072]` | 1× (unchanged) |
+| `Z7A` | 3 | `android.control.zoomRatio=2.0`, `insensorzoomIsInternalAP=1` | Session OK; both `verdict=match` | `[0,0,4080,3072]` | 3.5× (unchanged) |
+| `Z7B` | 3 | `android.control.zoomRatio=2.0`, `roiRemosaic=4`, `current_ui_module=1` | `create_with_session_keys status=-10000` | — | rejected cleanly |
+| `Z7C` | 3 | `android.control.zoomRatio=2.0`, `cameraScenario=500`, `sensorScenario=5` | Session OK; all 3 `verdict=match` (`sensorScenario` `listedAsResult=yes`) | `[0,0,4080,3072]` | 3.5× (unchanged) |
+| `Z14A` | 3 | `android.control.zoomRatio=4.0`, `insensorzoomIsInternalAP=1` | Session OK; both `verdict=match` | `[0,0,4080,3072]` | 3.5× (unchanged) |
+
+- **Conclusion:** Safe Camera2 `RAW16` preview sessions on `V2514` echo `android.control.zoomRatio` and `sensorScenario` without cropping or switching the raw readout. Therefore Prism RAW omits `7×` from the X300 Pro zoom bar (reserving `7×` for devices with verified hardware ISZ routes such as `Z170`) and uses honest crop geometry from `1x`/`3.5x` (or verified 50 MP `H1x`/`H3.5x`, giving true 12.5 MP detail at `2×` and `7×` crops).

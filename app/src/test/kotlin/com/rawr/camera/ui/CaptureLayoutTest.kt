@@ -127,6 +127,7 @@ class CaptureLayoutTest {
                             is CaptureQuickEvent.SetAePriorityDisabled ->
                                 quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(aePriorityDisabled = event.disabled))
                             is CaptureQuickEvent.CompareLook -> compareLog += event.active
+                            is CaptureQuickEvent.SetUltraHdr -> quickState = quickState.copy(ultraHdr = event.enabled)
                             is CaptureQuickEvent.SetArrangement -> quickState = quickState.copy(arrangement = event.arrangement)
                             is CaptureQuickEvent.SetLevelMeter -> quickState = quickState.copy(levelMeterEnabled = event.enabled)
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
@@ -315,6 +316,49 @@ class CaptureLayoutTest {
             up()
         }
         compose.onNodeWithTag(CaptureTestTags.captureMode("Photo")).assertIsSelected()
+    }
+
+    @Test fun hdrStripSelectsIndependentGainMapAndMergeFlags() {
+        showCapture()
+        HdrChoice.entries.forEachIndexed { i, choice ->
+            compose.onNodeWithTag("obsidian_hdr").performClick()
+            compose.onNodeWithTag("hud_Hdr_$i").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("hud_strip").assertDoesNotExist()
+            assertEquals(choice.ultra, quickState.ultraHdr)
+            assertEquals(choice.merge, controller.state.value.experimentalMultiframeEnabled)
+        }
+    }
+
+    @Test fun formatStripChoosesRawPairOrJpegWithoutCycling() {
+        showCapture()
+        listOf(true to false, true to true, false to true).forEachIndexed { i, flags ->
+            compose.onNodeWithTag(CaptureTestTags.TOPBAR_JPEG).performClick()
+            compose.onNodeWithTag("hud_Format_$i").assertIsDisplayed().performClick()
+            val current = controller.state.value
+            assertEquals(flags, current.dngEnabled to current.jpegEnabled)
+        }
+    }
+
+    @Test fun doubleTapProAxesAndKeepProOpen() {
+        showCapture()
+        compose.onNodeWithTag("obsidian_pro").performClick()
+        for (name in listOf("iso", "shutter", "ev", "wb", "mf")) {
+            compose.onNodeWithTag("precision_$name").performTouchInput { doubleClick() }
+            compose.onNodeWithTag("precision_reset").assertIsDisplayed()
+            assertEquals(ExposureMode.Auto, controller.state.value.exposureControl.mode)
+        }
+        assertTrue(!controller.state.value.whiteBalancePanelOpen)
+        assertEquals(com.rawr.camera.model.FocusMode.Af, controller.state.value.focus.mode)
+    }
+
+    @Test fun classicStopsRespectActualFocalLengthsAndSensorHandoff() {
+        val stops = com.rawr.camera.model.ZoomTopology.classicStops(
+            listOf(.6f to 15, 1f to 24, 3.5f to 85), 20f)
+        assertEquals(listOf(28, 35, 50, 75, 85, 135), stops.keys.toList())
+        assertEquals(35f / 24, stops.getValue(35), .001f)
+        assertEquals(3.5f, stops.getValue(85), .001f)
+        assertEquals(3.5f * 135 / 85, stops.getValue(135), .001f)
+        assertEquals(listOf(35, 50), com.rawr.camera.model.ZoomTopology.classicStops(listOf(1f to 35), 2f).keys.toList())
     }
 
     @Test fun glassOpensProAndLooks() {

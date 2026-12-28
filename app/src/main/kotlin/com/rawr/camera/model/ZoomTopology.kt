@@ -10,7 +10,8 @@ const val MAX_TOTAL_ZOOM = 20.0f
 internal data class ZoomAnchor(
     val group: PhysicalLensGroup,
     val baseZoom: Float,
-    val representativeLensId: String
+    val representativeLensId: String,
+    val isHardwareIsz: Boolean = false
 )
 
 /** Result of mapping a requested total magnification to a lens + per-lens digital crop. */
@@ -18,18 +19,30 @@ internal data class ZoomResolution(
     val lensId: String,
     val baseZoom: Float,
     val digitalFactor: Float,
-    val totalZoom: Float
+    val totalZoom: Float,
+    val isHardwareIsz: Boolean = false
 ) {
     val isDigitalCrop: Boolean get() = digitalFactor > 1.001f
 }
 
 /**
  * Pure Kotlin zoom topology mapping total magnification (`0.6x..20.0x`) onto
- * physical lens groups and honest per-lens digital crops (`>= 1.0x`).
+ * physical lens groups, verified hardware ISZ stops, and honest per-lens digital crops (`>= 1.0x`).
  */
 internal object ZoomTopology {
     private val ZoomLabelPattern = Regex("""^(\d+(?:\.\d+)?)\s*[x×]""", RegexOption.IGNORE_CASE)
+    private val IszIdPattern = Regex("""^Z\d+(?:mm)?$""", RegexOption.IGNORE_CASE)
     private const val HYSTERESIS = 0.06f
+
+    /** True when the group represents a verified hardware in-sensor-zoom profile route. */
+    fun isHardwareIsz(group: PhysicalLensGroup): Boolean =
+        group.lenses.any { lens ->
+            val id = lens.id.trim()
+            val name = lens.displayName.trim()
+            id.contains("ISZ", ignoreCase = true) ||
+                name.contains("ISZ", ignoreCase = true) ||
+                IszIdPattern.matches(id)
+        }
 
     /** Infers the nominal optical zoom factor of a lens group relative to 1x main. */
     fun baseZoomOf(group: PhysicalLensGroup): Float {
@@ -39,16 +52,18 @@ internal object ZoomTopology {
         val id = sample.id.trim().uppercase().removePrefix("H")
         val name = sample.displayName.trim().uppercase().removePrefix("H")
         return when {
+            id == "Z170" -> 7.0f
+            id == "Z340" -> 14.0f
             id.startsWith("0.5") || name.contains("0.5") -> 0.5f
             id == "UW" || id.startsWith("0.6") || name.contains("0.6") || id == "0.6X" -> 0.6f
             id == "1X" || name.startsWith("1X") || name.startsWith("1×") -> 1.0f
             else -> ZoomLabelPattern.find(id)?.groupValues?.get(1)?.toFloatOrNull()
                 ?: ZoomLabelPattern.find(name)?.groupValues?.get(1)?.toFloatOrNull()
                 ?: 1.0f
-        }.coerceIn(0.4f, 12.0f)
+        }.coerceIn(0.4f, 16.0f)
     }
 
-    /** Builds sorted optical anchors for all rear physical lens groups (skips front selfie). */
+    /** Builds sorted optical/ISZ anchors for all rear physical lens groups (skips front selfie). */
     fun anchors(
         groups: List<PhysicalLensGroup>,
         selectedLensId: String,
@@ -62,7 +77,7 @@ internal object ZoomTopology {
         }
         return rear.map { group ->
             val rep = group.representative(selectedLensId, profileId, preferredVariants)
-            ZoomAnchor(group, baseZoomOf(group), rep.id)
+            ZoomAnchor(group, baseZoomOf(group), rep.id, isHardwareIsz(group))
         }.sortedBy { it.baseZoom }
     }
 
@@ -111,10 +126,59 @@ internal object ZoomTopology {
         val rawDigital = (target / chosen.baseZoom).coerceIn(1f, MAX_TOTAL_ZOOM)
         val digital = if (abs(rawDigital - 1f) < 0.015f) 1f else rawDigital
         val actualTotal = chosen.baseZoom * digital
-        return ZoomResolution(targetLensId, chosen.baseZoom, digital, actualTotal)
+        return ZoomResolution(
+            lensId = targetLensId,
+            baseZoom = chosen.baseZoom,
+            digitalFactor = digital,
+            totalZoom = actualTotal,
+            isHardwareIsz = digital <= 1.001f && chosen.isHardwareIsz
+        )
     }
 
     /** Computes quick-tap zoom presets (optical stops + crisp digital milestones up to 20x). */
+    fun classicStops(optics: List<Pair<Float, Int>>, maxZoom: Float): Map<Int, Float> {
+        val usable = optics.filter { it.first > 0 && it.second > 0 }.sortedBy { it.first }
+        return listOf(28, 35, 50, 75, 85, 135).mapNotNull { mm ->
+            val lens = usable.lastOrNull { it.second <= mm } ?: return@mapNotNull null
+            val zoom = lens.first * mm / lens.second
+            if (zoom > maxZoom || usable.any { it.first > lens.first && it.first <= zoom }) null
+            else mm to zoom
+        }.toMap()
+    }
+
+    /**
+     * Native-style zoom bar stops derived dynamically from the device's rear lenses.
+     * Includes `3×` only when there is no optical telephoto (`>= 2.4×`), and includes `7×`
+     * only when a verified hardware ISZ route exists in the `6.0×..7.8×` range.
+     */
+    fun barStops(anchors: List<ZoomAnchor>): List<Float> {
+        val maxZ = maxZoom(anchors)
+        val out = linkedSetOf<Float>()
+        anchors.forEach { out.add(roundStop(it.baseZoom)) }
+        if (maxZ >= 2.0f && out.none { abs(it - 2.0f) < 0.25f }) out.add(2.0f)
+        val hasTele = anchors.any { it.baseZoom >= 2.4f }
+        if (!hasTele && maxZ >= 3.0f && out.none { abs(it - 3.0f) < 0.35f }) out.add(3.0f)
+        if (maxZ >= 5.0f && out.none { abs(it - 5.0f) < 0.5f }) out.add(5.0f)
+        val has7xIsz = anchors.any { it.isHardwareIsz && it.baseZoom in 6.0f..7.8f }
+        if (has7xIsz && out.none { abs(it - 7.0f) < 0.6f }) out.add(7.0f)
+        if (maxZ >= 10.0f && out.none { abs(it - 10.0f) < 1.0f }) out.add(10.0f)
+        return out.sorted()
+    }
+
+    /** Formats a stop label for the compact native-style zoom pill (`1×`/`2` or `24mm`/`48`). */
+    fun formatStopLabel(stop: Float, active: Boolean, focalMm: Int?, useFocalMm: Boolean): String {
+        if (useFocalMm && focalMm != null) {
+            return if (active) "${focalMm}mm" else "$focalMm"
+        }
+        val rounded = (stop * 10f).roundToInt() / 10f
+        val num = if (rounded >= 10f || abs(rounded - rounded.roundToInt()) < 0.05f) {
+            rounded.roundToInt().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.1f", rounded)
+        }
+        return if (active) "${num}×" else num
+    }
+
     fun presets(anchors: List<ZoomAnchor>): List<Float> {
         val minZ = minZoom(anchors)
         val maxZ = maxZoom(anchors)

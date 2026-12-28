@@ -634,13 +634,13 @@ private fun QuickToolsPage(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickTile(
-            "grid", "Grid", Modifier.weight(1f), detail = gridLabel,
+            "grid", "Grid", Modifier.weight(1f), detail = gridLabel, showsChoice = true,
             hintDetail = "Cycle viewfinder composition overlays: Off, Rule of Thirds, 4×4, or Center Cross."
         ) {
             dispatch(SetCaptureGrid(GridMode.entries[(state.grid.ordinal + 1) % GridMode.entries.size]))
         }
         QuickTile(
-            "monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel,
+            "monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel, showsChoice = true,
             hintDetail = "Open live Waveform, Vectorscope, Focus Peaking, Zebras, and False Color.",
             onClick = onOpenMonitoring
         )
@@ -933,6 +933,8 @@ internal fun QuickTile(
     active: Boolean? = null,
     enabled: Boolean = true,
     detail: String? = null,
+    showsChoice: Boolean = false,
+    onChoice: (() -> Unit)? = null,
     hintTitle: String? = label,
     hintDetail: String? = null,
     onClick: () -> Unit
@@ -957,13 +959,35 @@ internal fun QuickTile(
         onClick = onClick
     ) {
         Column(
-            Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.align(Alignment.CenterStart).padding(start = 12.dp, end = if (onChoice != null) 48.dp else if (showsChoice) 22.dp else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             CaptureText(label, if (enabled) LabelColor else MutedLabelColor, size = 12, maxLines = 1, emphasized = true, fit = true)
             if (detail != null) CaptureText(detail, MutedLabelColor, size = 11, maxLines = 2, fit = true,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start)
         }
+        if (onChoice != null) {
+            CaptureButton(
+                tag = CaptureTestTags.panelItem("${id}_options"),
+                description = "$label options",
+                modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
+                enabled = enabled,
+                onClick = onChoice
+            ) { ChoiceChevron(enabled, Modifier.size(8.dp)) }
+        } else if (showsChoice) {
+            ChoiceChevron(enabled, Modifier.align(Alignment.CenterEnd).padding(end = 9.dp).size(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun ChoiceChevron(enabled: Boolean, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val ink = LabelColor.copy(alpha = if (enabled) .68f else .32f)
+        val left = androidx.compose.ui.geometry.Offset(0f, size.height * .3f)
+        val mid = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * .75f)
+        drawLine(ink, left, mid, 1.3.dp.toPx())
+        drawLine(ink, mid, left.copy(x = size.width), 1.3.dp.toPx())
     }
 }
 

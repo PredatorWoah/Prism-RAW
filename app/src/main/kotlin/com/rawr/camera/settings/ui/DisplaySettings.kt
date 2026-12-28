@@ -19,6 +19,18 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "level_meter")
             ) { dispatch.invoke(SetLevelMeter(it)) }
             SettingDivider()
+            SettingsRow(
+                title = "Zoom Labels",
+                value = if (state.values.controlArrangement.focalLengthLabels) "Focal Length (mm)" else "Zoom (1×, 2×)",
+                testTag = SettingsTestTags.row("DisplayControls", "zoom_labels"),
+                onClick = { dispatch.invoke(SetFocalLengthLabels(!state.values.controlArrangement.focalLengthLabels)) }
+            )
+            SegmentedOptionRow(
+                options = listOf("1× / 2×", "mm"),
+                selected = if (state.values.controlArrangement.focalLengthLabels) 1 else 0,
+                onSelect = { dispatch.invoke(SetFocalLengthLabels(it == 1)) }
+            )
+            SettingDivider()
             ViewfinderResolutionRow(state.values.viewfinderDivisor) { dispatch.invoke(SetViewfinderDivisor(it)) }
             SettingDivider()
             SettingsRow(

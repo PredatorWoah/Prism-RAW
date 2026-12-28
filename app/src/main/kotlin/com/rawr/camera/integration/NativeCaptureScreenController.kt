@@ -30,6 +30,7 @@ class NativeCaptureScreenController(
     private val afReadyShutterGate: () -> Boolean = { false },
     uptimeMs: () -> Long = android.os.SystemClock::uptimeMillis,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val nightFrameCount: () -> Int = { 6 },
     private val foregroundToken: () -> Any?
 ) : CaptureScreenController {
     private val mutableState =
@@ -127,6 +128,18 @@ class NativeCaptureScreenController(
             is PresentationCaptureAction -> {
                 val before = state.value
                 update { CaptureReducer.reduce(it, action) }
+                if (action is SetNightMode && before.night != state.value.night) {
+                    val target = before.night?.previousLens ?: nightLens(before.capabilities.lenses, before.selectedLensId)
+                    if (target != before.selectedLensId) selectLens(target)
+                    val saved = before.night?.previousExposure
+                    setExposureMode(saved?.mode ?: ExposureMode.Auto)
+                    if (saved != null) {
+                        if (saved.mode == ExposureMode.Manual || saved.mode == ExposureMode.ShutterPriority)
+                            setExposureCandidate(SetExposureCandidate(ExposureParameter.Shutter, saved.requestedShutterId))
+                        if (saved.mode == ExposureMode.Manual || saved.mode == ExposureMode.IsoPriority)
+                            setExposureCandidate(SetExposureCandidate(ExposureParameter.Iso, saved.requestedIsoId))
+                    }
+                }
                 if (action is ToggleOverlayArmed || action is ToggleFalseColor ||
                     action is RestoreCapturePreferences
                 ) {
@@ -236,7 +249,11 @@ class NativeCaptureScreenController(
             }
 
             is SelectLens -> {
-                selectLens(action.id)
+                val now = state.value
+                if (!now.nightHolding) {
+                    val target = if (now.night == null) action.id else nightLens(now.capabilities.lenses, action.id)
+                    if (target != now.selectedLensId) selectLens(target)
+                }
             }
 
             is SetManualFocus -> {
@@ -442,7 +459,7 @@ class NativeCaptureScreenController(
             )
         }
         coordinator.selectLens(lensId)
-        onLensSelected(lensId)
+        if (state.value.night == null) onLensSelected(lensId)
     }
 
     private fun focusAt(point: NormalizedPoint) {
@@ -503,10 +520,35 @@ class NativeCaptureScreenController(
     }
 
     private fun dispatchEnqueuedStill(token: Any) {
+        val current = state.value
+        if (current.nightHolding) return
+        val night = current.night
+        if (night == null) {
+            submitStill(token)
+            return
+        }
+        // Populate the ZSL ring with fresh frames at the locked cadence before native
+        // pins it. A foreground change invalidates the press even if we resume quickly.
+        val frames = nightFrameCount().coerceIn(6, 30)
+        val window = 220 + frames * if (night.braced) 125 else 34
+        update { it.copy(nightWindowMs = window) }
+        scope.launch(Dispatchers.Main.immediate) {
+            try {
+                delay(window.toLong())
+                if (foregroundToken() === token && state.value.night != null && !lensSwitchPending) {
+                    submitStill(token)
+                }
+            } finally {
+                update { it.copy(nightWindowMs = 0) }
+            }
+        }
+    }
+
+    private fun submitStill(token: Any) {
         val format = CaptureOutputFormat.from(state.value.dngEnabled, state.value.jpegEnabled,
                                               state.value.capabilities.dngOnly)
         // Hold starts at the press; the capture serial hands ownership to native when submission begins.
-        if (state.value.fullSizeCapture) update { it.copy(bracketHoldPresses = it.bracketHoldPresses + 1, fullSizePressSerial = it.fullSizeCaptureSerial) }
+        if (state.value.fullSizeCapture || state.value.night != null) update { it.copy(bracketHoldPresses = it.bracketHoldPresses + 1, fullSizePressSerial = it.fullSizeCaptureSerial) }
         capturePresentation.pressed()
         captureQueue.enqueue(format) { foregroundToken() === token }
     }

@@ -58,6 +58,8 @@ data class ViewfinderQuickState(
     val denoise: Boolean = false,
     val dcps: List<DcpQuickState> = emptyList(),
     val levelMeterEnabled: Boolean = false,
+    val superResolution2x: Boolean = false,
+    val ultraHdr: Boolean = true,
     /** Recording locks the rail like it locks the render profile. */
     val locked: Boolean = false,
     val lensVariants: Map<String, String> = emptyMap(),
@@ -82,6 +84,8 @@ internal fun SettingsValues.toViewfinderQuickState(
     val compressionDefault =
         if (isVideo) VIDEO_HIGHLIGHT_COMPRESSION_DEFAULT else PHOTO_HIGHLIGHT_COMPRESSION_DEFAULT
     return ViewfinderQuickState(
+        superResolution2x = multiframeTuning.superResolution2x,
+        ultraHdr = ultraHdrEnabled,
         lensVariants = lensVariants,
         arrangement = controlArrangement,
         memSlots = memSlots,

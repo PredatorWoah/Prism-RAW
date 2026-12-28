@@ -66,7 +66,7 @@ class PersistentSettingsController(
             is SaveFilmPreset, is RenameFilmPreset, is DeleteFilmPreset,
             is RevertFilmPreset, is UpdateFilmPreset, is ImportFilmPreset -> reduceFilmSettings(state, action)
 
-            is SetMultiframeRextureNativeRgb, is SetMultiframeRextureDetailRestore, is SetMultiframeRextureGrain,
+            is SetSuperResolution2x, is SetMultiframeRextureNativeRgb, is SetMultiframeRextureDetailRestore, is SetMultiframeRextureGrain,
             is SetMultiframeRextureBracket, is SetMultiframeQuadMerge, is SetMultiframeCpuAlign, is SetMultiframeBaseFrameMode, is SetMultiframeNumericValue,
             is SetMultiframeMergeAlgorithm -> reduceMultiframeSettings(state, action)
 
@@ -106,6 +106,12 @@ class PersistentSettingsController(
             is SetAntiFlicker, is SetExposureStep,
             is SetHighlightProtection, is SetAutoKeyExposure, is SetLocalTone, is SetControlSurfaceStyle,
             is SetGridMode, is SetZebra, is SetViewfinderDivisor, is SetLevelMeter, is SetLensProfiles -> reduceCaptureSettings(state, action)
+
+            is SetFocalLengthLabels -> state.withValues(
+                state.values.copy(
+                    controlArrangement = state.values.controlArrangement.copy(focalLengthLabels = action.enabled)
+                )
+            )
 
         }
 }

@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro** stills experience (**Prism RAW 0.7.0 Titanium**), featuring **customizable 2-/3-stop Liquid Glass gradients**, an **honest `0.6×–20×` digital zoom ruler**, a **native-album-grade Swipe Gallery with 4-channel RGB & Luminance histograms**, a **borderless floating Control Center**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro · Night** stills experience (**Prism RAW 0.7.5**), featuring a **native-style multi-stop zoom pill with `1× / 2×` vs `mm` toggle**, **opt-in 2× Multi-Frame Super Resolution**, **dedicated Night Mode with gyroscope stability overlay**, **top-bar HDR+ / Ultra HDR inline controls**, **cross-device DNG-only & EXIF-aware Gallery zoom**, **customizable 2-/3-stop Liquid Glass gradients**, an **honest `0.6×–20×` digital zoom ruler**, a **native-album-grade Swipe Gallery with 4-channel RGB & Luminance histograms**, a **borderless floating Control Center**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -40,6 +40,15 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.7.5
+
+- **Native-Style Multi-Stop Zoom Pill & Cleaner Capture UI:** Floating viewfinder zoom pill (`0.6 ·· 1× ·· 2 ·· 3.5 ·· 5 ·· 10` on X300 Pro; adapts dynamically to `3×` on X300 / non-telephoto phones, and includes `7×` only on devices with verified hardware ISZ routes like `Z170`) with subtle dot dividers, variant picker morph on tapping an active optical stop (`1x`/`H1x`, `3.5x`/`H3.5x`), and drag/long-press to open the `0.6×–20×` precision ruler (showing `ISZ` / `CROP` badges). Includes a new **`Zoom Labels` (`1× / 2×` vs `mm`)** toggle in **`Settings → Display & Control`** (synced with `Control Center → Customize`), a cleaner top bar without the redundant zoom chip, a right-edge floating **`Monitor · Looks · Aspect`** quick stack, and a centered **`Photo · Pro · Night`** mode bar.
+- **2× Multi-Frame Super Resolution (Opt-In, up to 50 MP from 12.5 MP):** Local Bayer kernel regression (`PRISM_SR`) over aligned RAW bursts (`Rexture` or `HDR+ Quality`, ≥3 frames, **`Settings → Multiframe → 2× Super Resolution`** with a live **`2× SR`** top-bar badge) reconstructing `8192×6144` 16-bit DNG + cropped JPEG (`~1.4 s` SR pass on Dimensity 9500). Includes dynamic worker offset buffers, `< 512×512` dimension guards, bracketed HDR headroom preservation, 1× `hotPixelMap` clearing, settings backup persistence (`prism_super_resolution_2x`), and safe native 1× fallback.
+- **Dedicated Night Mode (`Photo · Pro · Night`):** Gyroscope-based handheld stability tracker (`NightStabilityTracker`) with a live **`HOLD STILL`** / stability ring capture overlay (`NightCaptureOverlay`), automatic burst-safe configuration, and clean flash/resolution gating.
+- **Top-Bar HDR+ Controls, Inline Strips & Pro Ergonomics:** One-tap **`HDR+` / `Ultra HDR` / `Off`** chip with floating Liquid Glass inline option strips (`Format`, `HDR`), Pro double-tap Auto reset, and classic focal-length stops (`28–135 mm`).
+- **Cross-Device DNG-Only Gallery & Zoom-Garble Fixes:** Raised native DNG preview ceiling (`1024 → 2048 px`) with safe striping clamp & float accumulation, hardened DNG detection & MediaStore persistence (fixing blank previews on vivo X300 `V2515` / Android 17), added `PreviewLoadState` error recovery & photo-access prompt, and built exact EXIF-aware `BitmapRegionDecoder` coordinate transforms (`GalleryRegionTransform`) to eliminate garbled tiles when zooming portrait/rotated photos.
+- **Phase 9 Safe Hardware ISZ Findings (`V2514`):** Documented the 7-recipe live probe in [docs/vivo-x300-pro.md](docs/vivo-x300-pro.md) confirming safe `RAW16` preview sessions do not switch sensor mode on `V2514` without unstable `forceSensorMode`; `7×` is honestly gated to verified hardware ISZ profiles while 50 MP `H1x`/`H3.5x` continues to provide true 12.5 MP native-pitch crops.
 
 ## What's New in Prism RAW 0.7.0 (Titanium)
 

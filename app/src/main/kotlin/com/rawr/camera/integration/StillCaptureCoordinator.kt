@@ -29,7 +29,7 @@ class StillCaptureCoordinator(
     private val preview: RawPreviewCoordinator,
     private val settings: () -> SettingsValues,
     private val onJpegPublished: (Uri) -> Unit = {},
-    private val onDngPublished: () -> Unit = {},
+    private val onDngPublished: (Uri?) -> Unit = {},
     private val gpsSnapshot: () -> com.rawr.camera.location.CaptureGps?,
     private val levelSnapshot: () -> CaptureLevel? = { null }
 ) {
@@ -456,7 +456,7 @@ class StillCaptureCoordinator(
             if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_DNG_PUBLISHED requestId=$requestId name=$displayName success=${publication.success} " +
                 "publishMs=${(android.os.SystemClock.elapsedRealtimeNanos() - publishStartedNs) / 1e6} " +
                 "clickElapsedMs=${state.requestedAtNs?.let { (android.os.SystemClock.elapsedRealtimeNanos() - it) / 1e6 }}")
-            if (publication.success) onDngPublished()
+            if (publication.success) onDngPublished(publication.uri)
             state.let { state ->
                 state.allDngsSuccessful = state.allDngsSuccessful && publication.success
                 if (state.remainingDngs > 0) state.remainingDngs -= 1

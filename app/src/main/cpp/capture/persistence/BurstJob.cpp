@@ -320,7 +320,7 @@ std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& pat
     auto& b = *work->capture;
     b.recoveryImages = uploaded;
     // A quad merge builds its Bayer base from the journal's reference, loaded whole or not.
-    if (!lazy && job.tuning.quadMerge) b.readJournalFrame = journalFrameReader(path);
+    if (!lazy && (job.tuning.quadMerge || job.tuning.outputScale == 2.0f)) b.readJournalFrame = journalFrameReader(path);
     b.metadata = job.metadata;
     b.referenceIndex = job.referenceIndex;
     b.referenceMetadata = job.frame.metadata;

@@ -572,7 +572,8 @@ object MultiframeSpecs {
 
 data class MultiframeTuning(
     val mergeAlgorithm: MultiframeMergeAlgorithm = MultiframeMergeAlgorithm.Rexture,
-    val maxFrames: Int = 6
+    val maxFrames: Int = 6,
+    val superResolution2x: Boolean = false
 ) {
     fun value(parameter: MultiframeNumericParameter): Float = when (parameter) {
         MultiframeNumericParameter.MaxFrames -> maxFrames.toFloat()
@@ -596,11 +597,11 @@ data class MultiframeTuning(
     }
 
     /**
-     * Native tuning wire format (native indices 0-21). The native side still reads every slot, but no merge uses them any
-     * more: they are sent as the former defaults until the capture journal format is reworked.
+     * Native tuning wire format (native indices 0-21). Slot 0 selects the output scale. The remaining slots retain
+     * their journal-compatible defaults.
      */
     fun nativeValues(): FloatArray = floatArrayOf(
-        1f, 5f, 1e-10f, .15f, 5f, .71f, 1f, 2f, 8f, 1f, .15f, 1f, 1f, 3f, .01f, .04f, .08f, 1.5f, 9f, .65f, 4f, 2f
+        if (superResolution2x) 2f else 1f, 5f, 1e-10f, .15f, 5f, .71f, 1f, 2f, 8f, 1f, .15f, 1f, 1f, 3f, .01f, .04f, .08f, 1.5f, 9f, .65f, 4f, 2f
     )
 
     // Appended after the multiframe chroma-denoise flag (native indices 23-28); the bracket slots are unused.

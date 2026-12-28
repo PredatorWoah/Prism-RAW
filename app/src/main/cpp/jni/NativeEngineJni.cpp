@@ -84,7 +84,7 @@ rawrcam::capture::multiframe::MultiframeTuning multiframeTuning(JNIEnv* env, jfl
     const auto inRange = [](float value, float minimum, float maximum) noexcept {
         return std::isfinite(value) && value >= minimum && value <= maximum;
     };
-    if (!inRange(out.outputScale, 1.0f, 1.386f) || out.lkIterations < 2u || out.lkIterations > 5u ||
+    if ((!inRange(out.outputScale, 1.0f, 1.386f) && out.outputScale != 2.0f) || out.lkIterations < 2u || out.lkIterations > 5u ||
         !inRange(out.hessianEpsilon, 1.0e-12f, 1.0e-7f) || !inRange(out.kDetail, 0.08f, 0.33f) ||
         !inRange(out.kDenoise, 1.0f, 8.0f) || !inRange(out.dThreshold, 0.20f, 1.0f) ||
         !inRange(out.dTransition, 0.30f, 2.0f) || !inRange(out.kStretch, 1.0f, 6.0f) ||

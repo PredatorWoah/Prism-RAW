@@ -6,13 +6,13 @@
 namespace rawrcam::camera {
 // V2514 / V2502A / V2502DA can report the previous preview gain on the first decision results.
 // Bound the extra wait even when the HAL omits sensitivity or clamps it.
-inline bool isVivoX300ProModel(std::string_view model) noexcept {
-    return model == "V2514" || model == "V2502A" || model == "V2502DA";
+inline bool isVivoX300FullSizeModel(std::string_view model) noexcept {
+    return model == "V2515" || model == "V2514" || model == "V2502A" || model == "V2502DA";
 }
 
 inline bool fullSizeDecisionReady(std::string_view model, std::string_view gate, int iso, int minIso,
                                   unsigned results) noexcept {
-    if (!isVivoX300ProModel(model) || gate != "vivoFullSize" || results >= 6) return true;
+    if (!isVivoX300FullSizeModel(model) || gate != "vivoFullSize" || results >= 6) return true;
     return iso > 0 && (iso <= 100 || iso <= minIso);
 }
 

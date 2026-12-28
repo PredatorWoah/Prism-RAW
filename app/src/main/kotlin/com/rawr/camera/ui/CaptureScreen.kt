@@ -41,8 +41,8 @@ fun CaptureScreen(
     onIdlePowerSaveChanged: (Boolean) -> Unit = {}
 ) {
     val haptics = rememberCaptureHaptics()
-    val accent = if (quick.arrangement.glow == com.rawr.camera.model.GlowColor.Prism) PrismAccent
-        else Color(quick.arrangement.glow.argb)
+    val palette = quick.arrangement.palette()
+    val accent = palette.accent
     val reflection = androidx.compose.runtime.remember { GlassCamera() }
     CaptureScaleProvider {
     CompositionLocalProvider(
@@ -50,6 +50,7 @@ fun CaptureScreen(
         LocalControlSurfaceStyle provides state.controlSurfaceStyle,
         LocalCaptureHaptics provides haptics,
         LocalCaptureAccent provides accent,
+        LocalPalette provides palette,
         LocalGlowStyle provides quick.arrangement.glowStyle
     ) {
         CaptureStateHaptics(state)

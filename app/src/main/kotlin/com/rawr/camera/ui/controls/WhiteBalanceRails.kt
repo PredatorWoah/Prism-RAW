@@ -56,7 +56,6 @@ internal fun WhiteBalanceTemperatureRail(
         max = WhiteBalanceMode.TEMP_MAX_K,
         step = 25,
         stepPx = 5.dp,
-        detentEvery = 500,
         onStep = { dispatch(SetWhiteBalanceTempTint(it, state.whiteBalanceTint)) },
         modifier = modifier.height(CaptureDimens.ExposureControlHeight)
     )
@@ -80,7 +79,6 @@ internal fun WhiteBalanceTintRail(
         max = WhiteBalanceMode.TINT_MAX,
         step = 1,
         stepPx = 8.dp,
-        detentEvery = 5,
         onStep = { dispatch(SetWhiteBalanceTempTint(state.whiteBalanceTemperatureK, it)) },
         modifier = modifier.height(CaptureDimens.ExposureControlHeight)
     )
@@ -119,7 +117,6 @@ private fun WbRail(
     max: Int,
     step: Int,
     stepPx: Dp,
-    detentEvery: Int,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -132,7 +129,6 @@ private fun WbRail(
     var gestureValue by remember { mutableIntStateOf(value) }
     var accumulatedPx by remember { mutableFloatStateOf(0f) }
     var rawTrackOffsetPx by remember { mutableFloatStateOf(0f) }
-    var lastHapticBucket by remember { mutableIntStateOf(Math.floorDiv(value, detentEvery)) }
     val animatedTrackOffsetPx by animateFloatAsState(
         targetValue = if (dragging) rawTrackOffsetPx else 0f,
         animationSpec = if (dragging) snap() else spring(dampingRatio = .78f, stiffness = 720f),
@@ -143,11 +139,9 @@ private fun WbRail(
     LaunchedEffect(value, dragging) {
         if (!dragging) {
             gestureValue = value
-            lastHapticBucket = Math.floorDiv(value, detentEvery)
         }
     }
 
-    fun bucketOf(v: Int) = Math.floorDiv(v, detentEvery)
 
     Box(
         modifier
@@ -164,13 +158,17 @@ private fun WbRail(
             .then(
                 if (enabled) {
                     Modifier.pointerInput(min, max, step, stepPxFloat) {
+                        val linePx = com.rawr.camera.ui.CaptureDimens.ExposureDetentSpacing.toPx() / 3f
+                        var ticks = com.rawr.camera.ui.RulerTicks(linePx)
+                        var startValue = latestValue
                         detectDragGestures(
                             onDragStart = {
                                 dragging = true
                                 gestureValue = latestValue
                                 accumulatedPx = 0f
                                 rawTrackOffsetPx = 0f
-                                lastHapticBucket = bucketOf(gestureValue)
+                                ticks = com.rawr.camera.ui.RulerTicks(linePx)
+                                startValue = gestureValue
                             },
                             onDrag = { change, drag ->
                                 change.consume()
@@ -183,11 +181,6 @@ private fun WbRail(
                                     if (nextValue == gestureValue) break
                                     gestureValue = nextValue
                                     latestOnStep(nextValue)
-                                    val bucket = bucketOf(nextValue)
-                                    if (bucket != lastHapticBucket) {
-                                        lastHapticBucket = bucket
-                                        haptics.detent()
-                                    }
                                     residual -= direction * stepPxFloat
                                     steps -= direction
                                 }
@@ -196,6 +189,8 @@ private fun WbRail(
                                 val pushingPastMax = gestureValue == max && residual > 0f
                                 rawTrackOffsetPx =
                                     if (pushingPastMin || pushingPastMax) residual * .18f else residual
+                                val distance = (gestureValue - startValue) / step * stepPxFloat + rawTrackOffsetPx
+                                if (ticks.crossed(distance)) haptics.sliderTick()
                                 accumulatedPx = residual
                             },
                             onDragEnd = {

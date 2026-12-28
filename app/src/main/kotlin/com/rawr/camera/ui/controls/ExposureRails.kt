@@ -121,10 +121,14 @@ internal fun ExposureScrub(
                 // on its device-advertised discrete grid and keeps the original spacing.
                 val magnetic = capability.magneticSnapAnchorIds.isNotEmpty()
                 val fineStepPx = if (magnetic) detentPx / 8f else detentPx
+                var ticks = com.rawr.camera.ui.RulerTicks(detentPx / 3f)
+                var travel = 0f
                 val magneticReleasePx = if (magnetic) fineStepPx * 2.25f else fineStepPx
                 detectDragGestures(
                     onDragStart = {
                         dragging = true
+                        travel = 0f
+                        ticks = com.rawr.camera.ui.RulerTicks(detentPx / 3f)
                         gestureIndex = latestCommittedIndex
                         residualPx = 0f
                         steppedPx = if (isEv) 0f else animatedTrackOffsetPx % detentPx
@@ -141,10 +145,11 @@ internal fun ExposureScrub(
                             magneticReleasePx = magneticReleasePx,
                             magnetic = magnetic,
                             isAnchor = { capability.candidates[it].id in capability.magneticSnapAnchorIds }
-                        ) { next, detent ->
+                        ) { next, _ ->
                             if (isEv) dispatch(SetExposureCandidate(parameter, capability.candidates[next].id))
-                            if (detent) haptics.detent()
                         }
+                        travel += result.steppedDistancePx
+                        if (ticks.crossed(travel + result.trackOffsetPx)) haptics.sliderTick()
                         if (!isEv && result.index != gestureIndex) {
                             dispatch(SetExposureCandidate(parameter, capability.candidates[result.index].id))
                         }

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/prism-raw.png" alt="Prism RAW aperture icon" width="160">
+  <img src="docs/assets/prism-raw.png" alt="Prism RAW 4A Titanium lens icon" width="160">
 </p>
 
 # Prism RAW
@@ -43,6 +43,14 @@ These earlier interface previews show the original Rawr branding.
   </tr>
 </table>
 
+## Titanium · unreleased
+
+The 4A Titanium icon pairs a machined focus ring with a blue and violet lens. The signed download above still points to the last release.
+
+- Open **Control Center → Customize** for a solid accent, the original Prism swatch, or a gradient with two or three stops. Select a numbered stop, then a swatch. Undo restores the previous edit.
+- In **Pro**, tap **Auto** beside ISO or shutter to release that lock. Auto beside EV returns compensation to zero. The circular arrow resets exposure, focus and white balance together.
+- The exposure, focus and white balance rulers give light feedback on each line. Fast swipes combine ticks within one input event.
+
 ## Liquid Glass UI Overhaul (Prism 0.6)
 
 - **Prism Iridescent Glass Selection:** Selected controls, active toggles (`Flash`, `HL`, `50 MP`), `Photo · Pro` and lens pills, Control Center tiles, Looks cards, and Settings switches/sliders/QuickTiles use a cohesive **Violet → Pink → Blue** iridescent gradient rim and translucent tinted glass fill on deep obsidian surfaces.
@@ -75,7 +83,7 @@ Built-in Camera2/HAL profiles preserved from upstream `v0.5.2` alongside expande
 | --- | --- | --- | --- |
 | **vivo X300 Pro (Global)** | `V2514` (`PD2502BF_EX`) | Verified | `UW`, `1x`, `3.5x` (12.5 MP) + **`H1x` (8192×6144)** & **`H3.5x` (8160×6144)** 50 MP RAW + low-ISO decision wait + 50 MP flash pre-metering |
 | **vivo X300 Pro (China)** | `V2502A` (verified), `V2502DA`, `PD2502*` | Verified (`V2502A`) | `UW`, `1x`, `3.5x`, `SELF` (`4080×3060`) + **`H1x` (8192×6144)** & **`H3.5x` (8160×6144)** 50 MP RAW + low-ISO decision wait |
-| **vivo X300 (Base)** | `V2515` | Synthetic routing | Dynamic rear Camera2 `RAW10`/`RAW16` discovery for `UW`, `1x`, and `3x` |
+| **vivo X300 Global** | `V2515` | Probe-based, experimental | `UW`, `1x`, `3x` with optional 50 MP `HUW`, `H1x`, `H3x` |
 | **vivo X300 Ultra** | `V2562` (verified), `V2547A`, `V2547DA` | Upstream built-in | 14/35/85 mm (`RAW10` & `RAW16` DCG), `H14`/`H35`/`H85` 50 MP, **`F35`/`F85` 200 MP**, `Z170`/`Z340` ISZ crops |
 | **vivo X200 Ultra** | `V2454DA` (verified), `V2454A`, `V2454` | Upstream built-in | 14/35/85 mm, `H14` (50 MP), `Q35`/`Q85` (50 MP Quad), `F85` (200 MP), `SELF` |
 | **vivo S50 Pro mini** | `V2527A` (verified) | Upstream built-in | `uw`, `1x`, `3x`, `H1x`/`H3x` (50 MP), `H1x25`/`H3x25` (25 MP), `f` front |
@@ -84,6 +92,12 @@ Built-in Camera2/HAL profiles preserved from upstream `v0.5.2` alongside expande
 | **Xiaomi 17 Ultra** | `25128PNA1G` (verified), `25128PNA1C`, `2512BPNDAG/C/I` | Upstream built-in | Normal, `DCG`/`DSG`, 50 MP (`0.6x`–`4.3x`), `200>50`/`200>25`/`200 SF`, `ISZ`, Front (`Normal`/`DAG`) |
 | **Xiaomi 15 Ultra** | `25010PN30G`, `25010PN30I`, `25010PN30C` | Upstream built-in | 14/23/69/95 mm + 50 MP modes, `95mm DCG`, `46/200/380mm ISZ`, `21mm front` |
 | **Generic Android RAW** | Fallback profile | Upstream built-in | Standard `RAW_SENSOR` / `RAW16` Camera2 fallback on non-listed devices |
+
+## vivo X300 Global (`V2515`)
+
+The December 2026 Camera2 probe returned standard RAW frames on direct cameras 2, 3, 4 and 5. Prism prefers 2 for main, 3 for telephoto and 4 for ultrawide. Camera 5 reports a much longer focal length. It does not replace the normal telephoto.
+
+The experimental 50 MP RAW and JPEG path requires matching RAW16 preview geometry and a matching sensor mode. It requests 8160 × 6144 on the main and ultrawide, or 8192 × 6144 on the telephoto. JPEG size depends on the active crop. These full-size captures still need verification on a base X300. If the provider rejects a mode, select the standard lens. The 16320 × 12288 sensor entry alone does not establish a working 200 MP RAW output.
 
 ## vivo X300 Pro (`V2514` & `V2502A`), Verified RAW Details
 

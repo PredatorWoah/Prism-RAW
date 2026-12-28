@@ -46,3 +46,13 @@ internal inline fun detentScrub(
         steppedDistancePx = travel - residual
     )
 }
+
+/** The ruler draws three lines per detent. Coalesce fast motion to one soft pulse per input frame. */
+internal class RulerTicks(private val spacingPx: Float) {
+    private var last = 0f
+    fun crossed(distancePx: Float): Boolean {
+        val lines = ((distancePx - last) / spacingPx).toInt()
+        last += lines * spacingPx
+        return lines != 0
+    }
+}

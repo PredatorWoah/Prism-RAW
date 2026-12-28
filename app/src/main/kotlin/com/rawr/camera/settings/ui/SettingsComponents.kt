@@ -24,9 +24,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import com.rawr.camera.i18n.tr
-import com.rawr.camera.ui.PrismBlue
-import com.rawr.camera.ui.PrismPink
-import com.rawr.camera.ui.PrismViolet
 import com.rawr.camera.ui.holdDetail
 import com.rawr.camera.ui.liquidPressScale
 import com.rawr.camera.ui.prismGlassFillBrush
@@ -665,6 +662,7 @@ private fun SettingsSliderTrack(
     val compact = LocalCompactControls.current
     val active = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f)
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) .3f else .15f)
+    val trackBrush = prismTrackBrush(if (enabled) 1f else 0.38f)
     val defaultMark = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) .6f else .25f)
     Canvas(
         modifier
@@ -720,7 +718,6 @@ private fun SettingsSliderTrack(
             val track = androidx.compose.ui.graphics.Brush.horizontalGradient(colours, startX = inset, endX = size.width - inset)
             drawLine(track, Offset(inset, y), Offset(size.width - inset, y), 4.dp.toPx(), StrokeCap.Round, alpha = if (enabled) 1f else .4f)
         } else {
-            val trackBrush = prismTrackBrush(if (enabled) 1f else 0.38f)
             drawLine(inactive, Offset(inset, y), Offset(size.width - inset, y), stroke, StrokeCap.Round)
             drawLine(trackBrush, Offset(inset, y), Offset(x, y), stroke, StrokeCap.Round)
         }
@@ -884,6 +881,7 @@ internal fun CompactSegments(
 ) {
     if (labels.isEmpty()) return
     val compact = LocalCompactControls.current
+    val palette = com.rawr.camera.ui.LocalPalette.current
     val tag = controlTag("seg", labels.joinToString("_"))
     val haptics = LocalSettingsHaptics.current
     val count = labels.size
@@ -921,9 +919,9 @@ internal fun CompactSegments(
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 listOf(
-                                    PrismViolet.copy(alpha = 0.30f * alphaScale),
-                                    PrismPink.copy(alpha = 0.21f * alphaScale),
-                                    PrismBlue.copy(alpha = 0.26f * alphaScale)
+                                    palette.start.copy(alpha = 0.30f * alphaScale),
+                                    palette.middle.copy(alpha = 0.21f * alphaScale),
+                                    palette.end.copy(alpha = 0.26f * alphaScale)
                                 ),
                                 start = Offset(pillLeft, inset),
                                 end = Offset(pillLeft + cellW, inset + pillH)
@@ -935,9 +933,9 @@ internal fun CompactSegments(
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 listOf(
-                                    PrismViolet.copy(alpha = 0.92f * alphaScale),
-                                    PrismPink.copy(alpha = 0.80f * alphaScale),
-                                    PrismBlue.copy(alpha = 0.88f * alphaScale)
+                                    palette.start.copy(alpha = 0.92f * alphaScale),
+                                    palette.middle.copy(alpha = 0.80f * alphaScale),
+                                    palette.end.copy(alpha = 0.88f * alphaScale)
                                 ),
                                 start = Offset(pillLeft, inset),
                                 end = Offset(pillLeft + cellW, inset + pillH)

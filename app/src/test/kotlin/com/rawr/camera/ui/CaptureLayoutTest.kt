@@ -237,6 +237,39 @@ class CaptureLayoutTest {
         photo.assertIsSelected()
     }
 
+    @Test fun titaniumAccentAndThreeStopsRoundTripThroughSettings() {
+        showCapture()
+        center()
+        openPage("customize")
+        tile("glow_sky").performScrollTo().performClick()
+        assertEquals("sky", quickState.arrangement.glow.id)
+        tile("accent_mode_3_stops").performScrollTo().performClick()
+        tile("stop_1").performScrollTo().performClick()
+        tile("glow_lime").performScrollTo().performClick()
+        val selected = quickState.arrangement
+        assertEquals(listOf("sky", "lime", "rose"), selected.gradient.map { it.id })
+        assertEquals(selected, com.rawr.camera.model.ControlArrangement.decode(selected.encode()))
+        assertEquals(androidx.compose.ui.graphics.Color(selected.gradient[1].argb), selected.palette().middle)
+        tile("accent_mode_2_stops").performScrollTo().performClick()
+        assertEquals(listOf("sky", "rose"), quickState.arrangement.gradient.map { it.id })
+        tile("accent_mode_solid").performScrollTo().performClick()
+        assertTrue(quickState.arrangement.gradient.isEmpty())
+        assertEquals(quickState.arrangement.palette().start, quickState.arrangement.palette().end)
+    }
+
+    @Test fun proAutoAndResetAreAvailableWithoutClosingThePanel() {
+        showCapture()
+        compose.onNodeWithTag("obsidian_pro").performClick()
+        for (name in listOf("iso", "shutter", "ev")) {
+            compose.onNodeWithTag("precision_$name").performClick()
+            compose.onNodeWithTag("precision_auto").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("precision_ev").assertIsSelected()
+        }
+        compose.onNodeWithTag("precision_wb").performClick()
+        compose.onNodeWithTag("precision_reset").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("precision_ev").assertIsSelected()
+    }
+
     @Test fun precisionStripStaysStillDuringRepeatedChanges() {
         showCapture()
         compose.onNodeWithTag("obsidian_pro").performClick()
@@ -899,9 +932,9 @@ class CaptureLayoutTest {
         tile("glow_sky").performScrollTo().performClick()
         tile("group_lenses_separate").performScrollTo().performClick()
         val before = quickState.arrangement
-        tile("reset").performClick()
+        tile("reset").performScrollTo().performClick()
         assertEquals(ControlArrangement.Default, quickState.arrangement)
-        tile("undo").performClick()
+        tile("undo").performScrollTo().performClick()
         assertEquals(before, quickState.arrangement)
         tile("undo").assertIsNotEnabled()
     }
@@ -1040,6 +1073,19 @@ class CaptureLayoutTest {
         val uw = resolveResolutionToggle(x300pState.copy(selectedLensId = "UW"))
         assertEquals("12.5 MP", uw.label)
         assertEquals(null, uw.nextLensId)
+
+        val v2515 = x300u.copy(capabilities = v2514Caps.copy(
+            cameraProfileId = "vivo_x300_global_v2515",
+            lenses = listOf("UW" to "4", "1x" to "2", "3x" to "3").flatMap { (label, id) ->
+                listOf(LensCapability(label, label, cameraId = id), LensCapability("H$label", "H$label", cameraId = id))
+            }
+        ))
+        for (name in listOf("UW", "1x", "3x")) {
+            assertEquals("H$name", resolveResolutionToggle(v2515.copy(selectedLensId = name)).nextLensId)
+            val high = resolveResolutionToggle(v2515.copy(selectedLensId = "H$name"))
+            assertEquals("50 MP", high.label)
+            assertEquals(name, high.nextLensId)
+        }
 
         // OPPO Find X9 Ultra 200MP (1x <-> 1xF) & Xiaomi 17 Ultra (1x Normal -> 1x 50MP -> 1x 50>25)
         val oppoCaps = CaptureFixtures.baseline().copy(
@@ -1226,7 +1272,7 @@ class CaptureLayoutTest {
         tile("level").assertIsDisplayed()
         openPage("customize")
         assertTrue(quickState.arrangement.focalLengthLabels)
-        tile("undo").performClick()
+        tile("undo").performScrollTo().performClick()
         assertTrue(!quickState.arrangement.focalLengthLabels)
     }
 

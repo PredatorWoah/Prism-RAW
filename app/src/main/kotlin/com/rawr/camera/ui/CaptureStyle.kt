@@ -41,7 +41,7 @@ internal val SelectionColor = Color.White.copy(alpha = 0.19f)
 
 internal val LabelColor = Color(0xFFECEDED)
 
-internal val MutedLabelColor = Color(0xFF9A9DA0)
+internal val MutedLabelColor = Color(0xFFCDD0D6)
 
 internal val TileShape = RoundedCornerShape(14.dp)
 
@@ -128,20 +128,23 @@ internal fun CaptureText(
     fit: Boolean = false,
     textAlign: TextAlign = TextAlign.Center
 ) {
-    var fitScale by remember(label, size) { mutableFloatStateOf(1f) }
-    // The glow draws the label several times in one pass; each copy steps from the same scale, so it is one step.
-    val scale = fitScale
+    val text = tr(label).uppercase()
+    val sizing = remember(size, fit) {
+        if (fit) androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize = (size * .76f).sp, maxFontSize = size.sp, stepSize = .5.sp
+        ) else null
+    }
     GlowBox(glow != null) { tint ->
-        Text(
-            tr(label).uppercase(), modifier.uprightInLandscape(orientation),
-            onTextLayout = { if (fit && it.hasVisualOverflow && scale > .55f) fitScale = minOf(fitScale, scale * .9f) },
+        androidx.compose.foundation.text.BasicText(
+            text, modifier.uprightInLandscape(orientation),
             style = CaptureLabelStyle.copy(
-                fontSize = (size * fitScale).sp,
+                color = tint ?: glow ?: color,
+                fontSize = size.sp,
                 fontWeight = if (emphasized) FontWeight.SemiBold else CaptureLabelStyle.fontWeight,
                 textAlign = textAlign,
                 shadow = if (overPreview) ViewfinderTextStyle.shadow else null
             ),
-            color = tint ?: if (glow != null) glow else color, maxLines = maxLines, overflow = TextOverflow.Ellipsis
+            autoSize = sizing, softWrap = maxLines > 1, maxLines = maxLines, overflow = TextOverflow.Ellipsis
         )
     }
 }

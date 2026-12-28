@@ -710,7 +710,7 @@ internal fun SegmentedRow(
                     active = active,
                     role = Role.RadioButton,
                     enabled = enabled && optionEnabled(index),
-                    modifier = Modifier.weight(1f).height(34.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 36.dp)
                         .then(
                             if (active) Modifier
                                 .background(GlassSelectedFill, segShape)
@@ -732,7 +732,8 @@ internal fun SegmentedRow(
         }
     }
     val useStacked = stacked || options.size >= 5 || label.length > 13 ||
-        (options.size >= 4 && options.any { it.length >= 6 })
+        (options.size >= 4 && options.any { it.length >= 5 }) ||
+        (options.size >= 3 && options.any { it.length >= 8 })
     val frame = Modifier.fillMaxWidth()
         .then(
             if (contained) Modifier
@@ -960,7 +961,8 @@ internal fun QuickTile(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             CaptureText(label, if (enabled) LabelColor else MutedLabelColor, size = 12, maxLines = 1, emphasized = true, fit = true)
-            if (detail != null) CaptureText(detail, MutedLabelColor, size = 10, maxLines = 1, fit = true)
+            if (detail != null) CaptureText(detail, MutedLabelColor, size = 11, maxLines = 2, fit = true,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start)
         }
     }
 }

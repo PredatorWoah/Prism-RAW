@@ -46,6 +46,10 @@ import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.CycleOutputFormat
 import com.rawr.camera.architecture.SetExposureMode
+import com.rawr.camera.architecture.SetExposureCandidate
+import com.rawr.camera.model.capabilityFor
+import com.rawr.camera.model.zeroEvCandidateId
+import androidx.compose.material.icons.rounded.Refresh
 import com.rawr.camera.architecture.SetFlashMode
 import com.rawr.camera.architecture.SetFocusMode
 import com.rawr.camera.architecture.SetManualFocus
@@ -81,7 +85,7 @@ internal data class ResolutionToggleModel(
 
 private val Mp200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
 private val Mp25Pattern = Regex("""50>25|\b25\s*MP\b""", RegexOption.IGNORE_CASE)
-private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
+private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
 private val DualGainPattern = Regex("""\b(DCG|DSG)\b|^D\d{2,3}$""", RegexOption.IGNORE_CASE)
 private val CropZoomPattern = Regex("""^Z\d+$|\bISZ\b""", RegexOption.IGNORE_CASE)
 
@@ -483,7 +487,7 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             "precision_iso",
             "ISO",
             hintTitle = "ISO Sensitivity",
-            hintDetail = "Lock sensor ISO priority manually or tap again / slide left for Auto ISO."
+            hintDetail = "Set ISO manually. Use Auto beside the scale to release the ISO lock."
         ) {
             choose(ExposureParameter.Iso, ExposureMode.IsoPriority)
         },
@@ -536,16 +540,35 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LiquidSegmentedPill(
             items = items,
             selectedIndex = selectedIndex,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             height = 52.dp,
             fontSize = 12.sp,
             activeTextColor = Color.White,
             inactiveTextColor = Color.White.copy(alpha = 0.74f),
             role = Role.Button
         )
+        androidx.compose.material3.IconButton(
+            modifier = Modifier.testTag("precision_reset")
+                .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance."),
+            onClick = {
+                haptics.selection()
+                dispatch(SetExposureMode(ExposureMode.Auto))
+                val ev = state.capabilities.capabilityFor(ExposureParameter.Ev)
+                if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(ExposureParameter.Ev, ev.zeroEvCandidateId()))
+                dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
+                dispatch(SetFocusMode(FocusMode.Af))
+                param = ExposureParameter.Ev
+                tab = PrecisionTab.Exposure
+            }
+        ) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Refresh,
+                "Reset Pro", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -652,10 +675,36 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
                 }
             }
             PrecisionTab.Exposure -> {
-                key(active) {
-                    ExposureScrub(active, state, dispatch, Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(
+                        modifier = Modifier.height(CaptureDimens.ExposureControlHeight).testTag("precision_auto")
+                            .holdDetail("Auto", "Release this exposure lock or return compensation to zero."),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                        onClick = {
+                            haptics.selection()
+                            val mode = state.exposureControl.mode
+                            val next = autoModeFor(mode, active)
+                            if (mode != next) dispatch(SetExposureMode(next))
+                            if (active == ExposureParameter.Ev) {
+                                val ev = state.capabilities.capabilityFor(active)
+                                if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(active, ev.zeroEvCandidateId()))
+                            }
+                            param = ExposureParameter.Ev
+                        }
+                    ) { Text(tr("Auto"), color = accent, fontSize = 13.sp, maxLines = 1) }
+                    key(active) {
+                        ExposureScrub(active, state, dispatch, Modifier.weight(1f))
+                    }
                 }
             }
         }
     }
+}
+
+internal fun autoModeFor(mode: ExposureMode, parameter: ExposureParameter): ExposureMode = when (parameter) {
+    ExposureParameter.Iso -> if (mode == ExposureMode.Manual || mode == ExposureMode.ShutterPriority)
+        ExposureMode.ShutterPriority else ExposureMode.Auto
+    ExposureParameter.Shutter -> if (mode == ExposureMode.Manual || mode == ExposureMode.IsoPriority)
+        ExposureMode.IsoPriority else ExposureMode.Auto
+    ExposureParameter.Ev -> if (mode == ExposureMode.Manual) ExposureMode.Auto else mode
 }

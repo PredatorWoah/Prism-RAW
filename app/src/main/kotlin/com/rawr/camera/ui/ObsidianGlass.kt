@@ -112,37 +112,45 @@ internal val PrismAccent = Color(0xFFC4A7FF)
 internal val Sun = PrismAccent
 internal val LocalGlass = staticCompositionLocalOf<GlassCamera?> { null }
 
+internal data class AccentPalette(val start: Color, val middle: Color, val end: Color, val accent: Color) {
+    companion object {
+        val prism = AccentPalette(PrismViolet, PrismPink, PrismBlue, PrismAccent)
+    }
+}
+
+internal fun com.rawr.camera.model.ControlArrangement.palette(): AccentPalette {
+    if (gradient.size in 2..3) {
+        val first = Color(gradient.first().argb)
+        val last = Color(gradient.last().argb)
+        val mid = if (gradient.size == 3) Color(gradient[1].argb)
+            else androidx.compose.ui.graphics.lerp(first, last, .5f)
+        return AccentPalette(first, mid, last, first)
+    }
+    if (glow == com.rawr.camera.model.GlowColor.Prism) return AccentPalette.prism
+    val color = Color(glow.argb)
+    return AccentPalette(color, color, color, color)
+}
+
+internal val LocalPalette = staticCompositionLocalOf { AccentPalette.prism }
+
+@Composable
 internal fun prismGlassBorderBrush(alphaScale: Float = 1f): Brush {
     val a = alphaScale.coerceIn(0f, 1f)
-    return Brush.linearGradient(
-        colors = listOf(
-            PrismViolet.copy(alpha = 0.92f * a),
-            PrismPink.copy(alpha = 0.80f * a),
-            PrismBlue.copy(alpha = 0.90f * a)
-        )
-    )
+    val p = LocalPalette.current
+    return Brush.linearGradient(listOf(p.start.copy(.92f * a), p.middle.copy(.80f * a), p.end.copy(.90f * a)))
 }
 
+@Composable
 internal fun prismGlassFillBrush(alphaScale: Float = 1f): Brush {
     val a = alphaScale.coerceIn(0f, 1f)
-    return Brush.linearGradient(
-        colors = listOf(
-            PrismViolet.copy(alpha = 0.25f * a),
-            PrismPink.copy(alpha = 0.17f * a),
-            PrismBlue.copy(alpha = 0.22f * a)
-        )
-    )
+    val p = LocalPalette.current
+    return Brush.linearGradient(listOf(p.start.copy(.28f * a), p.middle.copy(.20f * a), p.end.copy(.25f * a)))
 }
 
-internal fun prismTrackBrush(alphaScale: Float = 1f): Brush {
+@Composable
+internal fun prismTrackBrush(alphaScale: Float = 1f, p: AccentPalette = LocalPalette.current): Brush {
     val a = alphaScale.coerceIn(0f, 1f)
-    return Brush.horizontalGradient(
-        colors = listOf(
-            Color(0xFF835CF6).copy(alpha = a),
-            Color(0xFFE0529D).copy(alpha = a),
-            Color(0xFF3BA8F6).copy(alpha = a)
-        )
-    )
+    return Brush.horizontalGradient(listOf(p.start.copy(a), p.middle.copy(a), p.end.copy(a)))
 }
 
 internal enum class GlassStyle { Clear, Frosted, Chrome, Tinted }
@@ -331,6 +339,7 @@ internal fun Modifier.glass(
     dock: Boolean = false,
     elevation: Dp = 6.dp
 ): Modifier {
+    val palette = LocalPalette.current
     val position = remember { mutableStateOf(Offset.Zero) }
     val lens = remember { lazy { RuntimeShader(LiquidLens) } }
     val rim = if (selected) Modifier.border(1.3.dp, prismGlassBorderBrush(0.95f), shape) else Modifier
@@ -484,9 +493,9 @@ internal fun Modifier.glass(
                     outline,
                     Brush.linearGradient(
                         colors = listOf(
-                            PrismViolet.copy(alpha = 0.22f),
-                            PrismPink.copy(alpha = 0.14f),
-                            PrismBlue.copy(alpha = 0.19f)
+                            palette.start.copy(alpha = 0.22f),
+                            palette.middle.copy(alpha = 0.14f),
+                            palette.end.copy(alpha = 0.19f)
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
@@ -573,6 +582,7 @@ internal fun LiquidSegmentedPill(
 ) {
     if (items.isEmpty()) return
     val count = items.size
+    val palette = LocalPalette.current
     val selectedSlot = selectedIndex.coerceIn(items.indices)
     val currentItems by rememberUpdatedState(items)
     val haptics = LocalCaptureHaptics.current
@@ -719,9 +729,9 @@ internal fun LiquidSegmentedPill(
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        PrismViolet.copy(alpha = 0.30f * resting),
-                        PrismPink.copy(alpha = 0.20f * resting),
-                        PrismBlue.copy(alpha = 0.26f * resting)
+                        palette.start.copy(alpha = 0.30f * resting),
+                        palette.middle.copy(alpha = 0.20f * resting),
+                        palette.end.copy(alpha = 0.26f * resting)
                     ),
                     start = Offset(left, top),
                     end = Offset(left + width, top + pillSize.height)
@@ -733,9 +743,9 @@ internal fun LiquidSegmentedPill(
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        PrismViolet.copy(alpha = 0.88f * resting),
-                        PrismPink.copy(alpha = 0.74f * resting),
-                        PrismBlue.copy(alpha = 0.84f * resting)
+                        palette.start.copy(alpha = 0.88f * resting),
+                        palette.middle.copy(alpha = 0.74f * resting),
+                        palette.end.copy(alpha = 0.84f * resting)
                     ),
                     start = Offset(left, top),
                     end = Offset(left + width, top + pillSize.height)

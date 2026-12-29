@@ -119,7 +119,8 @@ internal fun ObsidianZoomPill(
     onOpenDial: () -> Unit,
     onZoomInteract: () -> Unit,
     modifier: Modifier = Modifier,
-    focalLengthLabels: Boolean = false
+    focalLengthLabels: Boolean = false,
+    onToggleResolution: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
     val context = LocalContext.current
@@ -148,6 +149,7 @@ internal fun ObsidianZoomPill(
     val latestOnSelect by rememberUpdatedState(onSelectZoom)
     val latestOnOpenDial by rememberUpdatedState(onOpenDial)
     val latestOnInteract by rememberUpdatedState(onZoomInteract)
+    val latestOnToggleResolution by rememberUpdatedState(onToggleResolution)
 
     val items = stops.mapIndexed { idx, stop ->
         val isSelected = idx == activeIndex
@@ -166,8 +168,12 @@ internal fun ObsidianZoomPill(
         } else {
             String.format(Locale.US, "%.1f", stop).replace('.', '_')
         }
+        val canToggleRes = isSelected && !isOffStop && opticalAnchor != null &&
+            opticalAnchor.group.lenses.size > 1 && onToggleResolution != null
         val hintDesc = when {
             opticalAnchor?.isHardwareIsz == true -> "Hardware in-sensor zoom stop (${ZoomTopology.formatZoom(stop)}). Slide to switch stops, or double-tap for the zoom ruler."
+            opticalAnchor != null && opticalAnchor.group.lenses.size > 1 ->
+                "Optical ${ZoomTopology.formatZoom(stop)} lens. Tap when active for resolution options, slide to switch stops, or double-tap for the zoom ruler."
             opticalAnchor != null -> "Optical ${ZoomTopology.formatZoom(stop)} lens. Slide across the pill to switch stops, or double-tap for the zoom ruler."
             else -> "Honest ${ZoomTopology.formatZoom(stop)} crop from the nearest optical lens (full-frame RAW kept). Double-tap for the zoom ruler."
         }
@@ -179,7 +185,11 @@ internal fun ObsidianZoomPill(
             hintDetail = hintDesc,
             onClick = {
                 haptics.selection()
-                latestOnSelect(stop)
+                if (canToggleRes) {
+                    latestOnToggleResolution?.invoke()
+                } else {
+                    latestOnSelect(stop)
+                }
             }
         )
     }
@@ -262,7 +272,8 @@ internal fun ObsidianDeck(
     onSetStackMode: (Boolean) -> Unit = {},
     stackPlan: com.rawr.camera.macrostack.FocusStackPlan = com.rawr.camera.macrostack.FocusStackPlan(),
     onStackPlanChange: (com.rawr.camera.macrostack.FocusStackPlan) -> Unit = {},
-    onTriggerStack: (() -> Unit)? = null
+    onTriggerStack: (() -> Unit)? = null,
+    onToggleResolution: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
     val density = LocalDensity.current.density
@@ -573,7 +584,8 @@ internal fun ObsidianDeck(
                         onSelectZoom = onSelectZoom,
                         onOpenDial = onOpenZoomDial,
                         onZoomInteract = onZoomInteract,
-                        focalLengthLabels = focalLengthLabels
+                        focalLengthLabels = focalLengthLabels,
+                        onToggleResolution = onToggleResolution
                     )
                 } else if (groups.isNotEmpty()) {
                     Box(

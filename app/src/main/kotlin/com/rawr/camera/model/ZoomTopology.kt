@@ -32,7 +32,21 @@ internal data class ZoomResolution(
 internal object ZoomTopology {
     private val ZoomLabelPattern = Regex("""^(\d+(?:\.\d+)?)\s*[x×]""", RegexOption.IGNORE_CASE)
     private val IszIdPattern = Regex("""^Z\d+(?:mm)?$""", RegexOption.IGNORE_CASE)
+    private val HighRes200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
+    private val HighRes25Pattern = Regex("""50>25|\b25\s*MP\b|^H\d+(?:\.\d+)?x25$""", RegexOption.IGNORE_CASE)
+    private val HighRes50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
     private const val HYSTERESIS = 0.06f
+
+    /** Returns the nominal high-resolution tier (`200`, `50`, `25`), or `0` for standard binned/base lenses. */
+    internal fun highResTier(id: String, displayName: String = id): Int = when {
+        HighRes200Pattern.containsMatchIn(id) || HighRes200Pattern.containsMatchIn(displayName) -> 200
+        HighRes50Pattern.containsMatchIn(id) || HighRes50Pattern.containsMatchIn(displayName) -> 50
+        HighRes25Pattern.containsMatchIn(id) || HighRes25Pattern.containsMatchIn(displayName) -> 25
+        else -> 0
+    }
+
+    /** True when the lens represents a high-resolution (25 / 50 / 200 MP) sensor mode. */
+    internal fun isHighResLens(lens: LensCapability): Boolean = highResTier(lens.id, lens.displayName) > 0
 
     /** True when the group represents a verified hardware in-sensor-zoom profile route. */
     fun isHardwareIsz(group: PhysicalLensGroup): Boolean =
@@ -115,12 +129,15 @@ internal object ZoomTopology {
             }
         }
 
-        // Preserve high-res mode (e.g. H1x -> H3.5x) when jumping between optical lenses.
-        val currentIsHighRes = currentLensId.startsWith("H", ignoreCase = true)
+        // Preserve high-res tier (e.g. H1x -> H3.5x, Q35 -> Q85, 1xF -> 3xF, 1x 50MP -> 3x 50MP) across optical lenses.
+        val currentLens = currentAnchor?.group?.lenses?.firstOrNull { it.id == currentLensId }
+        val currentTier = currentLens?.let { highResTier(it.id, it.displayName) } ?: highResTier(currentLensId)
         val targetLensId = when {
             currentAnchor == chosen -> currentLensId
-            currentIsHighRes -> chosen.group.lenses.firstOrNull { it.id.startsWith("H", ignoreCase = true) }?.id
-                ?: chosen.representativeLensId
+            currentTier > 0 ->
+                chosen.group.lenses.firstOrNull { highResTier(it.id, it.displayName) == currentTier }?.id
+                    ?: chosen.group.lenses.firstOrNull { isHighResLens(it) }?.id
+                    ?: chosen.representativeLensId
             else -> chosen.representativeLensId
         }
         val rawDigital = (target / chosen.baseZoom).coerceIn(1f, MAX_TOTAL_ZOOM)

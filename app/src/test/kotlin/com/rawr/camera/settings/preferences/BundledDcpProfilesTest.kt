@@ -122,4 +122,35 @@ class BundledDcpProfilesTest {
         assertEquals(listOf(entry.profile), decoded.image.availableDcps)
     }
 
+    @Test fun seedHighResLensesRecoversMissingPhotoStreamsOnceAndPreservesCustomLists() {
+        val v2514Defaults = LensProfileCodec.decode(File("src/main/cpp/camera/profiles/vivo_x300_pro_v2514.json").readText())!!
+        val repository = SettingsPreferencesRepository(app, settings)
+        val staleThree = v2514Defaults.filter { it.streams.photo == null }
+        val customWithPhoto = staleThree.first { it.camera.id == "2" }
+            .copy(name = "Custom50")
+            .streams { copy(photo = v2514Defaults.first { it.name == "H1x" }.streams.photo) }
+        val savedList = staleThree.map { if (it.camera.id == "2") customWithPhoto else it }
+
+        // Direct merge appends only missing cameras without photo streams (camera 3 -> H3.5x), skips camera 2.
+        val merged = mergeMissingBuiltInHighResLenses(savedList, v2514Defaults)
+        assertEquals(listOf("UW", "Custom50", "3.5x", "H3.5x"), merged.map { it.name })
+
+        // Repository seed runs once on saved 3-lens list, leaves null untouched, and does not re-add removals.
+        val nullPrefs = repository.encodeForBackup(settings).toMutablePreferences()
+        repository.seedHighResLenses(nullPrefs, v2514Defaults)
+        assertNull(repository.decodeBackup(nullPrefs)!!.lensProfiles)
+        assertEquals(1, nullPrefs[intPreferencesKey("high_res_lens_seed_version")])
+
+        val stalePrefs = repository.encodeForBackup(settings.copy(lensProfiles = staleThree)).toMutablePreferences()
+        repository.seedHighResLenses(stalePrefs, v2514Defaults)
+        val recovered = repository.decodeBackup(stalePrefs)!!.lensProfiles!!
+        assertEquals(listOf("UW", "1x", "3.5x", "H1x", "H3.5x"), recovered.map { it.name })
+        assertEquals(1, stalePrefs[intPreferencesKey("high_res_lens_seed_version")])
+
+        // Simulate user intentionally removing H1x afterward; second run must not re-add it.
+        stalePrefs[stringPreferencesKey("lens_profiles")] = LensProfileCodec.encode(recovered.filterNot { it.name == "H1x" })
+        repository.seedHighResLenses(stalePrefs, v2514Defaults)
+        assertEquals(listOf("UW", "1x", "3.5x", "H3.5x"), repository.decodeBackup(stalePrefs)!!.lensProfiles!!.map { it.name })
+    }
+
 }

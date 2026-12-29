@@ -8,8 +8,14 @@ object CaptureReducer {
         is SetPortrait -> if (state.night != null || state.bracketHoldActive || state.selfTimerRemainingMs != null ||
             state.longExposure.active || state.captureMode != CaptureMode.Photo ||
             (action.aperture != null && action.aperture !in apertures)) state
-            else state.copy(portraitAperture = action.aperture)
-        is SetNightMode -> state.nightMode(action.enabled).let { if (it.night != null) it.copy(portraitAperture = null) else it }
+            else when {
+                action.aperture == null -> state.copy(portraitAperture = null, portraitPreviousLens = null)
+                state.portraitAperture == null -> state.copy(portraitAperture = action.aperture, portraitPreviousLens = state.selectedLensId)
+                else -> state.copy(portraitAperture = action.aperture)
+            }
+        is SetNightMode -> state.nightMode(action.enabled).let {
+            if (it.night != null) it.copy(portraitAperture = null, portraitPreviousLens = null) else it
+        }
         is NightStabilityChanged -> if (state.night == null || state.nightHolding) state
             else state.copy(night = state.night.copy(braced = action.braced))
         is RestoreCapturePreferences -> {

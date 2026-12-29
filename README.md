@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.0**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.1**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -40,6 +40,15 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.8.1
+
+- **50 MP / High-Res RAW & Multi-Device Hotfix:**
+  - Restored tapping the **active optical zoom stop** (`1×`, `3×`, `0.6×`, `3.5×`) on the bottom zoom pill to open the **Sensor Resolution** pop-out without interfering with horizontal stop-swiping or double-tap zoom ruler access.
+  - Added compact top-bar spacing for narrower displays (`< 390 dp`, including vivo X300 Global `V2515`) so `12.5 MP` / `50 MP` and `RAW+JPG` never feel crowded.
+  - Fixed high-resolution tier preservation across optical zoom switches (`H*`, `Q*`, `F*`, `*F`, `50MP`, `H*25`) and distinct resolution pop-out labels (vivo S50 Pro Mini `25 MP`, OPPO Find X9 Ultra `2x`).
+  - Added automatic one-time recovery of missing built-in 50/200 MP photo-stream routes in stale custom (`user`) lens profiles without overwriting user edits.
+  - Portrait mode now drops high-res routes to their standard binned sibling (matching Night & Stack) and restores the previous lens on exit.
 
 ## What's New in Prism RAW 0.8.0
 

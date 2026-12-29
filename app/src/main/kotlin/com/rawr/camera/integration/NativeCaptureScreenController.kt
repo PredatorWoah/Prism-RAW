@@ -140,6 +140,14 @@ class NativeCaptureScreenController(
                             setExposureCandidate(SetExposureCandidate(ExposureParameter.Iso, saved.requestedIsoId))
                     }
                 }
+                if (action is SetPortrait && (before.portraitAperture == null) != (state.value.portraitAperture == null)) {
+                    val target = if (state.value.portraitAperture != null) {
+                        standardLens(before.capabilities.lenses, before.selectedLensId)
+                    } else {
+                        before.portraitPreviousLens ?: before.selectedLensId
+                    }
+                    if (target != before.selectedLensId) selectLens(target)
+                }
                 if (action is ToggleOverlayArmed || action is ToggleFalseColor ||
                     action is RestoreCapturePreferences
                 ) {

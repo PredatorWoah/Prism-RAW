@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,8 +67,10 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.ExposureParameter
 import com.rawr.camera.model.FocusMode
+import com.rawr.camera.model.LensCapability
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.WhiteBalanceMode
+import com.rawr.camera.model.ZoomTopology
 import com.rawr.camera.model.exposureOwners
 import com.rawr.camera.model.focusDistanceLabel
 import com.rawr.camera.model.physicalLensGroups
@@ -90,10 +93,31 @@ internal data class ResolutionToggleModel(
 )
 
 private val Mp200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
-private val Mp25Pattern = Regex("""50>25|\b25\s*MP\b""", RegexOption.IGNORE_CASE)
+private val Mp25Pattern = Regex("""50>25|\b25\s*MP\b|^H\d+(?:\.\d+)?x25$""", RegexOption.IGNORE_CASE)
 private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
 private val DualGainPattern = Regex("""\b(DCG|DSG)\b|^D\d{2,3}$""", RegexOption.IGNORE_CASE)
 private val CropZoomPattern = Regex("""^Z\d+$|\bISZ\b""", RegexOption.IGNORE_CASE)
+private val DistinctZoomLabelPattern = Regex("""^\d+(?:\.\d+)?\s*[x×]$""", RegexOption.IGNORE_CASE)
+
+internal fun resolutionChipLabel(lens: LensCapability, indexInGroup: Int): String = when {
+    Mp200Pattern.containsMatchIn(lens.id) || Mp200Pattern.containsMatchIn(lens.displayName) -> "200 MP"
+    Mp25Pattern.containsMatchIn(lens.id) || Mp25Pattern.containsMatchIn(lens.displayName) -> "25 MP"
+    Mp50Pattern.containsMatchIn(lens.id) || Mp50Pattern.containsMatchIn(lens.displayName) -> "50 MP"
+    DualGainPattern.containsMatchIn(lens.id) || DualGainPattern.containsMatchIn(lens.displayName) ->
+        if (lens.id.contains("DSG", true) || lens.displayName.contains("DSG", true)) "DSG" else "DCG"
+    CropZoomPattern.containsMatchIn(lens.id) || CropZoomPattern.containsMatchIn(lens.displayName) ->
+        lens.displayName.trim().ifBlank { lens.id }
+    indexInGroup > 0 -> {
+        val display = lens.displayName.trim()
+        val rawId = lens.id.trim()
+        when {
+            DistinctZoomLabelPattern.matches(display) -> display
+            DistinctZoomLabelPattern.matches(rawId) -> rawId
+            else -> "12.5 MP"
+        }
+    }
+    else -> "12.5 MP"
+}
 
 /**
  * Resolves the top-bar resolution/mode badge and next cycle target for any device profile
@@ -110,9 +134,9 @@ internal fun resolveResolutionToggle(state: CaptureUiState): ResolutionToggleMod
     val groupedVariants = group?.lenses?.takeIf { it.size > 1 }.orEmpty()
 
     val (label, highlighted) = when {
-        Mp200Pattern.containsMatchIn(selectedId) || Mp200Pattern.containsMatchIn(displayName) -> "200 MP" to true
-        Mp25Pattern.containsMatchIn(selectedId) || Mp25Pattern.containsMatchIn(displayName) -> "25 MP" to true
-        Mp50Pattern.containsMatchIn(selectedId) || Mp50Pattern.containsMatchIn(displayName) -> "50 MP" to true
+        ZoomTopology.highResTier(selectedId, displayName) == 200 -> "200 MP" to true
+        ZoomTopology.highResTier(selectedId, displayName) == 25 -> "25 MP" to true
+        ZoomTopology.highResTier(selectedId, displayName) == 50 -> "50 MP" to true
         DualGainPattern.containsMatchIn(selectedId) || DualGainPattern.containsMatchIn(displayName) -> {
             val tag = if (selectedId.contains("DSG", ignoreCase = true) || displayName.contains("DSG", ignoreCase = true)) "DSG" else "DCG"
             tag to true
@@ -169,15 +193,17 @@ internal fun ObsidianBar(
     var resAnchorX by remember { mutableFloatStateOf(0.64f) }
     var fmtAnchorX by remember { mutableFloatStateOf(0.79f) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .cameraBodySurface()
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val compactBar = maxWidth < 390.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .cameraBodySurface()
+                .padding(horizontal = if (compactBar) 8.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
         // Left cluster: signature Leica registration dot + tracked PRISM wordmark.
         Row(
             modifier = Modifier
@@ -205,7 +231,7 @@ internal fun ObsidianBar(
         // Right cluster: Flash · HDR+ · Unified 50MP/RAW plate · Settings Gear.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.dp else 6.dp)
         ) {
             ObsidianFlashButton(state, dispatch, enabled && state.night == null)
             val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
@@ -213,7 +239,7 @@ internal fun ObsidianBar(
             Box(
                 Modifier
                     .height(28.dp)
-                    .widthIn(min = 42.dp)
+                    .widthIn(min = if (compactBar) 36.dp else 42.dp)
                     .background(Color(0xFF0E1015), CircleShape)
                     .border(
                         width = 1.dp,
@@ -236,7 +262,7 @@ internal fun ObsidianBar(
                     .clickable(enabled = enabled && !quick.locked && state.night == null && !portraitActive) {
                         haptics.selection(); onStrip(InlineStrip.Hdr, hdrAnchorX)
                     }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = if (compactBar) 6.dp else 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -265,9 +291,9 @@ internal fun ObsidianBar(
                 Box(
                     modifier = Modifier
                         .height(30.dp)
-                        .widthIn(min = 42.dp)
+                        .widthIn(min = if (compactBar) 36.dp else 42.dp)
                         .then(
-                            if (toggle.highlighted) {
+                            if (toggle.highlighted && !portraitActive) {
                                 Modifier
                                     .padding(2.dp)
                                     .background(GlassSelectedFill, CircleShape)
@@ -277,19 +303,29 @@ internal fun ObsidianBar(
                         .onGloballyPositioned { coords ->
                             resAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
                         }
-                        .holdDetail("Sensor Mode (${toggle.label})", if (state.night == null) toggle.detail else "Night uses the burst-capable sensor mode.")
+                        .holdDetail(
+                            "Sensor Mode (${toggle.label})",
+                            when {
+                                portraitActive -> "Portrait mode uses the standard single-frame sensor mode for depth bokeh."
+                                state.night == null -> toggle.detail
+                                else -> "Night uses the burst-capable sensor mode."
+                            }
+                        )
                         .testTag("obsidian_resolution")
-                        .clickable(enabled = enabled && state.night == null && toggle.nextLensId != null, role = Role.Button) {
+                        .clickable(
+                            enabled = enabled && state.night == null && !portraitActive && toggle.nextLensId != null,
+                            role = Role.Button
+                        ) {
                             haptics.selection()
                             onStrip(InlineStrip.Resolution, resAnchorX)
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = if (compactBar) 6.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (quick.superResolution2x && state.experimentalMultiframeEnabled &&
                             !state.fullSizeCapture && !toggle.highlighted) "2× SR" else toggle.label,
-                        color = Color(0xFFF5F5F7),
+                        color = if (portraitActive) Color.White.copy(alpha = 0.45f) else Color(0xFFF5F5F7),
                         fontSize = 10.sp,
                         fontFamily = CaptureMono,
                         fontWeight = FontWeight.SemiBold,
@@ -307,7 +343,7 @@ internal fun ObsidianBar(
                 Box(
                     modifier = Modifier
                         .height(30.dp)
-                        .widthIn(min = 40.dp)
+                        .widthIn(min = if (compactBar) 34.dp else 40.dp)
                         .then(
                             if (rawActive) {
                                 Modifier
@@ -328,7 +364,7 @@ internal fun ObsidianBar(
                             haptics.selection()
                             onStrip(InlineStrip.Format, fmtAnchorX)
                         }
-                        .padding(horizontal = if (rawActive) 8.dp else 7.dp),
+                        .padding(horizontal = if (compactBar) 6.dp else if (rawActive) 8.dp else 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -375,6 +411,7 @@ internal fun ObsidianBar(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
         }
     }
 }
@@ -900,16 +937,7 @@ internal fun HudOptionStrip(
         InlineStrip.Highlight -> "HIGHLIGHT / ETTR"
     }
     val labels = when (strip) {
-        InlineStrip.Resolution -> resolutionGroup.map { lens ->
-            when {
-                Mp200Pattern.containsMatchIn(lens.id) || Mp200Pattern.containsMatchIn(lens.displayName) -> "200 MP"
-                Mp25Pattern.containsMatchIn(lens.id) || Mp25Pattern.containsMatchIn(lens.displayName) -> "25 MP"
-                Mp50Pattern.containsMatchIn(lens.id) || Mp50Pattern.containsMatchIn(lens.displayName) -> "50 MP"
-                DualGainPattern.containsMatchIn(lens.id) || DualGainPattern.containsMatchIn(lens.displayName) ->
-                    if (lens.id.contains("DSG", true) || lens.displayName.contains("DSG", true)) "DSG" else "DCG"
-                else -> "12.5 MP"
-            }
-        }
+        InlineStrip.Resolution -> resolutionGroup.mapIndexed { idx, lens -> resolutionChipLabel(lens, idx) }
         InlineStrip.Hdr -> HdrChoice.entries.map { it.title }
         InlineStrip.Format -> listOf("RAW", "RAW+JPG", "JPG")
         InlineStrip.Highlight -> highlightChoices.map { it.second }
@@ -971,7 +999,7 @@ internal fun HudOptionStrip(
             labels.forEachIndexed { i, label ->
                 val selected = active == i
                 val enabled = when (strip) {
-                    InlineStrip.Resolution -> state.night == null && resolutionGroup.size > 1
+                    InlineStrip.Resolution -> state.night == null && state.portraitAperture == null && resolutionGroup.size > 1
                     InlineStrip.Hdr, InlineStrip.Highlight -> !quick.locked
                     InlineStrip.Format -> !state.capabilities.dngOnly
                 }

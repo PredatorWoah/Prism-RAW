@@ -427,8 +427,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.8.0"
+        versionCode = 35
+        versionName = "0.8.1"
         buildConfigField("String", "RELEASE_VERSION_NAME", "\"${versionName}\"")
     }
 

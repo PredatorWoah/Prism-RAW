@@ -562,6 +562,24 @@ fun formatVendorKeyValues(values: List<Double>, type: VendorKeyType): String =
 fun SettingsValues.effectiveLensProfiles(deviceDefaults: List<LensProfile>): List<LensProfile> =
     lensProfiles ?: deviceDefaults
 
+/**
+ * Appends missing built-in full-size (50/200 MP photo-stream) routes to a saved custom lens list
+ * without overwriting user edits, custom names, or cameras that already have a photo-stream route.
+ */
+fun mergeMissingBuiltInHighResLenses(
+    saved: List<LensProfile>,
+    deviceDefaults: List<LensProfile>
+): List<LensProfile> {
+    val savedNames = saved.mapTo(HashSet()) { it.name }
+    val savedPhotoCameras = saved.filter { it.streams.photo != null }.mapTo(HashSet()) { it.camera }
+    val additions = deviceDefaults.filter { def ->
+        def.streams.photo != null &&
+            def.name !in savedNames &&
+            def.camera !in savedPhotoCameras
+    }
+    return if (additions.isEmpty()) saved else saved + additions
+}
+
 fun List<LensProfile>.moveLens(from: Int, to: Int): List<LensProfile> {
     if (from !in indices || to !in indices || from == to) return this
     return toMutableList().apply { add(to, removeAt(from)) }

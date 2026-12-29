@@ -235,6 +235,7 @@ data class CaptureUiState(
     /** Post-shutter capture presses native has not armed yet (hold starts at the press). */
     val bracketHoldPresses: Int = 0,
     val portraitAperture: Float? = null,
+    val portraitPreviousLens: String? = null,
     val night: NightSession? = null,
     val nightWindowMs: Int = 0,
     /** Live HAL & ZSL ring telemetry shown inside ObsidianDiagnosticsSheet. */

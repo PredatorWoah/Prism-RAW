@@ -1163,6 +1163,57 @@ class CaptureLayoutTest {
         val xm25 = resolveResolutionToggle(x300u.copy(capabilities = xiaomiCaps, selectedLensId = "1x 50>25"))
         assertEquals("25 MP", xm25.label)
         assertEquals("1x Normal", xm25.nextLensId)
+
+        // vivo S50 Pro Mini (H1x25 -> 25 MP, H3x25 -> 25 MP) & OPPO shared-camera 2x crop label
+        assertEquals("25 MP", resolutionChipLabel(LensCapability("H1x25", "H1x25", cameraId = "0"), 1))
+        assertEquals("25 MP", resolutionChipLabel(LensCapability("H3x25", "H3x25", cameraId = "4"), 1))
+        assertEquals("12.5 MP", resolutionChipLabel(LensCapability("1x", "1x", cameraId = "2"), 0))
+        assertEquals("2x", resolutionChipLabel(LensCapability("2x", "2x", cameraId = "2"), 1))
+        assertEquals("50 MP", resolutionChipLabel(LensCapability("H1x", "H1x", cameraId = "2"), 2))
+    }
+
+    @Test fun zoomPillActiveStopTapOpensResolutionStripAndPortraitDisablesResolution() {
+        val v2515Controller = InMemoryCaptureScreenController(
+            CaptureFixtures.baseline().copy(
+                cameraProfileId = "vivo_x300_global_v2515",
+                lenses = listOf(
+                    LensCapability("UW", "UW", cameraId = "4"),
+                    LensCapability("HUW", "HUW", cameraId = "4"),
+                    LensCapability("1x", "1x", cameraId = "2"),
+                    LensCapability("H1x", "H1x", cameraId = "2"),
+                    LensCapability("3x", "3x", cameraId = "3"),
+                    LensCapability("H3x", "H3x", cameraId = "3")
+                )
+            ),
+            initialSelectedLensId = "1x"
+        )
+        try {
+            compose.setContent {
+                val state by v2515Controller.state.collectAsState()
+                CaptureTheme {
+                    CaptureScreen(
+                        state, v2515Controller::dispatch,
+                        renderProfiles = activeProfiles,
+                        quick = quickState,
+                        onQuickEvent = {}
+                    )
+                }
+            }
+            compose.onNodeWithTag("zoom_stop_1").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("hud_strip").assertIsDisplayed()
+            compose.onNodeWithTag("hud_Resolution_1").performClick()
+            compose.waitForIdle()
+            assertEquals("H1x", v2515Controller.state.value.selectedLensId)
+            compose.onNodeWithTag("hud_strip").assertDoesNotExist()
+
+            // Portrait mode disables the top-bar resolution toggle.
+            compose.onNodeWithTag("obsidian_portrait").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("obsidian_resolution").assertIsNotEnabled()
+        } finally {
+            v2515Controller.close()
+        }
     }
 
     @Test fun twoSecondHoldShowsBriefDetailWithoutTriggeringClick() {

@@ -50,4 +50,34 @@ class PortraitModeTest {
         assertSame(saved, saved.forPortrait(false))
         assertFalse(saved.faceDetectionEnabled)
     }
+
+    @Test fun portraitRemembersPreviousLensAndClearsOnExitOrNight() {
+        val fromHighRes = base.copy(selectedLensId = "H1x")
+        val entered = CaptureReducer.reduce(fromHighRes, SetPortrait(2f))
+        assertEquals("H1x", entered.portraitPreviousLens)
+        val adjusted = CaptureReducer.reduce(entered, SetPortrait(5.6f))
+        assertEquals("H1x", adjusted.portraitPreviousLens)
+        val exited = CaptureReducer.reduce(adjusted, SetPortrait(null))
+        assertNull(exited.portraitPreviousLens)
+        assertNull(exited.portraitAperture)
+        val night = CaptureReducer.reduce(entered, SetNightMode(true))
+        assertNull(night.portraitPreviousLens)
+        assertNull(night.portraitAperture)
+    }
+
+    @Test fun standardLensDropsAllHighResNamingSchemesToBinnedSibling() {
+        val lenses = listOf(
+            LensCapability("1x", "1x", "2"), LensCapability("H1x", "H1x", "2"),
+            LensCapability("35", "1x", "3"), LensCapability("D35", "D35", "3"), LensCapability("Q35", "Q35", "3"), LensCapability("F35", "F35", "3"),
+            LensCapability("1xO", "1x", "10"), LensCapability("1xF", "1xF", "10"),
+            LensCapability("1x Normal", "1x Normal", "11"), LensCapability("1x 50MP", "1x 50MP", "11"),
+            LensCapability("1xS", "1x", "12"), LensCapability("H1x25", "H1x25", "12")
+        )
+        assertEquals("1x", standardLens(lenses, "H1x"))
+        assertEquals("35", standardLens(lenses, "Q35"))
+        assertEquals("35", standardLens(lenses, "F35"))
+        assertEquals("1xO", standardLens(lenses, "1xF"))
+        assertEquals("1x Normal", standardLens(lenses, "1x 50MP"))
+        assertEquals("1xS", standardLens(lenses, "H1x25"))
+    }
 }

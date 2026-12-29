@@ -92,6 +92,23 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.bundledDcpVersion] = BundledDcpProfiles.VERSION
     }
 
+    /** One-time recovery of missing built-in 50/200 MP routes in saved custom lens lists. */
+    internal suspend fun seedHighResLenses(deviceDefaults: List<com.rawr.camera.settings.model.LensProfile>) {
+        if (deviceDefaults.none { it.streams.photo != null }) return
+        dataStore.edit { seedHighResLenses(it, deviceDefaults) }
+    }
+
+    internal fun seedHighResLenses(p: MutablePreferences, deviceDefaults: List<com.rawr.camera.settings.model.LensProfile>) {
+        if ((p[Keys.schemaVersion] ?: LEGACY_SCHEMA_VERSION) > CURRENT_SCHEMA_VERSION ||
+            (p[Keys.highResLensSeedVersion] ?: 0) >= HIGH_RES_LENS_SEED_VERSION ||
+            deviceDefaults.none { it.streams.photo != null }) return
+        LensProfileCodec.decode(p[Keys.lensProfiles])?.let { lenses ->
+            val merged = com.rawr.camera.settings.model.mergeMissingBuiltInHighResLenses(lenses, deviceDefaults)
+            if (merged !== lenses) p[Keys.lensProfiles] = LensProfileCodec.encode(merged)
+        }
+        p[Keys.highResLensSeedVersion] = HIGH_RES_LENS_SEED_VERSION
+    }
+
     suspend fun save(values: SettingsValues) {
         try {
             dataStore.edit { prefs -> encode(prefs, values) }
@@ -1025,6 +1042,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
     private companion object {
         const val LEGACY_SCHEMA_VERSION = 0
         const val CURRENT_SCHEMA_VERSION = 38
+        const val HIGH_RES_LENS_SEED_VERSION = 1
     }
 
     private object Keys {
@@ -1125,6 +1143,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val selectedUserLutProfileId = stringPreferencesKey("selected_user_lut_profile_id")
         val userLutProfiles = stringPreferencesKey("user_lut_profiles")
         val bundledDcpVersion = intPreferencesKey("bundled_dcp_version")
+        val highResLensSeedVersion = intPreferencesKey("high_res_lens_seed_version")
         val lensProfiles = stringPreferencesKey("lens_profiles")
         val lastLensId = stringPreferencesKey("last_lens_id")
         // Named for the layout it came from; kept so saved choices survive.
@@ -1280,6 +1299,7 @@ object SettingsPreferencesStore {
                 val deviceDefaults = DeviceLensDefaults.lenses
                 BundledDcpProfiles.install(context.applicationContext, deviceDefaults)
                 repository.seedBundledDcps(deviceDefaults)
+                repository.seedHighResLenses(deviceDefaults)
                 emitAll(repository.values)
             }, repository::save, scope,
             onChanged = { values ->

@@ -41,16 +41,29 @@ internal fun CaptureUiState.nightMode(enabled: Boolean): CaptureUiState {
     )
 }
 
+private val DualGainSiblingPattern = Regex("""\b(DCG|DSG)\b|^D\d{2,3}$""", RegexOption.IGNORE_CASE)
+
 // Vivo H routes stream a preview but expose the full sensor as a single still.
 // Match only a named sibling on the same physical camera, never a guessed camera ID.
-internal fun nightLens(lenses: List<LensCapability>, requested: String): String {
+internal fun standardLens(lenses: List<LensCapability>, requested: String): String {
     val group = physicalLensGroups(lenses).firstOrNull { g -> g.lenses.any { it.id == requested } }
         ?: return requested
     val lens = group.lenses.first { it.id == requested }
     val normal = sequenceOf(lens.id, lens.displayName)
         .firstOrNull { it.startsWith("H", ignoreCase = true) && it.length > 1 }
-        ?.drop(1) ?: return requested
-    return group.lenses.firstOrNull {
-        it.id.equals(normal, true) || it.displayName.equals(normal, true)
-    }?.id ?: requested
+        ?.drop(1)
+    if (normal != null) {
+        group.lenses.firstOrNull {
+            it.id.equals(normal, true) || it.displayName.equals(normal, true)
+        }?.let { return it.id }
+    }
+    if (!ZoomTopology.isHighResLens(lens)) return requested
+    return group.lenses.firstOrNull { candidate ->
+        !ZoomTopology.isHighResLens(candidate) &&
+            !DualGainSiblingPattern.containsMatchIn(candidate.id) &&
+            !DualGainSiblingPattern.containsMatchIn(candidate.displayName)
+    }?.id ?: group.lenses.firstOrNull { !ZoomTopology.isHighResLens(it) }?.id ?: group.lenses.first().id
 }
+
+internal fun nightLens(lenses: List<LensCapability>, requested: String): String =
+    standardLens(lenses, requested)

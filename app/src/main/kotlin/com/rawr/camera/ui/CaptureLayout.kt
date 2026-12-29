@@ -386,6 +386,7 @@ internal fun PhysicalCaptureLayout(
             if (inlineStrip == next) {
                 inlineStrip = null
             } else {
+                looks = false
                 lastInlineStrip = next
                 stripAnchorX = anchor
                 inlineStrip = next
@@ -589,7 +590,10 @@ internal fun PhysicalCaptureLayout(
                                     if (state.portraitAperture != null) dispatch(com.rawr.camera.architecture.SetPortrait(null))
                                     pro = next
                                 }
-                            }, nightMeter, looks, { looks = it }, activePanel,
+                            }, nightMeter, looks, {
+                                if (it) inlineStrip = null
+                                looks = it
+                            }, activePanel,
                             renderProfiles, latestImageUri,
                             { gallery = true }, onOpenRextone, { openDrawer(DrawerEdge.Top) },
                             roomForExposure = roomForExposure,
@@ -629,11 +633,16 @@ internal fun PhysicalCaptureLayout(
                             stackPlan = stackPlan,
                             onStackPlanChange = { next -> stackPlan = next },
                             onTriggerStack = { onStartFocusStack(stackPlan) },
+                            onToggleResolution = {
+                                if (state.night == null && state.portraitAperture == null) {
+                                    openInlineStrip(InlineStrip.Resolution, 0.5f)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth().onGloballyPositioned { bayTop.floatValue = it.positionInRoot().y }
                         )
                     }
                 }
-                LaunchedEffect(blocked, minimal, state.selectedLensId, state.captureMode) {
+                LaunchedEffect(blocked, minimal, state.selectedLensId, state.captureMode, state.portraitAperture != null, state.night != null) {
                     inlineStrip = null
                 }
                 if (inlineStrip != null && !blocked && !minimal) {
@@ -641,7 +650,7 @@ internal fun PhysicalCaptureLayout(
                     Box(
                         Modifier
                             .matchParentSize()
-                            .zIndex(7f)
+                            .zIndex(3.5f)
                             .captureClickable(shape = RectangleShape, onClick = { inlineStrip = null })
                     )
                 }

@@ -109,4 +109,43 @@ class ZoomTopologyTest {
         assertEquals("24mm", ZoomTopology.formatStopLabel(1.0f, active = true, focalMm = 24, useFocalMm = true))
         assertEquals("48", ZoomTopology.formatStopLabel(2.0f, active = false, focalMm = 48, useFocalMm = true))
     }
+
+    @Test
+    fun preservesHighResTierAcrossOpticalSwitchesForAllDeviceNamingSchemes() {
+        // vivo X300 Global (V2515): H1x -> H3x and HUW
+        val v2515Uw = PhysicalLensGroup("uw", "0.6x", listOf(LensCapability("UW", "UW", "4"), LensCapability("HUW", "HUW", "4")))
+        val v2515Main = PhysicalLensGroup("main", "1x", listOf(LensCapability("1x", "1x", "2"), LensCapability("H1x", "H1x", "2")))
+        val v2515Tele = PhysicalLensGroup("tele", "3x", listOf(LensCapability("3x", "3x", "3"), LensCapability("H3x", "H3x", "3")))
+        val v2515Anchors = ZoomTopology.anchors(listOf(v2515Uw, v2515Main, v2515Tele), "H1x", "vivo_x300_global_v2515", emptyMap())
+        assertEquals("H3x", ZoomTopology.resolve(3.0f, v2515Anchors, "H1x").lensId)
+        assertEquals("HUW", ZoomTopology.resolve(0.6f, v2515Anchors, "H1x").lensId)
+
+        // vivo X200 Ultra: Q35 -> Q85 and F85 -> Q35 (falls back to 50 MP high-res if 200 MP absent)
+        val x200Main = PhysicalLensGroup("m", "1x", listOf(LensCapability("35", "1x", "3"), LensCapability("Q35", "Q35", "3")))
+        val x200Tele = PhysicalLensGroup(
+            "t", "2.4x",
+            listOf(LensCapability("85", "2.4x", "5"), LensCapability("Q85", "Q85", "5"), LensCapability("F85", "F85", "5"))
+        )
+        val x200Anchors = ZoomTopology.anchors(listOf(x200Main, x200Tele), "Q35", "vivo_x200_ultra", emptyMap())
+        assertEquals("Q85", ZoomTopology.resolve(2.4f, x200Anchors, "Q35").lensId)
+        assertEquals("Q35", ZoomTopology.resolve(1.0f, x200Anchors, "F85").lensId)
+
+        // OPPO Find X9 Ultra 200MP: 1xF -> 3xF
+        val oppoMain = PhysicalLensGroup("m", "1x", listOf(LensCapability("1x", "1x", "2"), LensCapability("1xF", "1xF", "2")))
+        val oppoTele = PhysicalLensGroup("t", "3x", listOf(LensCapability("3x", "3x", "4"), LensCapability("3xF", "3xF", "4")))
+        val oppoAnchors = ZoomTopology.anchors(listOf(oppoMain, oppoTele), "1xF", "oppo_x9u_200mp", emptyMap())
+        assertEquals("3xF", ZoomTopology.resolve(3.0f, oppoAnchors, "1xF").lensId)
+
+        // Xiaomi 17 Ultra: 1x 50MP -> 3x 50MP
+        val xmMain = PhysicalLensGroup(
+            "m", "1x",
+            listOf(LensCapability("1x Normal", "1x Normal", "2"), LensCapability("1x 50MP", "1x 50MP", "2"))
+        )
+        val xmTele = PhysicalLensGroup(
+            "t", "3x",
+            listOf(LensCapability("3x Normal", "3x Normal", "4"), LensCapability("3x 50MP", "3x 50MP", "4"))
+        )
+        val xmAnchors = ZoomTopology.anchors(listOf(xmMain, xmTele), "1x 50MP", "xiaomi_17_ultra", emptyMap())
+        assertEquals("3x 50MP", ZoomTopology.resolve(3.0f, xmAnchors, "1x 50MP").lensId)
+    }
 }

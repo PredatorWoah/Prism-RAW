@@ -31,6 +31,22 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 onSelect = { dispatch.invoke(SetFocalLengthLabels(it == 1)) }
             )
             SettingDivider()
+            SettingsRow(
+                title = "Photo Dial",
+                value = state.values.controlArrangement.photoDialMode.label,
+                testTag = SettingsTestTags.row("DisplayControls", "photo_dial"),
+                onClick = {
+                    val modes = com.rawr.camera.model.PhotoDialMode.entries
+                    val next = modes[(state.values.controlArrangement.photoDialMode.ordinal + 1) % modes.size]
+                    dispatch.invoke(SetPhotoDialMode(next))
+                }
+            )
+            SegmentedOptionRow(
+                options = com.rawr.camera.model.PhotoDialMode.entries.map { it.label },
+                selected = state.values.controlArrangement.photoDialMode.ordinal,
+                onSelect = { dispatch.invoke(SetPhotoDialMode(com.rawr.camera.model.PhotoDialMode.entries[it])) }
+            )
+            SettingDivider()
             ViewfinderResolutionRow(state.values.viewfinderDivisor) { dispatch.invoke(SetViewfinderDivisor(it)) }
             SettingDivider()
             SettingsRow(
@@ -63,6 +79,31 @@ internal fun MonitoringSettings(state: SettingsUiState, dispatch: SettingsDispat
                 ChoiceSelectorKind.PeakingSensitivity,
                 dispatch,
                 testTag = SettingsTestTags.row("Monitoring", "peaking_sensitivity")
+            )
+            SettingDivider()
+            DropdownChoiceRow(
+                title = "Peaking Color",
+                selected = state.values.focusPeakingColor,
+                values = FocusPeakingColor.entries,
+                label = { it.label },
+                supportingText = "Color used for live focus peaking edge highlights.",
+                testTag = SettingsTestTags.row("Monitoring", "peaking_color"),
+                onSelect = { dispatch.invoke(SetFocusPeakingColor(it)) }
+            )
+            SettingDivider()
+            SettingsRow(
+                title = "Focus Loupe",
+                value = state.values.mfLoupe.label,
+                testTag = SettingsTestTags.row("Monitoring", "mf_loupe"),
+                onClick = {
+                    val entries = MfLoupeMode.entries
+                    dispatch.invoke(SetMfLoupe(entries[(state.values.mfLoupe.ordinal + 1) % entries.size]))
+                }
+            )
+            SegmentedOptionRow(
+                options = MfLoupeMode.entries.map { it.label },
+                selected = state.values.mfLoupe.ordinal,
+                onSelect = { dispatch.invoke(SetMfLoupe(MfLoupeMode.entries[it])) }
             )
         }
     }
@@ -103,7 +144,10 @@ private fun GridModeSettingsRow(selected: GridMode, onSelect: (GridMode) -> Unit
             GridMode.Off to "Off",
             GridMode.Thirds to "Rule of thirds",
             GridMode.FourByFour to "4 × 4",
-            GridMode.Cross to "Crosshair"
+            GridMode.Cross to "Crosshair",
+            GridMode.GoldenRatio to "Golden ratio",
+            GridMode.Diagonals to "Diagonals",
+            GridMode.GoldenSpiral to "Golden spiral"
         )
     DropdownChoiceRow(
         title = "Grid",

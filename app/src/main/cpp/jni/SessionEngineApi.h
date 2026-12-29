@@ -26,6 +26,7 @@ bool setVideoSurface(EngineHandle handle, JNIEnv* env, jobject surface, uint32_t
 void setVideoPreviewCropOut(EngineHandle handle, uint32_t width, uint32_t height, uint32_t aspectNum = 0,
                             uint32_t aspectDen = 0) noexcept;
 void setPhotoDigitalZoom(EngineHandle handle, float factor) noexcept;
+void setPreviewMagnification(EngineHandle handle, float factor) noexcept;
 void requestVideoPrewarm(EngineHandle handle, uint32_t width, uint32_t height, uint32_t bitDepth) noexcept;
 void releaseVideoProcessing(EngineHandle handle) noexcept;
 std::string videoStats(EngineHandle handle);
@@ -85,6 +86,7 @@ void setVideoMode(EngineHandle handle, bool video, int fps) noexcept;
 void setShutterAngleDegrees(EngineHandle handle, double degrees) noexcept;
 void setCpuRawCopyProbeFrames(EngineHandle handle, uint32_t frames) noexcept;
 void setMonitoringOverlay(EngineHandle handle, uint32_t mode, float focusSensitivity) noexcept;
+void setFocusPeakingColor(EngineHandle handle, float r, float g, float b) noexcept;
 void setScopePresentationState(EngineHandle handle, const rawrcam::monitoring::ScopePresentationState& state) noexcept;
 uint64_t requestRawStillCapture(EngineHandle handle, rawrcam::encoding::dng::DngCaptureContext dngContext,
                                 rawrcam::capture::JpegCaptureRequest jpegContext) noexcept;

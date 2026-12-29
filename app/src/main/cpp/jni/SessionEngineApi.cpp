@@ -42,6 +42,9 @@ void setVideoPreviewCropOut(EngineHandle h, uint32_t width, uint32_t height, uin
 void setPhotoDigitalZoom(EngineHandle h, float factor) noexcept {
     if (h) engine(h)->setPhotoDigitalZoom(factor);
 }
+void setPreviewMagnification(EngineHandle h, float factor) noexcept {
+    if (h) engine(h)->setPreviewMagnification(factor);
+}
 std::string videoStats(EngineHandle h) { return h ? engine(h)->videoStats() : std::string("{}"); }
 void setVideoImageSettings(EngineHandle h, const rawrcam::video::VideoProcessingConfig& config) noexcept {
     if (h) engine(h)->setVideoImageSettings(config);
@@ -221,6 +224,9 @@ void setCpuRawCopyProbeFrames(EngineHandle h, uint32_t v) noexcept {
 }
 void setMonitoringOverlay(EngineHandle h, uint32_t mode, float sensitivity) noexcept {
     if (h) engine(h)->setMonitoringOverlay(mode, sensitivity);
+}
+void setFocusPeakingColor(EngineHandle h, float r, float g, float b) noexcept {
+    if (h) engine(h)->setFocusPeakingColor(r, g, b);
 }
 void setScopePresentationState(EngineHandle h, const rawrcam::monitoring::ScopePresentationState& state) noexcept {
     if (h) engine(h)->setScopePresentationState(state);

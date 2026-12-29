@@ -28,6 +28,7 @@ class MonitoringCoordinator final {
     void reset() noexcept;
 
     void setOverlay(uint32_t layers, float focusSensitivity);
+    void setFocusPeakingColor(float r, float g, float b);
     void setScopePresentationState(const ScopePresentationState& state) noexcept;
 
     [[nodiscard]] MonitoringOverlayProcessor& overlay() noexcept { return monitoringOverlay_; }

@@ -83,6 +83,15 @@ void MonitoringOverlayProcessor::setFocusSensitivity(float sensitivity) noexcept
     focusSensitivity_ = std::clamp(sensitivity, 0.0f, 1.0f);
 }
 
+void MonitoringOverlayProcessor::setFocusColor(float r, float g, float b, float a) noexcept {
+    focusColor_ = {
+        std::clamp(r, 0.0f, 1.0f),
+        std::clamp(g, 0.0f, 1.0f),
+        std::clamp(b, 0.0f, 1.0f),
+        std::clamp(a, 0.0f, 1.0f)
+    };
+}
+
 VkImageView MonitoringOverlayProcessor::rawStateView(uint32_t frameSlot) const {
     if (frameSlot >= rawState_.size()) return VK_NULL_HANDLE;
     return rawState_[frameSlot].view;
@@ -128,6 +137,7 @@ void MonitoringOverlayProcessor::record(VkCommandBuffer command, uint32_t frameS
     if (layers_.focusPeaking) {
         info.focusParams.enabled = true;
         info.focusParams.sensitivity = focusSensitivity_;
+        info.focusParams.color = focusColor_;
     }
     if (layers_.falseColor) {
         info.falseColorParams = monitoring_overlays::FalseColorParams::defaultPreset();

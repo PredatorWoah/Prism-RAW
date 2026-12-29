@@ -40,6 +40,11 @@ void MonitoringCoordinator::setOverlay(uint32_t layers, float focusSensitivity) 
          std::to_string(focusSensitivity));
 }
 
+void MonitoringCoordinator::setFocusPeakingColor(float r, float g, float b) {
+    monitoringOverlay_.setFocusColor(r, g, b, 1.0f);
+    emit("MONITORING_PEAKING_COLOR r=" + std::to_string(r) + " g=" + std::to_string(g) + " b=" + std::to_string(b));
+}
+
 void MonitoringCoordinator::setScopePresentationState(const ScopePresentationState& state) noexcept {
     imageScopes_.setPresentationState(state);
 }

@@ -348,6 +348,12 @@ void SessionEngine::setPhotoDigitalZoom(float factor) {
     swapchainRenderer_.resetLogging();
 }
 
+void SessionEngine::setPreviewMagnification(float factor) {
+    const float clamped = (std::isfinite(factor) && factor > 1.001f) ? std::min(factor, 4.0f) : 1.0f;
+    std::lock_guard<std::mutex> lock(mu_);
+    realtime_.coordinator().setPreviewMagnification(clamped);
+}
+
 void SessionEngine::videoFrameLocked(uint32_t& width, uint32_t& height) const {
     if (width == 0 || height == 0) {
         // Open Gate: the image area, padded raw edges left out (as VideoSession resolves it).

@@ -8,11 +8,12 @@ package com.rawr.camera.model
 enum class PhotoAspect(
     val id: String, val num: Int, val den: Int, val label: String, val shortLabel: String, val group: String
 ) {
-    Native("native", 0, 0, "Full frame (sensor)", "Full", "Base"),
+    Native("native", 0, 0, "4:3 Full Sensor", "4:3", "Base"),
     ThreeTwo("3:2", 3, 2, "3:2 35mm", "3:2", "Photo"),
     FiveFour("5:4", 5, 4, "5:4 (4:5 upright)", "5:4", "Photo"),
     Square("1:1", 1, 1, "1:1 Square", "1:1", "Photo"),
     SixteenNine("16:9", 16, 9, "16:9", "16:9", "Wide"),
+    FullScreen("full", 20, 9, "Full Screen", "Full", "Wide"),
     Scope("2.39", 239, 100, "2.39:1 Scope", "2.39", "Wide"),
     XPan("xpan", 65, 24, "XPan 65:24", "XPan", "Wide");
 

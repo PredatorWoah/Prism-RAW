@@ -39,6 +39,7 @@ import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.LongExposureUiState
 import com.rawr.camera.model.Orientation
 import com.rawr.camera.model.OverlayMode
+import com.rawr.camera.model.PhotoAspect
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureMono
 import com.rawr.camera.ui.CaptureTestTags
@@ -98,7 +99,12 @@ private val GRID_UNDERLAY = Color.Black.copy(alpha = .30f)
 private const val LEVEL_CLEARANCE_DP = 60f
 
 @Composable
-internal fun GridOverlay(mode: GridMode, modifier: Modifier, clearCenter: Boolean = false) {
+internal fun GridOverlay(
+    mode: GridMode,
+    modifier: Modifier,
+    clearCenter: Boolean = false,
+    aspect: PhotoAspect = PhotoAspect.Native
+) {
     if (mode == GridMode.Off) return
     Canvas(modifier) {
         val color = Color.White.copy(alpha = GRID_ALPHA)
@@ -109,9 +115,16 @@ internal fun GridOverlay(mode: GridMode, modifier: Modifier, clearCenter: Boolea
             drawLine(GRID_UNDERLAY, a, b, underlayWidth)
             drawLine(c, a, b, lineWidth)
         }
+        val frame = activePhotoRect(size.width, size.height, aspect)
+        val frameLeft = frame.left
+        val frameTop = frame.top
+        val frameRight = frame.right
+        val frameBottom = frame.bottom
+        val w = frameRight - frameLeft
+        val h = frameBottom - frameTop
         val hole = if (clearCenter) LEVEL_CLEARANCE_DP.dp.toPx() else 0f
-        val cx = size.width / 2f
-        val cy = size.height / 2f
+        val cx = frameLeft + w * 0.5f
+        val cy = frameTop + h * 0.5f
 
         // A vertical/horizontal line, broken around the centre when the level meter needs it.
         fun vertical(x: Float, y0: Float, y1: Float, c: Color) {
@@ -130,22 +143,106 @@ internal fun GridOverlay(mode: GridMode, modifier: Modifier, clearCenter: Boolea
         when (mode) {
             GridMode.Thirds -> {
                 listOf(1f / 3f, 2f / 3f).forEach { fraction ->
-                    vertical(size.width * fraction, 0f, size.height, color)
-                    horizontal(size.height * fraction, 0f, size.width, color)
+                    vertical(frameLeft + w * fraction, frameTop, frameBottom, color)
+                    horizontal(frameTop + h * fraction, frameLeft, frameRight, color)
                 }
             }
 
             GridMode.FourByFour -> {
                 (1..3).forEach { index ->
                     val fraction = index / 4f
-                    vertical(size.width * fraction, 0f, size.height, color.copy(alpha = GRID_ALPHA_FINE))
-                    horizontal(size.height * fraction, 0f, size.width, color.copy(alpha = GRID_ALPHA_FINE))
+                    vertical(frameLeft + w * fraction, frameTop, frameBottom, color.copy(alpha = GRID_ALPHA_FINE))
+                    horizontal(frameTop + h * fraction, frameLeft, frameRight, color.copy(alpha = GRID_ALPHA_FINE))
                 }
             }
 
             GridMode.Cross -> {
-                vertical(cx, size.height * .2f, size.height * .8f, color)
-                horizontal(cy, size.width * .2f, size.width * .8f, color)
+                vertical(cx, frameTop + h * .2f, frameTop + h * .8f, color)
+                horizontal(cy, frameLeft + w * .2f, frameLeft + w * .8f, color)
+            }
+
+            GridMode.GoldenRatio -> {
+                val phiA = 0.381966f
+                val phiB = 0.618034f
+                vertical(frameLeft + w * phiA, frameTop, frameBottom, color)
+                vertical(frameLeft + w * phiB, frameTop, frameBottom, color)
+                horizontal(frameTop + h * phiA, frameLeft, frameRight, color)
+                horizontal(frameTop + h * phiB, frameLeft, frameRight, color)
+            }
+
+            GridMode.Diagonals -> {
+                val fine = color.copy(alpha = GRID_ALPHA_FINE)
+                gridLine(color, Offset(frameLeft, frameTop), Offset(frameRight, frameBottom))
+                gridLine(color, Offset(frameRight, frameTop), Offset(frameLeft, frameBottom))
+                val sq = minOf(w, h)
+                gridLine(fine, Offset(frameLeft, frameTop), Offset(frameLeft + sq, frameBottom))
+                gridLine(fine, Offset(frameRight, frameTop), Offset(frameRight - sq, frameBottom))
+                gridLine(fine, Offset(frameLeft, frameBottom), Offset(frameLeft + sq, frameTop))
+                gridLine(fine, Offset(frameRight, frameBottom), Offset(frameRight - sq, frameTop))
+            }
+
+            GridMode.GoldenSpiral -> {
+                val fine = color.copy(alpha = GRID_ALPHA_FINE)
+                // Build a golden-ratio rectangle centered in the frame so arcs stay crisp and inscribed.
+                val phi = 1.618034f
+                val (gw, gh) = if (w / h > phi) (h * phi) to h else w to (w / phi)
+                var left = frameLeft + (w - gw) * 0.5f
+                var top = frameTop + (h - gh) * 0.5f
+                var right = left + gw
+                var bottom = top + gh
+                // Frame the golden rectangle softly if aspect differs from phi.
+                if (left > frameLeft + 1f) gridLine(fine, Offset(left, top), Offset(left, bottom))
+                if (right < frameRight - 1f) gridLine(fine, Offset(right, top), Offset(right, bottom))
+                if (top > frameTop + 1f) gridLine(fine, Offset(left, top), Offset(right, top))
+                if (bottom < frameBottom - 1f) gridLine(fine, Offset(left, bottom), Offset(right, bottom))
+
+                val path = androidx.compose.ui.graphics.Path()
+                for (step in 0 until 7) {
+                    val rw = right - left
+                    val rh = bottom - top
+                    val sq = minOf(rw, rh)
+                    if (sq < 4f) break
+                    when (step % 4) {
+                        0 -> {
+                            // Square on left, arc bottom-left -> top-right of square
+                            gridLine(fine, Offset(left + sq, top), Offset(left + sq, bottom))
+                            path.arcTo(
+                                androidx.compose.ui.geometry.Rect(left, top, left + sq * 2f, top + sq * 2f),
+                                180f, 90f, forceMoveTo = step == 0
+                            )
+                            left += sq
+                        }
+                        1 -> {
+                            // Square on top, arc top-left -> bottom-right of square
+                            gridLine(fine, Offset(left, top + sq), Offset(right, top + sq))
+                            path.arcTo(
+                                androidx.compose.ui.geometry.Rect(left - sq, top, right, top + sq * 2f),
+                                270f, 90f, forceMoveTo = false
+                            )
+                            top += sq
+                        }
+                        2 -> {
+                            // Square on right, arc top-right -> bottom-left of square
+                            gridLine(fine, Offset(right - sq, top), Offset(right - sq, bottom))
+                            path.arcTo(
+                                androidx.compose.ui.geometry.Rect(right - sq * 2f, top - sq, right, bottom),
+                                0f, 90f, forceMoveTo = false
+                            )
+                            right -= sq
+                        }
+                        else -> {
+                            // Square on bottom, arc bottom-right -> top-left of square
+                            gridLine(fine, Offset(left, bottom - sq), Offset(right, bottom - sq))
+                            path.arcTo(
+                                androidx.compose.ui.geometry.Rect(left, bottom - sq * 2f, right + sq, bottom),
+                                90f, 90f, forceMoveTo = false
+                            )
+                            bottom -= sq
+                        }
+                    }
+                }
+                drawPath(path, GRID_UNDERLAY, style = androidx.compose.ui.graphics.drawscope.Stroke(width = underlayWidth))
+                drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = lineWidth))
             }
 
             GridMode.Off -> {
@@ -369,4 +466,13 @@ internal fun CaptureStatusNotice(
                 .testTag(CaptureTestTags.BRACKET_HOLD_NOTICE)
         )
     }
+}
+
+/** Same aspect-fit bounds for the grid, focus, spot metering and white balance. */
+internal fun activePhotoRect(width: Float, height: Float, aspect: PhotoAspect): androidx.compose.ui.geometry.Rect {
+    if (width <= 0f || height <= 0f) return androidx.compose.ui.geometry.Rect.Zero
+    val ratio = if (aspect.num > 0) aspect.den.toFloat() / aspect.num else .75f
+    val x = ((width - height * ratio) * .5f).coerceAtLeast(0f)
+    val y = ((height - width / ratio) * .5f).coerceAtLeast(0f)
+    return androidx.compose.ui.geometry.Rect(x, y, width - x, height - y)
 }

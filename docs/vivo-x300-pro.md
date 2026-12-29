@@ -168,3 +168,17 @@ Live probe on `com.rawr.camera.debug` (`PD2502BF_EX`, Android 17) testing whethe
 | `Z14A` | 3 | `android.control.zoomRatio=4.0`, `insensorzoomIsInternalAP=1` | Session OK; both `verdict=match` | `[0,0,4080,3072]` | 3.5× (unchanged) |
 
 - **Conclusion:** Safe Camera2 `RAW16` preview sessions on `V2514` echo `android.control.zoomRatio` and `sensorScenario` without cropping or switching the raw readout. Therefore Prism RAW omits `7×` from the X300 Pro zoom bar (reserving `7×` for devices with verified hardware ISZ routes such as `Z170`) and uses honest crop geometry from `1x`/`3.5x` (or verified 50 MP `H1x`/`H3.5x`, giving true 12.5 MP detail at `2×` and `7×` crops).
+
+### Still-Only `vivoFullSize`-Gated ISZ Probe (`V2514`, 2026-12-28)
+
+Follow-up probe mirroring the working `H1x`/`H3.5x` pattern (`session.gate = "vivoFullSize"`, `keepTemplateEntries`, companion `photo` `RAW16` still stream matching base dimensions, `still`+`decision` scoped ISZ vendor keys, NO `forceSensorMode`), shooting RAW+JPG single frames (Flash OFF, HDR Off) on `com.rawr.camera.debug` vs `1x` and `3.5x` baselines:
+
+| Candidate | Cam | Still+Decision Keys | Still RAW / JPG | HAL Result | Actual FOV |
+| --- | --- | --- | --- | --- | --- |
+| `ISZ2A` | 2 | `zoomRatio=2.0`, `insensorzoomIsInternalAP=1`, `is_pro_mode=1`, `roiRemosaic=4`, `current_ui_module=16` | `10.7 MB` DNG / `9.0 MB` JPG | No crash; 8 devices healthy | `1×` (identical to baseline) |
+| `ISZ2B` | 2 | `zoomRatio=2.0`, `cameraScenario=500`, `is_pro_mode=1`, `sensorScenario=24`, `current_ui_module=16` | `10.2 MB` DNG / `7.4 MB` JPG | `sensorScenario=24` injected; `seamlessMode=missing` | `1×` (identical to baseline) |
+| `ISZ2C` | 2 | `zoomRatio=2.0`, `sensorScenario=8`, `roiRemosaic=4`, `current_ui_module=1` | `1.5 MB` DNG / `2.1 MB` JPG | No crash; 8 devices healthy | **Black / empty frame** |
+| `ISZ7A` | 3 | Same as `ISZ2A` (`4080×3072`) | `9.1 MB` DNG / `7.0 MB` JPG | `seamlessMode=missing` | `3.5×` (identical to baseline) |
+| `ISZ7B` | 3 | Same as `ISZ2B` with `sensorScenario=5` (`4080×3072`) | `9.1 MB` DNG / `7.0 MB` JPG | `sensorScenario=5` injected; `seamlessMode=missing` | `3.5×` (identical to baseline) |
+
+- **Final conclusion on `V2514` hardware ISZ:** Neither live preview nor `vivoFullSize`-gated still-only `RAW16` requests trigger on-sensor zoom crop on X300 Pro (`V2514`) without unsafe `forceSensorMode`. All temporary probe lenses were reverted cleanly. True 12.5 MP optical pixel pitch at `2×`/`7×` remains available via verified 50 MP `H1x`/`H3.5x` crops and `2×` Multi-Frame Super Resolution (`PRISM_SR`).

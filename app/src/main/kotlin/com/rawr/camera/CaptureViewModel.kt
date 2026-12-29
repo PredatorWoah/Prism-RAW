@@ -39,6 +39,11 @@ import com.rawr.camera.settings.model.SettingsCatalog
 import com.rawr.camera.settings.model.withRenderProfile
 import com.rawr.camera.settings.model.SettingsValues
 import com.rawr.camera.model.forNight
+import com.rawr.camera.model.forPortrait
+import com.rawr.camera.model.portraitShot
+import com.rawr.camera.portrait.PortraitRender
+import com.rawr.camera.portrait.PortraitDepth
+import kotlinx.coroutines.sync.withLock
 import com.rawr.camera.settings.model.withMaster
 import com.rawr.camera.settings.model.options
 import com.rawr.camera.settings.model.persistedId
@@ -58,6 +63,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -113,7 +119,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private val mutableLatestGalleryImage = MutableStateFlow<Uri?>(null)
     val latestGalleryImage: StateFlow<Uri?> = mutableLatestGalleryImage.asStateFlow()
     private val galleryRefreshGeneration = AtomicLong(0L)
-    private fun effectiveSettings() = latestSettings.forNight(controller.state.value.night?.braced)
+    private fun effectiveSettings() = controller.state.value.let { latestSettings.forNight(it.night?.braced).forPortrait(it.portraitAperture != null) }
 
     private val stillCaptureCoordinator =
         StillCaptureCoordinator(
@@ -122,6 +128,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             settings = ::effectiveSettings,
             onJpegPublished = ::onJpegPublished,
             onDngPublished = ::onDngPublished,
+            portraitSnapshot = ::portraitSnapshot,
+            onPortrait = ::developPortrait,
             gpsSnapshot = cameraLocation::snapshot,
             levelSnapshot = levelSensor::snapshot
         )
@@ -157,8 +165,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private val settingsSync by lazy {
         com.rawr.camera.integration.CaptureSettingsSync(
             viewModelScope, kotlinx.coroutines.flow.combine(
-                settingsEditor.values, controller.state.map { it.night?.braced }.distinctUntilChanged()
-            ) { saved, braced -> saved.forNight(braced) }, ::effectiveSettings, previewCoordinator, controller,
+                settingsEditor.values, controller.state.map { it.night?.braced to (it.portraitAperture != null) }.distinctUntilChanged()
+            ) { saved, mode -> saved.forNight(mode.first).forPortrait(mode.second) }, ::effectiveSettings, previewCoordinator, controller,
             { com.rawr.camera.integration.MainsRegion.current(application) }
         )
     }
@@ -251,10 +259,57 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val focusStackFusion = com.rawr.camera.macrostack.FocusStackFusionManager(
+        context = application,
+        onPublished = ::onJpegPublished
+    )
+    val focusStackState: StateFlow<com.rawr.camera.macrostack.FocusStackState> = focusStackFusion.state
+    private val focusStackCoordinator by lazy {
+        com.rawr.camera.macrostack.FocusStackCoordinator(
+            fusionManager = focusStackFusion,
+            stateProvider = { controller.state.value },
+            dispatch = controller::dispatch
+        )
+    }
+
+    fun startFocusStack(plan: com.rawr.camera.macrostack.FocusStackPlan) = focusStackCoordinator.start(plan)
+    fun cancelFocusStack() = focusStackCoordinator.cancel()
+    fun dismissFocusStackStatus() = focusStackFusion.clearStatus()
+
     private fun onJpegPublished(uri: Uri) {
+        focusStackCoordinator.onJpegPublished(uri)
         galleryMediaStore.rememberPublishedJpeg(uri)
         galleryRefreshGeneration.incrementAndGet()
         mutableLatestGalleryImage.value = uri
+    }
+
+    private fun portraitSnapshot() = controller.state.value.portraitShot()
+
+    private fun developPortrait(uri: Uri, name: String, shot: com.rawr.camera.model.PortraitShot) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            fun message(text: String) = android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show()
+            if (!PortraitDepth.installed(app)) {
+                message("RAW saved. Download depth in Gallery > Portrait Studio to refocus.")
+                return@launch
+            }
+            message("Developing portrait…")
+            val settingsSnapshot = latestSettings
+            PortraitRender.captures.withLock {
+                val session = PortraitRender(app, uri, settingsSnapshot)
+                try {
+                    val map = PortraitDepth.estimate(app, session.preview(), false) {}.depth
+                    onJpegPublished(session.export(map, shot, name))
+                    message("Portrait saved")
+                } catch (e: Exception) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    android.util.Log.w("PrismPortrait", "Portrait development failed", e)
+                    message("RAW saved. Retry in Portrait Studio.")
+                } finally {
+                    session.close()
+                }
+            }
+        }
     }
 
     private fun onDngPublished(uri: Uri?) {
@@ -322,6 +377,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             settingsSync.setLookCompare(event.active)
             return
         }
+        if (event is CaptureQuickEvent.SetPreviewMagnification) {
+            settingsSync.updatePreviewMagnification(event.factor)
+            return
+        }
         if (latestSettings.isVideo && videoSelectionLocked()) return
         settingsEditor.update { c ->
             val video = c.isVideo
@@ -341,6 +400,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 is CaptureQuickEvent.SetUltraHdr -> c.copy(ultraHdrEnabled = event.enabled)
                 is CaptureQuickEvent.SetArrangement -> c.copy(controlArrangement = event.arrangement)
                 is CaptureQuickEvent.SetLevelMeter -> c.copy(levelMeterEnabled = event.enabled)
+                is CaptureQuickEvent.SetFocusPeakingColor -> c.copy(focusPeakingColor = event.value)
+                is CaptureQuickEvent.SetMfLoupe -> c.copy(mfLoupe = event.value)
+                is CaptureQuickEvent.SetPreviewMagnification -> c
                 is CaptureQuickEvent.SetMemSlots -> c.copy(memSlots = event.slots)
                 CaptureQuickEvent.ToggleRawrAe -> c.copy(rawrAe = c.rawrAe.copy(enabled = !c.rawrAe.enabled))
                 is CaptureQuickEvent.SetMetering -> c.copy(rawrAe = c.rawrAe.copy(metering = event.metering))

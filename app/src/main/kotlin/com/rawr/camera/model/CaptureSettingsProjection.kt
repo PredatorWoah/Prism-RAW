@@ -15,9 +15,20 @@ internal fun SettingsValues.toRenderProfileQuickState(): RenderProfileQuickState
     return RenderProfileQuickState(
         lutStrength = selectedLutProfile()?.strength ?: 1f,
         screenLuts = usable.filter { it.isScreenLut() }.map { it.id }.toSet(),
-        options = listOf(RenderProfileQuickOption(RenderProfileSelection.BuiltIn(builtIns[0]), builtIns[0].label)) + agx + savedAgx +
-            builtIns.drop(1).map { RenderProfileQuickOption(RenderProfileSelection.BuiltIn(it), it.label) } +
-            usable.map { RenderProfileQuickOption(RenderProfileSelection.Imported(it.id), it.name) },
+        options = buildList {
+            add(RenderProfileQuickOption(RenderProfileSelection.BuiltIn(builtIns[0]), builtIns[0].label))
+            if (!lookEngineEnabled) {
+                BuiltInLooks.all
+                    .filter { it.id != BuiltInLooks.NTRL_ID }
+                    .forEach { b ->
+                        add(RenderProfileQuickOption(RenderProfileSelection.SavedLook(b.id), b.name))
+                    }
+            }
+            addAll(agx)
+            addAll(savedAgx)
+            addAll(builtIns.drop(1).map { RenderProfileQuickOption(RenderProfileSelection.BuiltIn(it), it.label) })
+            addAll(usable.map { RenderProfileQuickOption(RenderProfileSelection.Imported(it.id), it.name) })
+        },
         selectedId = selected?.let { RenderProfileSelection.Imported(it) }
             ?: selectedAgxLook()?.let { RenderProfileSelection.SavedAgx(it.id) }.takeIf { isAgxActive() }
             ?: RenderProfileSelection.Agx(regularAgxPreset()).takeIf { regularRenderProfile() == ColorRenderProfile.AgX }

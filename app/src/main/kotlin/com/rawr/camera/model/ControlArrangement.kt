@@ -157,6 +157,17 @@ enum class GalleryPlace(val id: String, val label: String) {
     }
 }
 
+/** What the persistent quick micrometer dial controls in Photo mode. */
+enum class PhotoDialMode(val id: String, val label: String) {
+    Ev("ev", "EV"),
+    Zoom("zoom", "Zoom"),
+    Off("off", "Off");
+
+    companion object {
+        fun fromId(id: String?): PhotoDialMode? = entries.firstOrNull { it.id == id }
+    }
+}
+
 /** What the exposure controls are, as the Customize page names the two switches [ControlArrangement.sliders] and [ControlArrangement.viewfinderControls]. */
 enum class ExposureStyle(val id: String, val label: String) { Sliders("sliders", "Sliders"), Scrubbers("scrubbers", "Scrubbers"), Both("both", "Both"), Off("off", "Off") }
 
@@ -200,6 +211,7 @@ data class ControlArrangement(
     val viewfinderHud: Boolean = true,
     /** Show lens rail stops as 35mm-equivalent focal lengths instead of zoom ratios. */
     val focalLengthLabels: Boolean = false,
+    val photoDialMode: PhotoDialMode = PhotoDialMode.Ev,
     val minimal: Boolean = false,
     val gradient: List<GlowColor> = emptyList()
 ) {
@@ -350,6 +362,7 @@ data class ControlArrangement(
         .put("monitorStrip", monitorStrip)
         .put("viewfinderHud", viewfinderHud)
         .put("focalLengthLabels", focalLengthLabels)
+        .put("photoDialMode", photoDialMode.id)
         .put("minimal", minimal)
         .toString()
 
@@ -415,6 +428,7 @@ data class ControlArrangement(
                     monitorStrip = root.optBoolean("monitorStrip", true),
                     viewfinderHud = root.optBoolean("viewfinderHud", true),
                     focalLengthLabels = root.optBoolean("focalLengthLabels", false),
+                    photoDialMode = PhotoDialMode.fromId(root.optString("photoDialMode")) ?: PhotoDialMode.Ev,
                     minimal = root.optBoolean("minimal", false)
                 )
             }.getOrDefault(Default)

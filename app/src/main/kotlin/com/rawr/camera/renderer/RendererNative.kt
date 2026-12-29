@@ -10,7 +10,9 @@ internal object RendererNative {
     external fun waveform(id: Long): IntArray?
     external fun metadata(id: Long): String
     external fun inspect(id: Long): String
-    external fun render(id: Long, recipe: String, width: Int, height: Int, fd: Int, crop: IntArray? = null, fullWidth: Int = width, fullHeight: Int = height): IntArray?
+    external fun render(id: Long, recipe: String, width: Int, height: Int, fd: Int, crop: IntArray? = null, fullWidth: Int = width, fullHeight: Int = height,
+                        depth: FloatArray? = null, gridWidth: Int = 0, focus: Float = 0f,
+                        aperture: Float = 2f, shape: Int = 0): IntArray?
     external fun resetProgress(id: Long)
     external fun stage(id: Long): Int
     external fun progress(id: Long): Int

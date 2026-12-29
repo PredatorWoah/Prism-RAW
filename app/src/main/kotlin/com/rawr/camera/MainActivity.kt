@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
             val filmSimQuick by captureViewModel.filmSimQuick.collectAsStateWithLifecycle()
             val viewfinderQuick by captureViewModel.viewfinderQuick.collectAsStateWithLifecycle()
             val latestGalleryImage by captureViewModel.latestGalleryImage.collectAsStateWithLifecycle()
+            val focusStackState by captureViewModel.focusStackState.collectAsStateWithLifecycle()
             CaptureTheme {
                 var availableUpdate by remember { mutableStateOf<PrismReleaseInfo?>(null) }
                 LaunchedEffect(Unit) {
@@ -230,7 +231,11 @@ class MainActivity : ComponentActivity() {
                     filmQuick = filmSimQuick,
                     onFilmEvent = captureViewModel::onFilmEvent,
                     quick = viewfinderQuick,
-                    onQuickEvent = captureViewModel::onQuickEvent
+                    onQuickEvent = captureViewModel::onQuickEvent,
+                    focusStackState = focusStackState,
+                    onStartFocusStack = captureViewModel::startFocusStack,
+                    onCancelFocusStack = captureViewModel::cancelFocusStack,
+                    onDismissFocusStackStatus = captureViewModel::dismissFocusStackStatus
                 )
                 availableUpdate?.let { release ->
                     PrismUpdateDialog(

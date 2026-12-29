@@ -38,7 +38,7 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
     val lenses = state.values.effectiveLensProfiles(LocalLensHardware.current.deviceDefaults)
     val enabledLenses = lenses.filter { it.enabled }
     SettingsPageContainer {
-        SettingsGroup {
+        SettingsGroup("Optics & exposure") {
             SettingsRow(
                 title = "Lens",
                 value = enabledLenses.joinToString(" · ") { it.name }.ifEmpty { null },
@@ -66,7 +66,8 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                 testTag = SettingsTestTags.row("Capture", "exposure"),
                 onClick = { dispatch.invoke(OpenSection(SettingsSection.Exposure)) }
             )
-            SettingDivider()
+        }
+        SettingsGroup("Focus & stability") {
             SettingsSwitchRow(
                 title = "OIS",
                 checked = state.values.oisEnabledPreference,
@@ -85,7 +86,8 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                 supportingText = "In Autofocus, wait up to 300 ms if focus is still scanning before firing. Bypassed in Manual Focus and AF Lock.",
                 testTag = SettingsTestTags.row("Capture", "af_ready_shutter_gate")
             ) { dispatch.invoke(SetAfReadyShutterGate(it)) }
-            SettingDivider()
+        }
+        SettingsGroup("Camera behavior") {
             DropdownChoiceRow(
                 title = "Idle Power Save",
                 selected = state.values.idlePowerSave,
@@ -118,7 +120,8 @@ internal fun OisSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
         SettingsGroup {
             SettingsSwitchRow(
                 title = "OIS",
-                checked = state.values.oisEnabledPreference
+                checked = state.values.oisEnabledPreference,
+                enabled = state.capabilities.oisSupported
             ) { dispatch.invoke(SetOisPreference(it)) }
         }
     }
@@ -161,6 +164,8 @@ internal fun ExposureSettings(state: SettingsUiState, dispatch: SettingsDispatch
                             RawrMetering.Average ->
                                 "Whole-frame average. Bright areas pull it darker; no highlight protection"
                             RawrMetering.Highlight -> "Keeps the brightest areas just below white; the rest may go dark"
+                            RawrMetering.Ettr05 -> "Expose To The Right: pushes highlights up to +0.5 EV closer to clipping for cleaner RAW shadows"
+                            RawrMetering.Ettr10 -> "Expose To The Right: pushes highlights up to +1.0 EV closer to clipping for maximum RAW dynamic range"
                         }
                     }
                 ) { setAe(ae.copy(metering = it)) }

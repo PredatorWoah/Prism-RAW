@@ -1,5 +1,7 @@
 #include "color/FilmExposure.h"
 #include "RendererEngine.h"
+#include "portrait_bokeh.h"
+#include "rawr/vk/DeviceObjects.h"
 #include "capture_sharpening/CaptureSharpening.h"
 #include "capture_sharpening/FineDetail.h"
 #include "develop/DevelopSettings.h"
@@ -204,6 +206,94 @@ void barrier(VkCommandBuffer c, VkImage image, VkImageLayout oldLayout, VkImageL
     vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
                          nullptr, 1, &b);
 }
+void applyPortrait(const vulkan::VulkanContext& v, const RenderOptions& options,
+                   const vulkan::OwnedImage& input, Image& output, uint32_t w, uint32_t h) {
+    const auto device = v.device();
+    const size_t bytes = options.depth.size() * sizeof(float);
+    Buffer grid(v, bytes);
+    std::memcpy(grid.data, options.depth.data(), bytes);
+    rawr::vk::DeviceObjects objects_(device);
+    VkPipelineLayout layout_;
+    VkDescriptorSet set_;
+    const VkDescriptorSetLayoutBinding bindings[] = {
+        {0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+        {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
+    VkDescriptorSetLayoutCreateInfo di{};
+    di.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    di.bindingCount = 3;
+    di.pBindings = bindings;
+    VkDescriptorSetLayout dsl;
+    vkOk(vkCreateDescriptorSetLayout(device, &di, nullptr, &dsl));
+    objects_.adoptDescriptorSetLayout(dsl);
+    VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PortraitLens)};
+    VkPipelineLayoutCreateInfo li{};
+    li.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    li.setLayoutCount = 1;
+    li.pSetLayouts = &dsl;
+    li.pushConstantRangeCount = 1;
+    li.pPushConstantRanges = &range;
+    vkOk(vkCreatePipelineLayout(device, &li, nullptr, &layout_));
+    objects_.adoptPipelineLayout(layout_);
+    VkShaderModuleCreateInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    si.codeSize = portrait_bokeh_spv_size;
+    si.pCode = reinterpret_cast<const uint32_t*>(portrait_bokeh_spv);
+    VkShaderModule module;
+    vkOk(vkCreateShaderModule(device, &si, nullptr, &module));
+    objects_.adoptShaderModule(module);
+    VkComputePipelineCreateInfo pi{};
+    pi.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    pi.layout = layout_;
+    pi.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0,
+                VK_SHADER_STAGE_COMPUTE_BIT, module, "main", nullptr};
+    VkPipeline pipeline;
+    vkOk(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline));
+    objects_.adoptPipeline(pipeline);
+    VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.maxSets = 1;
+    poolInfo.poolSizeCount = 2;
+    poolInfo.pPoolSizes = sizes;
+    VkDescriptorPool pool;
+    vkOk(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool));
+    objects_.adoptDescriptorPool(pool);
+    VkDescriptorSetAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    alloc.descriptorPool = pool;
+    alloc.descriptorSetCount = 1;
+    alloc.pSetLayouts = &dsl;
+    vkOk(vkAllocateDescriptorSets(device, &alloc, &set_));
+
+    VkDescriptorImageInfo images[] = {{VK_NULL_HANDLE, input.view, VK_IMAGE_LAYOUT_GENERAL},
+                                      {VK_NULL_HANDLE, output.value.view, VK_IMAGE_LAYOUT_GENERAL}};
+    VkDescriptorBufferInfo map{grid.buffer, 0, bytes};
+    VkWriteDescriptorSet writes[3]{};
+    for (unsigned i = 0; i < 3; ++i) {
+        auto& d = writes[i];
+        d.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        d.dstSet = set_;
+        d.dstBinding = i;
+        d.descriptorCount = 1;
+        d.descriptorType = bindings[i].descriptorType;
+        if (i < 2) d.pImageInfo = &images[i];
+        else d.pBufferInfo = &map;
+    }
+    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+    Commands commands(v);
+    commands.begin();
+    const auto c = commands.command;
+    barrier(c, input.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+    barrier(c, output.value.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
+    vkCmdPushConstants(c, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PortraitLens), &options.portrait);
+    vkCmdDispatch(c, (w + 7) / 8, (h + 7) / 8, 1);
+    barrier(c, output.value.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+    commands.submit();
+}
+
 float lanczos(float x) {
     x = std::abs(x);
     if (x < 1e-6f) return 1;
@@ -1059,7 +1149,7 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
     }
     // A linear result rendered without the SDR tone tap cannot serve a profile that reads it.
     linearKey << ",tap:" << develop::rendered::sdrToneTapUnused(context);
-    context.reuseLinearResult = options.overview && linearResultKey_ == linearKey.str();
+    context.reuseLinearResult = options.overview && options.depth.empty() && linearResultKey_ == linearKey.str();
     linearResultKey_.clear();
     if (options.overview && !context.reuseLinearResult) {
         // PostDemosaicProcessor writes highlight recovery and defringe into
@@ -1088,6 +1178,13 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
         preparedImage = &overviewWorking_;
     }
     if (options.overview) preparedImage = &overviewWorking_;
+    // Keep cached linear pixels pristine when the plane or iris changes.
+    std::unique_ptr<Image> portrait;
+    if (!options.depth.empty()) {
+        portrait = std::make_unique<Image>(vulkan_, w, h);
+        applyPortrait(vulkan_, options, *preparedImage, *portrait, w, h);
+        preparedImage = &portrait->value;
+    }
     stage = 5;
     progress = 75;
     if (!processor_.start(vulkan_, queueMutex_, context, preparedImage->image, preparedImage->view))
@@ -1098,7 +1195,7 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
         check();
         if (!completion->success) throw std::runtime_error(completion->error);
         lastCompletion_ = *completion;
-        if (options.overview) linearResultKey_ = linearKey.str();
+        if (options.overview && options.depth.empty()) linearResultKey_ = linearKey.str();
         if (options.waveform) renderWaveform(w, h, source.orientation, options.scope);
         else waveformPixels_.clear();
         auto* bytes = static_cast<const uint8_t*>(processor_.pixelData());

@@ -7,6 +7,8 @@ fun SettingsValues.withRenderProfile(selection: RenderProfileSelection): Setting
     is RenderProfileSelection.BuiltIn -> {
         val allowed = listOf(ColorRenderProfile.RawrBase, if (isVideo) ColorRenderProfile.Rec709 else ColorRenderProfile.SRgb)
         if (isLogActive || selection.profile !in allowed) this
+        else if (lookEngineEnabled && selection.profile == ColorRenderProfile.RawrBase && !isVideo)
+            selectingLook(BuiltInLooks.NTRL_ID).copy(colorRenderProfile = selection.profile, selectedUserLutProfileId = null)
         else if (isVideo) copy(videoColorRenderProfile = selection.profile, videoUserLutProfileId = null)
         else copy(colorRenderProfile = selection.profile, selectedUserLutProfileId = null)
     }
@@ -22,7 +24,12 @@ fun SettingsValues.withRenderProfile(selection: RenderProfileSelection): Setting
         else withAgxLook(look.base, look)
     }
     is RenderProfileSelection.Look -> copy(look = selection.look)
-    is RenderProfileSelection.SavedLook -> if (lookEngineEnabled) selectingLook(selection.id) else this
+    is RenderProfileSelection.SavedLook -> when {
+        lookEngineEnabled -> selectingLook(selection.id)
+        selection.id in BuiltInLooks.ids && !isLogActive ->
+            copy(lookEngineEnabled = true).withLookLibraryReady().selectingLook(selection.id)
+        else -> this
+    }
     RenderProfileSelection.SaveLook -> savingActiveLook()
     is RenderProfileSelection.SaveLookAsNew -> if (lookEngineEnabled) savingLookAsNew(selection.name) else this
     RenderProfileSelection.RevertLook -> revertingLook()

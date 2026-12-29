@@ -22,14 +22,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,34 +139,60 @@ internal fun ObsidianLooks(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .glass(continuousShape(28.dp), source, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .background(Color(0xDC0C0E13), continuousShape(20.dp))
+            .border(
+                width = 1.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
+                ),
+                shape = continuousShape(20.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(36.dp, 4.dp)
-                .background(Color.White.copy(alpha = 0.28f), CircleShape)
-        )
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = tr("Looks"),
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                fontSize = 19.sp,
+                text = "3D FILM STOCK",
+                fontFamily = CaptureMono,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 9.sp,
+                letterSpacing = 1.2.sp,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .height(26.dp)
+                    .background(Color(0xFF14171F), CircleShape)
+                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clip(CircleShape)
+                    .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
+                    .testTag("looks_library")
+                    .clickable(role = Role.Button) {
+                        haptics.selection()
+                        context.startActivity(
+                            SettingsActivity.openIntent(
+                                context,
+                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
+                            )
+                        )
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(tr("Library"), color = Color.White.copy(alpha = 0.86f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
                     .liquidPressScale({ starPress.value })
-                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { starPress.value }, elevation = 0.dp)
+                    .background(Color(0xFF14171F), CircleShape)
+                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                     .clip(CircleShape)
                     .holdDetail("Favorite Look", "Pin or unpin the active look into your Favorites tab.")
                     .testTag("looks_star")
@@ -168,7 +209,7 @@ internal fun ObsidianLooks(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(Modifier.size(16.dp)) {
+                Canvas(Modifier.size(13.dp)) {
                     val w = size.width
                     val h = size.height
                     val heart = Path().apply {
@@ -184,17 +225,18 @@ internal fun ObsidianLooks(
                     } else {
                         drawPath(
                             heart,
-                            Color.White,
-                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            Color.White.copy(alpha = 0.88f),
+                            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
                     }
                 }
             }
             Row(
                 modifier = Modifier
-                    .height(34.dp)
+                    .height(26.dp)
                     .liquidPressScale({ importPress.value })
-                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { importPress.value }, elevation = 0.dp)
+                    .background(Color(0xFF14171F), CircleShape)
+                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                     .clip(CircleShape)
                     .holdDetail("Import LUT", "Load a custom .cube 3D LUT file into your My LUTs library.")
                     .testTag("looks_import")
@@ -210,75 +252,69 @@ internal fun ObsidianLooks(
                             SettingsActivity.openIntent(context, SettingsSection.ImageTone).putExtra("import_cube", true)
                         )
                     }
-                    .padding(start = 8.dp, end = 12.dp),
+                    .padding(start = 6.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = tr("Import"),
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
-            Box(
+            Text(
+                text = "DONE",
+                color = accent,
+                fontFamily = CaptureMono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
                 modifier = Modifier
-                    .size(34.dp)
-                    .liquidPressScale({ closePress.value })
-                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { closePress.value }, elevation = 0.dp)
                     .clip(CircleShape)
-                    .holdDetail("Close Looks", "Hide the Looks drawer and return to capture controls.")
-                    .testTag("looks_close")
+                    .holdDetail("Done", "Apply the selected look and close the film-stock strip.")
+                    .testTag("looks_done")
                     .semantics { contentDescription = "Close looks" }
                     .clickable(
                         interactionSource = closeInteraction,
                         indication = null,
                         role = Role.Button,
                         onClick = { haptics.selection(); close() }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
         }
 
-        if (!activeLabel.isNullOrBlank()) {
-            val strengthText = if (hasStrength) " · ${(activeStrength * 100).roundToInt()}%" else ""
+        if (hasStrength) {
+            val strengthText = " · ${(activeStrength * 100).roundToInt()}%"
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .background(Color.White.copy(alpha = 0.08f), CircleShape)
                     .border(0.75.dp, GlassTileBorder, CircleShape)
-                    .then(
-                        if (hasStrength) Modifier
-                            .clip(CircleShape)
-                            .holdDetail("Active Look", "Tap to toggle the inline 0–100% LUT strength bar.")
-                            .clickable(role = Role.Button) {
-                                haptics.selection()
-                                strengthExpanded = !strengthExpanded
-                            }
-                        else Modifier
-                    )
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .clip(CircleShape)
+                    .testTag("looks_strength_toggle")
+                    .holdDetail("Active Look", "Tap to toggle the inline 0–100% LUT strength bar.")
+                    .clickable(role = Role.Button) {
+                        haptics.selection()
+                        strengthExpanded = !strengthExpanded
+                    }
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = activeLabel + strengthText,
-                    color = if (strengthExpanded && hasStrength) accent else Color.White.copy(alpha = 0.88f),
-                    fontSize = 11.sp,
+                    text = (activeLabel ?: "LUT") + strengthText,
+                    color = if (strengthExpanded) accent else Color.White.copy(alpha = 0.88f),
+                    fontSize = 10.sp,
+                    fontFamily = CaptureMono,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -309,8 +345,8 @@ internal fun ObsidianLooks(
             ),
             selectedIndex = category,
             modifier = Modifier.fillMaxWidth(),
-            height = 44.dp,
-            fontSize = 13.sp,
+            height = 30.dp,
+            fontSize = 11.sp,
             activeTextColor = Color.White,
             inactiveTextColor = Color.White.copy(alpha = 0.72f),
             role = Role.Tab
@@ -320,7 +356,7 @@ internal fun ObsidianLooks(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp),
+                    .height(106.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -331,55 +367,159 @@ internal fun ObsidianLooks(
                 )
             }
         } else {
-            LazyRow(
+            val listState = rememberLazyListState()
+            val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Center)
+            val scope = rememberCoroutineScope()
+            var lastCenteredKey by remember { mutableStateOf<String?>(null) }
+
+            fun LazyListLayoutInfo.centerOffset(): Float =
+                (viewportStartOffset + viewportEndOffset) * 0.5f
+
+            fun LazyListLayoutInfo.halfViewportSpan(): Float =
+                ((viewportEndOffset - viewportStartOffset) * 0.5f).coerceAtLeast(1f)
+
+            fun selectOption(option: RenderProfileQuickOption) {
+                val id = option.id
+                select(
+                    if (look != null && id is RenderProfileSelection.Imported) {
+                        RenderProfileSelection.Look(
+                            if (id.profileId in p.screenLuts) look.copy(lookLutId = id.profileId)
+                            else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = id.profileId)
+                        )
+                    } else id
+                )
+            }
+
+            // Center active look when opening or switching category.
+            LaunchedEffect(category, filtered.size) {
+                val targetIndex = filtered.indexOfFirst { it.id == current }
+                if (targetIndex >= 0) {
+                    lastCenteredKey = filtered[targetIndex].id.key
+                    listState.scrollToItem(targetIndex)
+                }
+            }
+
+            // Haptic tick when crossing center + auto-apply when drum snap settles.
+            LaunchedEffect(listState, filtered, p.locked) {
+                snapshotFlow {
+                    val layout = listState.layoutInfo
+                    val viewportCenter = layout.centerOffset()
+                    val centered = layout.visibleItemsInfo.minByOrNull { info ->
+                        abs((info.offset + info.size * 0.5f) - viewportCenter)
+                    }
+                    centered?.index to listState.isScrollInProgress
+                }
+                    .distinctUntilChanged()
+                    .collect { (idx, scrolling) ->
+                        if (idx == null || idx !in filtered.indices) return@collect
+                        val option = filtered[idx]
+                        if (scrolling && option.id.key != lastCenteredKey) {
+                            lastCenteredKey = option.id.key
+                            haptics.sliderTick()
+                        } else if (!scrolling && !p.locked && option.id != current) {
+                            lastCenteredKey = option.id.key
+                            selectOption(option)
+                        }
+                    }
+            }
+
+            val cardWidth = 78.dp
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("looks_list"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
+                    .height(146.dp)
             ) {
-                items(filtered, key = { it.id.key }) { option ->
-                    val active = option.id == current
-                    Column(
-                        modifier = Modifier
-                            .width(78.dp)
-                            .holdDetail(
-                                option.label,
-                                if (hasStrength && active) "Tap again to toggle LUT strength. Hold Favorites heart to pin."
-                                else "Tap to preview and apply ${option.label}."
-                            )
-                            .testTag("looks_item_" + option.id.key)
-                            .semantics { selected = active }
-                            .clickable(enabled = !p.locked) {
-                                haptics.selection()
-                                if (active && hasStrength) {
-                                    strengthExpanded = !strengthExpanded
-                                    return@clickable
+                val sidePad = ((maxWidth - cardWidth) * 0.5f).coerceAtLeast(16.dp)
+                LazyRow(
+                    state = listState,
+                    flingBehavior = flingBehavior,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.Center)
+                        .testTag("looks_list"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = sidePad, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(filtered, key = { _, it -> it.id.key }) { index, option ->
+                        val active = option.id == current
+                        val isCentered by remember(option.id.key) {
+                            derivedStateOf {
+                                val layout = listState.layoutInfo
+                                val center = layout.centerOffset()
+                                layout.visibleItemsInfo.minByOrNull { item ->
+                                    abs((item.offset + item.size * 0.5f) - center)
+                                }?.key == option.id.key
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .width(cardWidth)
+                                .zIndex(if (isCentered) 10f else 1f)
+                                .graphicsLayer {
+                                    val layout = listState.layoutInfo
+                                    val info = layout.visibleItemsInfo.firstOrNull { it.key == option.id.key }
+                                    val norm = if (info != null && layout.viewportSize.width > 0) {
+                                        val center = layout.centerOffset()
+                                        val halfSpan = layout.halfViewportSpan()
+                                        val itemCenter = info.offset + info.size * 0.5f
+                                        ((itemCenter - center) / halfSpan).coerceIn(-1.25f, 1.25f)
+                                    } else 0f
+                                    val dist = abs(norm)
+                                    rotationY = (-norm * 44f).coerceIn(-56f, 56f)
+                                    val sc = (1.12f - dist * 0.30f).coerceIn(0.76f, 1.12f)
+                                    scaleX = sc
+                                    scaleY = sc
+                                    translationX = -norm * dist * 12f * density
+                                    alpha = (1f - dist * 0.48f).coerceIn(0.38f, 1f)
+                                    cameraDistance = 10f * density
                                 }
-                                val id = option.id
-                                select(
-                                    if (look != null && id is RenderProfileSelection.Imported) {
-                                        RenderProfileSelection.Look(
-                                            if (id.profileId in p.screenLuts) look.copy(lookLutId = id.profileId)
-                                            else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = id.profileId)
-                                        )
-                                    } else id
+                                .holdDetail(
+                                    option.label,
+                                    if (hasStrength && active) "Tap again to toggle LUT strength. Hold Favorites heart to pin."
+                                    else "Tap or scroll center to preview and apply ${option.label}."
                                 )
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        LookPreview(sample, option, active)
-                        Text(
-                            text = option.label,
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (active) accent else Color.White.copy(alpha = 0.85f)
-                        )
+                                .testTag("looks_item_" + option.id.key)
+                                .semantics { selected = active }
+                                .clickable(enabled = !p.locked) {
+                                    haptics.selection()
+                                    if (active && hasStrength) {
+                                        strengthExpanded = !strengthExpanded
+                                        return@clickable
+                                    }
+                                    lastCenteredKey = option.id.key
+                                    selectOption(option)
+                                    scope.launch { listState.animateScrollToItem(index) }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LookPreview(sample, option, active)
+                            Text(
+                                text = option.label,
+                                fontSize = 9.sp,
+                                fontFamily = CaptureMono,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (active) accent else Color.White.copy(alpha = 0.72f)
+                            )
+                        }
                     }
                 }
+                // Centered film-gate index needles above & below the active drum slot.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .size(width = 16.dp, height = 2.dp)
+                        .background(accent, CircleShape)
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .size(width = 16.dp, height = 2.dp)
+                        .background(accent.copy(alpha = 0.7f), CircleShape)
+                )
             }
         }
 
@@ -468,128 +608,35 @@ internal fun ObsidianLooks(
                 }
             }
         }
-        run {
-            val libraryInteraction = remember { MutableInteractionSource() }
-            val libraryPress = rememberLiquidPress(libraryInteraction)
+        if (p.lookDiscarded) {
             val undoInteraction = remember { MutableInteractionSource() }
             val undoPress = rememberLiquidPress(undoInteraction)
-            val doneInteraction = remember { MutableInteractionSource() }
-            val donePress = rememberLiquidPress(doneInteraction)
-            val strengthInteraction = remember { MutableInteractionSource() }
-            val strengthPress = rememberLiquidPress(strengthInteraction)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .liquidPressScale({ libraryPress.value })
-                            .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { libraryPress.value }, elevation = 0.dp)
-                            .clip(CircleShape)
-                            .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
-                            .testTag("looks_library")
-                            .clickable(
-                                interactionSource = libraryInteraction,
-                                indication = null,
-                                role = Role.Button
-                            ) {
-                                haptics.selection()
-                                context.startActivity(
-                                    SettingsActivity.openIntent(
-                                        context,
-                                        if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(tr("LUT library"), color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                    if (hasStrength) {
-                        Box(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .liquidPressScale({ strengthPress.value })
-                                .glass(
-                                    CircleShape,
-                                    source = null,
-                                    style = GlassStyle.Chrome,
-                                    selected = strengthExpanded,
-                                    pressProgress = { strengthPress.value },
-                                    elevation = 0.dp
-                                )
-                                .clip(CircleShape)
-                                .holdDetail("LUT Strength", "Toggle the 0–100% LUT blend strength slider.")
-                                .testTag("looks_strength_toggle")
-                                .clickable(
-                                    interactionSource = strengthInteraction,
-                                    indication = null,
-                                    role = Role.Button
-                                ) {
-                                    haptics.selection()
-                                    strengthExpanded = !strengthExpanded
-                                }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${(activeStrength * 100).roundToInt()}%",
-                                color = if (strengthExpanded) accent else Color.White.copy(alpha = 0.90f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    if (p.lookDiscarded) {
-                        Box(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .liquidPressScale({ undoPress.value })
-                                .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { undoPress.value }, elevation = 0.dp)
-                                .clip(CircleShape)
-                                .holdDetail("Undo Discard", "Restore your previous unsaved look tweaks.")
-                                .testTag("looks_undo")
-                                .clickable(
-                                    interactionSource = undoInteraction,
-                                    indication = null,
-                                    role = Role.Button
-                                ) {
-                                    haptics.selection()
-                                    select(RenderProfileSelection.UndoLookDiscard)
-                                }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(tr("Undo"), color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
                 Box(
                     modifier = Modifier
-                        .height(32.dp)
-                        .liquidPressScale({ donePress.value })
-                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { donePress.value }, elevation = 0.dp)
+                        .height(26.dp)
+                        .liquidPressScale({ undoPress.value })
+                        .background(Color(0xFF14171F), CircleShape)
+                        .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                         .clip(CircleShape)
-                        .holdDetail("Done", "Apply the selected look and close the Looks drawer.")
-                        .testTag("looks_done")
+                        .holdDetail("Undo Discard", "Restore your previous unsaved look tweaks.")
+                        .testTag("looks_undo")
                         .clickable(
-                            interactionSource = doneInteraction,
+                            interactionSource = undoInteraction,
                             indication = null,
                             role = Role.Button
-                        ) { haptics.selection(); close() }
-                        .padding(horizontal = 16.dp),
+                        ) {
+                            haptics.selection()
+                            select(RenderProfileSelection.UndoLookDiscard)
+                        }
+                        .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = tr("Done"),
-                        color = accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text(tr("Undo"), color = Color.White.copy(alpha = 0.88f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

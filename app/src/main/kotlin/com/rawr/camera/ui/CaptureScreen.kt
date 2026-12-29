@@ -38,7 +38,11 @@ fun CaptureScreen(
     onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    onIdlePowerSaveChanged: (Boolean) -> Unit = {}
+    onIdlePowerSaveChanged: (Boolean) -> Unit = {},
+    focusStackState: com.rawr.camera.macrostack.FocusStackState = com.rawr.camera.macrostack.FocusStackState.Idle,
+    onStartFocusStack: (com.rawr.camera.macrostack.FocusStackPlan) -> Unit = {},
+    onCancelFocusStack: () -> Unit = {},
+    onDismissFocusStackStatus: () -> Unit = {}
 ) {
     val haptics = rememberCaptureHaptics()
     val palette = quick.arrangement.palette()
@@ -76,6 +80,10 @@ fun CaptureScreen(
                 quick = quick,
                 onQuickEvent = onQuickEvent,
                 onIdlePowerSaveChanged = onIdlePowerSaveChanged,
+                focusStackState = focusStackState,
+                onStartFocusStack = onStartFocusStack,
+                onCancelFocusStack = onCancelFocusStack,
+                onDismissFocusStackStatus = onDismissFocusStackStatus,
                 modifier =
                     Modifier
                         .fillMaxSize()

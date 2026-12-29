@@ -1,0 +1,69 @@
+#version 450
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0, rgba16f) uniform readonly image2D scene;
+layout(binding=1, rgba16f) uniform writeonly image2D result;
+layout(binding=2, std430) readonly buffer Map { float depth[]; };
+layout(push_constant) uniform Lens {
+    ivec2 grid;
+    int orientation;
+    int shape;
+    float focus;
+    float aperture;
+    int samples;
+} lens;
+
+float distanceAt(ivec2 p, ivec2 size) {
+    vec2 uv = (vec2(p)+0.5)/vec2(size);
+    int o = lens.orientation;
+    if (o >= 5) uv = uv.yx;
+    if (o == 2 || o == 3 || o == 6 || o == 7) uv.x = 1.-uv.x;
+    if (o == 3 || o == 4 || o == 7 || o == 8) uv.y = 1.-uv.y;
+    vec2 pos = clamp(uv*vec2(lens.grid)-0.5, vec2(0), vec2(lens.grid-1));
+    ivec2 a = ivec2(pos), b = min(a+1,lens.grid-1);
+    vec2 t = fract(pos);
+    int l = a.y*lens.grid.x, h = b.y*lens.grid.x;
+    return mix(mix(depth[l+a.x],depth[l+b.x],t.x),mix(depth[h+a.x],depth[h+b.x],t.x),t.y);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy), size = imageSize(scene);
+    if (any(greaterThanEqual(p,size))) return;
+    float z = distanceAt(p,size);
+    float coc = max(abs(z-lens.focus)-0.055,0.);
+    float radius = float(max(size.x,size.y))*0.024*min(coc*1.6,1.)*1.4/lens.aperture;
+    vec4 original = imageLoad(scene,p);
+    if (radius < 0.65) { imageStore(result,p,original); return; }
+    vec2 field = (vec2(p)+0.5)/vec2(size)*2.-1.;
+    float edge = min(length(field)*0.78,1.);
+    vec2 normal = edge > 0.0001 ? normalize(field) : vec2(1,0);
+    mat2 basis = mat2(normal,vec2(-normal.y,normal.x));
+    // Stratified disk integration. Rotate per pixel to decorrelate sparse highlight samples.
+    float theta = 6.2831853*fract(52.982*fract(dot(vec2(p),vec2(.06711056,.00583715))));
+    vec3 light = vec3(0);
+    float weight = 0.;
+    int count = min(lens.samples, int(16.+radius*5.));
+    for (int i=0; i<count; ++i) {
+        float r = sqrt((float(i)+.5)/float(count));
+        float angle = theta + 2.39996323*float(i);
+        vec2 d = r*vec2(cos(angle),sin(angle));
+        if (lens.shape == 1) {
+            // Intersection of the entrance and exit pupils, narrowing off axis.
+            vec2 pupil = vec2(.47*edge,0);
+            if (max(length(d+pupil),length(d-pupil)) > 1.) continue;
+            d = basis*d;
+        } else if (lens.shape == 2) {
+            d = basis*(d*vec2(1.-.65*edge,1.+.48*edge));
+        } else if (lens.shape == 3) {
+            d *= .8660254/cos(mod(angle,1.04719755)-.52359878);
+        }
+        ivec2 q = clamp(ivec2(round(vec2(p)+radius*d)),ivec2(0),size-1);
+        float other = distanceAt(q,size);
+        // Reject the sharp layer and depth discontinuities to avoid leaking faces into sky.
+        float w = (1.-smoothstep(.065,.19,abs(other-z))) *
+                  smoothstep(.035,.09,abs(other-lens.focus));
+        light += imageLoad(scene,q).rgb*w;
+        weight += w;
+    }
+    vec3 color = weight > .01 ? light/weight : original.rgb;
+    imageStore(result,p,vec4(mix(original.rgb,color,smoothstep(.65,2.,radius)),original.a));
+}

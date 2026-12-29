@@ -274,7 +274,24 @@ enum class RawrMetering(val label: String, val nativeId: Int) {
     Matrix("Matrix", 0),
     CenterWeighted("Centre", 1),
     Average("Average", 2),
-    Highlight("Highlight", 3)
+    Highlight("Highlight", 3),
+    Ettr05("ETTR +0.5", 4),
+    Ettr10("ETTR +1.0", 5)
+}
+
+/** Focus peaking highlight color rendered by Vulkan MonitoringOverlayProcessor. */
+enum class FocusPeakingColor(val label: String, val r: Float, val g: Float, val b: Float, val argb: Long) {
+    Green("Green", 0.30f, 1.00f, 0.10f, 0xFF4DFF1AL),
+    Red("Red", 1.00f, 0.22f, 0.20f, 0xFFFF3833L),
+    Cyan("Cyan", 0.12f, 0.92f, 1.00f, 0xFF1FEBFFL),
+    White("White", 1.00f, 1.00f, 1.00f, 0xFFFFFFFFL)
+}
+
+/** Temporary preview-only magnification factor while scrubbing Manual Focus. */
+enum class MfLoupeMode(val label: String, val factor: Float) {
+    Off("Off", 1f),
+    X2("2×", 2f),
+    X4("4×", 4f)
 }
 
 /** rawr auto exposure: Auto/S/I solved in the app with Camera2 AE off. On by default. */
@@ -658,6 +675,8 @@ data class SettingsValues(
     /** Capture-screen DCP shortcut next to the lens selector. */
     /** Horizon/level overlay on the capture viewfinder. */
     val levelMeterEnabled: Boolean = false,
+    val focusPeakingColor: FocusPeakingColor = FocusPeakingColor.Green,
+    val mfLoupe: MfLoupeMode = MfLoupeMode.Off,
     // Preview-only look-stage (tonemap or film) downsample divisor, 1..4.
     // Film always runs at 2 or more. Never touches stills, video, or EXIF.
     val viewfinderDivisor: Int = 2,

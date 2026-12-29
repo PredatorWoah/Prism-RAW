@@ -189,29 +189,7 @@ internal class RendererStore private constructor(private val context: Context) {
         }
     }
     private fun inspect(job: RenderJob, library: SettingsValues): RenderJob {
-        val data = native.inspect(job).split('\n', limit = 5)
-        val w = data[0].toInt(); val h = data[1].toInt(); val rawr = data[3] == "1"
-        val provenance = data.getOrNull(4)?.takeIf { it.isNotBlank() }?.let(::JSONObject)
-        val ext = provenance?.optJSONObject("extensions")
-        val embedded = ext?.optString("com.rawrcam.processing.recipe.v1")
-        val original = job.original.ifBlank { embedded.orEmpty() }
-            .ifBlank { RendererRecipe.encode(RendererRecipe.neutral(library)) }
-        val resolved = ext?.optString("com.rawrcam.processing.resolved.v1")?.takeIf { it.isNotBlank() }?.let(::JSONObject)
-        val frame = ext?.optString("com.rawrcam.processing.frame.v1")?.takeIf { it.isNotBlank() }?.let(::JSONObject)
-        val frozen = JSONObject(original).apply {
-            put("aePostGain", resolved?.optDouble("aePostGain", 1.0) ?: 1.0)
-            resolved?.optJSONObject("tonemap")?.optJSONObject("adaptiveTone")?.let { put("adaptiveTone", it) }
-            resolved?.optJSONObject("tonemap")?.optJSONObject("localTone")?.let { put("localTone", it) }
-            put("timestampNs", frame?.optLong("timestampNs", 1_000_000_000) ?: 1_000_000_000)
-            if (frame != null) put("resolvedFrame", frame)
-            // The recipe's mode is the capture's; drafts re-encode autoKeyExposure from the editor settings.
-            optString("autoKeyExposure").takeIf { it.isNotBlank() }?.let { put("capturedAutoKeyExposure", it) }
-        }.toString().let(assets::resolve)
-        RendererRecipe.decode(frozen, library) // Validate before the editor is composed.
-        val draft = assets.resolve(RendererRecipe.startingDraft(frozen, library,
-            captured = RendererRecipe.replaysRecipe(job.capture, embedded)))
-        return job.copy(original = frozen, draft = draft, width = w, height = h, rawr = rawr,
-            orientation = data[2].toInt(), megapixels = RenderResolution.defaultMegapixels(w, h, rawr))
+        return inspectSource(job, library, native.inspect(job), assets)
     }
     suspend fun edit(job: RenderJob, library: SettingsValues): RenderJob = withContext(Dispatchers.IO) {
         lane.withLock {
@@ -272,4 +250,30 @@ internal class RendererStore private constructor(private val context: Context) {
             instance ?: RendererStore(context.applicationContext).also { instance = it }
         }
     }
+}
+
+internal fun inspectSource(job: RenderJob, library: SettingsValues, inspection: String, assets: RendererAssets): RenderJob {
+    val data = inspection.split('\n', limit = 5)
+    val w = data[0].toInt(); val h = data[1].toInt(); val rawr = data[3] == "1"
+    val provenance = data.getOrNull(4)?.takeIf { it.isNotBlank() }?.let(::JSONObject)
+    val ext = provenance?.optJSONObject("extensions")
+    val embedded = ext?.optString("com.rawrcam.processing.recipe.v1")
+    val original = job.original.ifBlank { embedded.orEmpty() }
+        .ifBlank { RendererRecipe.encode(RendererRecipe.neutral(library)) }
+    val resolved = ext?.optString("com.rawrcam.processing.resolved.v1")?.takeIf { it.isNotBlank() }?.let(::JSONObject)
+    val frame = ext?.optString("com.rawrcam.processing.frame.v1")?.takeIf { it.isNotBlank() }?.let(::JSONObject)
+    val frozen = JSONObject(original).apply {
+        put("aePostGain", resolved?.optDouble("aePostGain", 1.0) ?: 1.0)
+        resolved?.optJSONObject("tonemap")?.optJSONObject("adaptiveTone")?.let { put("adaptiveTone", it) }
+        resolved?.optJSONObject("tonemap")?.optJSONObject("localTone")?.let { put("localTone", it) }
+        put("timestampNs", frame?.optLong("timestampNs", 1_000_000_000) ?: 1_000_000_000)
+        if (frame != null) put("resolvedFrame", frame)
+        // The recipe's mode is the capture's; drafts re-encode autoKeyExposure from the editor settings.
+        optString("autoKeyExposure").takeIf { it.isNotBlank() }?.let { put("capturedAutoKeyExposure", it) }
+    }.toString().let(assets::resolve)
+    RendererRecipe.decode(frozen, library) // Validate before the editor is composed.
+    val draft = assets.resolve(RendererRecipe.startingDraft(frozen, library,
+        captured = RendererRecipe.replaysRecipe(job.capture, embedded)))
+    return job.copy(original = frozen, draft = draft, width = w, height = h, rawr = rawr,
+        orientation = data[2].toInt(), megapixels = RenderResolution.defaultMegapixels(w, h, rawr))
 }

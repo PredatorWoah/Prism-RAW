@@ -1,11 +1,14 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.model.evReadout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,13 +59,13 @@ internal fun ObsidianHudPill(
             val mm = if (isCrop) (base * digitalZoom).roundToInt() else base
             add("${mm}mm")
         }
-        if (isCrop) {
+        if (isCrop && extended) {
             add("${String.format(Locale.US, "%.1f", digitalZoom)}×")
         }
         optics.aperture?.let { add("f/%.1f".format(Locale.US, it)) }
         applied.shutter?.displayLabel?.let { add(it) }
         applied.iso?.displayLabel?.let { add("ISO $it") }
-        applied.evOrMeter?.displayLabel?.let { add(it) }
+        live.evReadout()?.let { add(it) }
         if (extended) {
             add("${live.whiteBalanceTemperatureK}K")
             live.focus.appliedFocusDiopters?.let { add(ExposureFormat.formatFocusDistance(it)) }
@@ -72,20 +76,20 @@ internal fun ObsidianHudPill(
     val label = parts.joinToString(" · ")
     val interaction = remember { MutableInteractionSource() }
     val press = rememberLiquidPress(interaction)
-    val pillShape = RoundedCornerShape(14.dp)
+    val pillShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
-            .heightIn(min = 26.dp)
+            .height(24.dp)
             .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 540f))
             .liquidPressScale({ press.value })
-            .glass(
-                pillShape,
-                source = LocalGlass.current,
-                style = GlassStyle.Clear,
-                pressProgress = { press.value },
-                dock = true,
-                elevation = 2.dp
+            .background(Color(0xFF0E1015), pillShape)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = pillShape
             )
             .clip(pillShape)
             .holdDetail(
@@ -103,7 +107,7 @@ internal fun ObsidianHudPill(
                     extended = !extended
                 }
             )
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -111,8 +115,9 @@ internal fun ObsidianHudPill(
             color = Color.White.copy(alpha = 0.96f),
             style = TextStyle(
                 fontFamily = CaptureMono,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum",
                 shadow = androidx.compose.ui.graphics.Shadow(

@@ -74,7 +74,7 @@ enum class BackupSection(val id: String, val label: String, val description: Str
             "capture_control_arrangement", "capture_control_layout", "capture_active_scopes", "capture_armed_overlays",
             "capture_grid_mode", "capture_level_meter", "capture_overlay_mode", "capture_waveform_mode",
             "capture_false_color_manual", "capture_mem_slots", "capture_show_dcp_quick_select", "capture_mode_id",
-            "false_color_preset_id", "peaking_sensitivity_id", "control_surface_style"
+            "false_color_preset_id", "peaking_sensitivity_id", "focus_peaking_color", "mf_loupe", "control_surface_style"
         )
         /** The Image pages: one set of controls for photo and for video, so the video copies sit here too. */
         private val imageKeys = setOf(

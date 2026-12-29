@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
 
 internal val SettingsContentWidth = 720.dp
 internal val SettingsSectionSpacing = 10.dp
-internal val SettingsCardShape = RoundedCornerShape(22.dp)
+internal val SettingsCardShape = RoundedCornerShape(20.dp)
 
 /**
  * Single rhythm for every settings row. Every item in a card sits on the
@@ -227,13 +227,22 @@ internal fun SettingsGroup(
         if (title != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().settingsHighlight(title).padding(start = SettingsRowHorizontalPadding)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.fillMaxWidth().settingsHighlight(title).padding(start = SettingsRowHorizontalPadding, top = 4.dp)
             ) {
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                )
                 Text(
                     tr(title).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    color = Color(0xFFF4F2EC).copy(alpha = 0.72f),
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (description != null) SettingsInfoButton(title, description)
             }
@@ -247,14 +256,13 @@ internal fun SettingsGroup(
         }
         Surface(
             shape = SettingsCardShape,
-            color = Color(0xD915161B),
+            color = Color(0xFF0E1015),
             border = BorderStroke(
-                0.65.dp,
+                1.dp,
                 Brush.verticalGradient(
                     listOf(
                         Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.09f)
+                        Color.White.copy(alpha = 0.05f)
                     )
                 )
             ),

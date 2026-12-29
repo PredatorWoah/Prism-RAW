@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "imaging/FrameLimits.h"
+#include "monitoring_overlays/config_types.h"
 #include "vulkan/ImageResources.h"
 
 namespace monitoring_overlays {
@@ -54,6 +55,7 @@ class MonitoringOverlayProcessor final {
     [[nodiscard]] bool enabled() const noexcept { return layers_.any(); }
 
     void setFocusSensitivity(float sensitivity) noexcept;
+    void setFocusColor(float r, float g, float b, float a = 1.0f) noexcept;
 
     [[nodiscard]] VkImageView rawStateView(uint32_t frameSlot) const;
     [[nodiscard]] VkImageView overlayView(uint32_t frameSlot) const;
@@ -70,6 +72,7 @@ class MonitoringOverlayProcessor final {
     uint32_t height_ = 0;
     EnabledLayers layers_{};
     float focusSensitivity_ = 0.50f;
+    monitoring_overlays::ColorRgba focusColor_{0.30f, 1.0f, 0.10f, 1.0f};
     std::unique_ptr<monitoring_overlays::MonitoringOverlays> backend_;
     std::array<rawrcam::vulkan::OwnedImage, rawrcam::imaging::kRealtimeFramesInFlight> rawState_{};
     std::array<rawrcam::vulkan::OwnedImage, rawrcam::imaging::kRealtimeFramesInFlight> overlay_{};

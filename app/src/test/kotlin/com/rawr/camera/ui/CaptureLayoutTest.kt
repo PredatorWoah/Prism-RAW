@@ -42,6 +42,7 @@ import com.rawr.camera.settings.model.RawrShutterLimit
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.model.requestedCandidateIndexFor
+import com.rawr.camera.model.capabilityFor
 import com.rawr.camera.registerComposeTestActivity
 import org.junit.After
 import org.junit.Rule
@@ -130,6 +131,9 @@ class CaptureLayoutTest {
                             is CaptureQuickEvent.SetUltraHdr -> quickState = quickState.copy(ultraHdr = event.enabled)
                             is CaptureQuickEvent.SetArrangement -> quickState = quickState.copy(arrangement = event.arrangement)
                             is CaptureQuickEvent.SetLevelMeter -> quickState = quickState.copy(levelMeterEnabled = event.enabled)
+                            is CaptureQuickEvent.SetFocusPeakingColor -> quickState = quickState.copy(focusPeakingColor = event.value)
+                            is CaptureQuickEvent.SetMfLoupe -> quickState = quickState.copy(mfLoupe = event.value)
+                            is CaptureQuickEvent.SetPreviewMagnification -> Unit
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
                             is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
                             is CaptureQuickEvent.SetHighlightCompression ->
@@ -498,6 +502,8 @@ class CaptureLayoutTest {
         val start = index()
         tap(.85f)
         assertEquals(start + 1, index())
+        val ev = controller.state.value.capabilities.capabilityFor(com.rawr.camera.model.ExposureParameter.Ev)
+        compose.onNodeWithTag("photo_ev_value").assertTextEquals(ev.candidates[index()].displayLabel)
         tap(.15f)
         assertEquals(start, index())
         tap(.5f)
@@ -1226,23 +1232,89 @@ class CaptureLayoutTest {
         compose.onNodeWithText("85mm", useUnmergedTree = true).assertIsDisplayed()
     }
 
-    @Test fun highlightChipTogglesMeteringAndShowsTooltipOnHold() {
+    @Test fun highlightChipOpensEttrStripAndShowsTooltipOnHold() {
         showCapture()
         assertEquals(RawrMetering.Matrix, quickState.rawrAe.metering)
         compose.onNodeWithTag("obsidian_hl").performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(1_300L)
         compose.onNodeWithTag("obsidian_tooltip").assertIsDisplayed()
         compose.onNodeWithTag("obsidian_hl").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(4_000L)
         compose.waitForIdle()
         assertEquals(RawrMetering.Matrix, quickState.rawrAe.metering)
 
         compose.onNodeWithTag("obsidian_hl").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("hud_strip").assertIsDisplayed()
+        compose.onNodeWithTag("hud_Highlight_1").performClick()
         compose.waitForIdle()
         assertEquals(RawrMetering.Highlight, quickState.rawrAe.metering)
 
         compose.onNodeWithTag("obsidian_hl").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("hud_Highlight_2").performClick()
+        compose.waitForIdle()
+        assertEquals(RawrMetering.Ettr05, quickState.rawrAe.metering)
+
+        compose.onNodeWithTag("obsidian_hl").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("hud_Highlight_3").performClick()
+        compose.waitForIdle()
+        assertEquals(RawrMetering.Ettr10, quickState.rawrAe.metering)
+
+        compose.onNodeWithTag("obsidian_hl").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("hud_Highlight_0").performClick()
+        compose.waitForIdle()
         assertEquals(RawrMetering.Matrix, quickState.rawrAe.metering)
+    }
+
+    @Test fun zoomPillSlidesStopsWithoutOpeningPopoutOrDialAndDoubleTapOpensDial() {
+        val proController = InMemoryCaptureScreenController(
+            CaptureFixtures.baseline().copy(
+                cameraProfileId = "vivo_x300_pro_v2514",
+                lenses = listOf(
+                    LensCapability("UW", "UW", cameraId = "4"),
+                    LensCapability("1x", "1x", cameraId = "2"),
+                    LensCapability("H1x", "H1x", cameraId = "2"),
+                    LensCapability("3.5x", "3.5x", cameraId = "3"),
+                    LensCapability("H3.5x", "H3.5x", cameraId = "3")
+                )
+            ),
+            initialSelectedLensId = "1x"
+        )
+        try {
+            compose.setContent {
+                val state by proController.state.collectAsState()
+                CaptureTheme {
+                    CaptureScreen(
+                        state, proController::dispatch,
+                        renderProfiles = activeProfiles,
+                        quick = quickState,
+                        onQuickEvent = {}
+                    )
+                }
+            }
+            compose.onNodeWithTag("zoom_stop_1").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag(CaptureTestTags.LENS_VARIANTS).assertDoesNotExist()
+            compose.onNodeWithTag("obsidian_zoom_dial").assertDoesNotExist()
+
+            compose.onNodeWithTag(CaptureTestTags.LENS_RAIL).performTouchInput {
+                swipeRight()
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("obsidian_zoom_dial").assertDoesNotExist()
+            compose.onNodeWithTag(CaptureTestTags.LENS_VARIANTS).assertDoesNotExist()
+
+            compose.onNodeWithTag("zoom_stop_1").performTouchInput {
+                doubleClick(center)
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("obsidian_zoom_dial").assertIsDisplayed()
+        } finally {
+            proController.close()
+        }
     }
 
     @Test fun looksDrawerReTapTogglesStrengthSlider() {
@@ -1283,9 +1355,11 @@ class CaptureLayoutTest {
         compose.onNodeWithTag("obsidian_monitor").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CaptureTestTags.MONITOR_PANEL).assertIsDisplayed()
-        compose.onNodeWithTag("obsidian_monitor").performClick()
+        compose.onNodeWithTag("obsidian_monitor").assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_panel")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CaptureTestTags.MONITOR_PANEL).assertDoesNotExist()
+        compose.onNodeWithTag("obsidian_monitor").assertIsDisplayed()
         compose.onNodeWithTag("obsidian_looks").assertIsDisplayed()
     }
 
@@ -1341,5 +1415,34 @@ class CaptureLayoutTest {
         tile("diag_af").performScrollTo().assertIsDisplayed()
         tile("close_diagnostics").performClick()
         compose.onNodeWithTag("obsidian_diagnostics_sheet").assertDoesNotExist()
+    }
+
+    @Test fun portraitModeShowsControlsAndDismissesBackToPhoto() {
+        showCapture()
+        compose.onNodeWithTag("obsidian_portrait").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("portrait_35").assertIsDisplayed()
+        compose.onNodeWithTag("portrait_50").assertIsDisplayed()
+        compose.onNodeWithTag("portrait_85").assertIsDisplayed()
+        compose.onNodeWithTag("portrait_aperture").assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.captureMode("Photo")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("portrait_aperture").assertDoesNotExist()
+    }
+
+    @Test fun photoDialModeCyclesEvZoomOffAndSettingsButtonVisible() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOPBAR_SETTINGS).assertIsDisplayed()
+        compose.onNodeWithTag("photo_dial_mode").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(com.rawr.camera.model.PhotoDialMode.Zoom, quickState.arrangement.photoDialMode)
+        compose.onNodeWithTag("photo_zoom_scrub").assertIsDisplayed()
+        compose.onNodeWithTag("photo_dial_mode").performClick()
+        compose.waitForIdle()
+        assertEquals(com.rawr.camera.model.PhotoDialMode.Off, quickState.arrangement.photoDialMode)
+        compose.onNodeWithTag("photo_zoom_scrub").assertDoesNotExist()
+        compose.onNodeWithTag("photo_dial_mode").performClick()
+        compose.waitForIdle()
+        assertEquals(com.rawr.camera.model.PhotoDialMode.Ev, quickState.arrangement.photoDialMode)
     }
 }

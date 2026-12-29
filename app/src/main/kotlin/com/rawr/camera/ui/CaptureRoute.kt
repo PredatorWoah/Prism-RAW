@@ -38,7 +38,11 @@ fun CaptureRoute(
     filmQuick: FilmSimQuickState? = null,
     onFilmEvent: (CaptureFilmEvent) -> Unit,
     quick: ViewfinderQuickState = ViewfinderQuickState(),
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
+    focusStackState: com.rawr.camera.macrostack.FocusStackState = com.rawr.camera.macrostack.FocusStackState.Idle,
+    onStartFocusStack: (com.rawr.camera.macrostack.FocusStackPlan) -> Unit = {},
+    onCancelFocusStack: () -> Unit = {},
+    onDismissFocusStackStatus: () -> Unit = {}
 ) {
     val controlFlow = androidx.compose.runtime.remember(controller) {
         controller.state.map { it.controlProjection().withoutLiveReadouts() }.distinctUntilChanged()
@@ -116,7 +120,11 @@ fun CaptureRoute(
         onFilmEvent = onFilmEvent,
         quick = quick,
         onQuickEvent = onQuickEvent,
-        onIdlePowerSaveChanged = controller::setIdlePowerSaveActive
+        onIdlePowerSaveChanged = controller::setIdlePowerSaveActive,
+        focusStackState = focusStackState,
+        onStartFocusStack = onStartFocusStack,
+        onCancelFocusStack = onCancelFocusStack,
+        onDismissFocusStackStatus = onDismissFocusStackStatus
     )
     }
 }

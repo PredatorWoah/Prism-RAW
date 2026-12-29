@@ -319,7 +319,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_rawr_camera_renderer_RendererNativ
 }
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id, jstring recipe, jint w, jint h,
-                                                    jint fd, jintArray crop, jint fullWidth, jint fullHeight) {
+                                                    jint fd, jintArray crop, jint fullWidth, jint fullHeight,
+                                                    jfloatArray depth, jint gridWidth, jfloat focus,
+                                                    jfloat aperture, jint shape) {
     try {
         auto s = get(id);
         if (!s->engine) {
@@ -340,6 +342,17 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
             throw std::runtime_error("Invalid render dimensions");
         auto o = options(e, recipe, w, h, w, h);
         o.overview = fd < 0 && !crop;
+        if (depth) {
+            const int n = e->GetArrayLength(depth);
+            if (gridWidth <= 0 || n <= 0 || n > 2048 * 2048 || n % gridWidth || crop ||
+                !(focus >= 0 && focus <= 1 && aperture >= 1.4f && aperture <= 16) || shape < 0 || shape > 3)
+                throw std::runtime_error("Invalid portrait settings");
+            o.portrait = {gridWidth, n / gridWidth, int(s->source.orientation), shape, focus, aperture,
+                          o.overview ? 48 : 128};
+            o.depth.resize(n);
+            e->GetFloatArrayRegion(depth, 0, n, o.depth.data());
+            if (e->ExceptionCheck()) return nullptr;
+        }
         const auto croppedPixels = uint64_t(s->source.crop[2]) * s->source.crop[3];
         const bool highResolutionSource = croppedPixels >= 180000000u && croppedPixels <= 220000000u;
         if (highResolutionSource && ((s->source.crop[0] | s->source.crop[1] | s->source.crop[2] | s->source.crop[3]) & 1u))
@@ -539,6 +552,15 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
             c.focalLengthMm = source.focalLengthMm;
             c.focalLength35mm = source.focalLength35mm;
             c.digitalZoomRatio = source.digitalZoomRatio;
+            if (depth) {
+                c.digitalZoomFactor = float(exportJson.number("portraitZoom", 1));
+                const auto num = exportJson.number("portraitAspectNum", 0);
+                const auto den = exportJson.number("portraitAspectDen", 0);
+                if (num >= 1 && num <= 239 && den >= 1 && den <= 100) {
+                    c.aspectNum = static_cast<uint32_t>(num);
+                    c.aspectDen = static_cast<uint32_t>(den);
+                }
+            }
             c.lensSpecification = source.lensSpecification;
             c.apertureValue = source.apertureValue;
             c.maxApertureValue = source.maxApertureValue;

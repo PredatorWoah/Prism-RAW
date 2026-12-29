@@ -4,7 +4,9 @@ import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.settings.model.AutoKeyExposure
 import com.rawr.camera.settings.model.CaptureSharpeningLevel
 import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.FocusPeakingColor
 import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.MfLoupeMode
 import com.rawr.camera.settings.model.RawrAeSettings
 import com.rawr.camera.settings.model.RawrMetering
 
@@ -19,6 +21,10 @@ sealed interface CaptureQuickEvent {
     data class SetUltraHdr(val enabled: Boolean) : CaptureQuickEvent
     data class SetArrangement(val arrangement: com.rawr.camera.model.ControlArrangement) : CaptureQuickEvent
     data class SetLevelMeter(val enabled: Boolean) : CaptureQuickEvent
+    data class SetFocusPeakingColor(val value: FocusPeakingColor) : CaptureQuickEvent
+    data class SetMfLoupe(val value: MfLoupeMode) : CaptureQuickEvent
+    /** Ephemeral preview-only magnification (1.0..4.0) for MF loupe; never persisted or applied to captures. */
+    data class SetPreviewMagnification(val factor: Float) : CaptureQuickEvent
     /** The MEM places were saved, renamed or deleted. */
     data class SetMemSlots(val slots: List<com.rawr.camera.mem.MemSlot?>) : CaptureQuickEvent
     data object ToggleRawrAe : CaptureQuickEvent

@@ -15,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
@@ -35,6 +37,7 @@ import androidx.compose.ui.zIndex
 import com.rawr.camera.architecture.ActivateSpotAe
 import com.rawr.camera.architecture.CancelSelfTimer
 import com.rawr.camera.architecture.CaptureDispatch
+import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.CloseFocusSelector
 import com.rawr.camera.architecture.FocusAt
 import com.rawr.camera.architecture.PickWhiteBalanceAt
@@ -85,7 +88,9 @@ internal fun CaptureViewfinder(
     onPullDown: (() -> Unit)? = null,
     onSwipeUp: (() -> Unit)? = null,
     onPinchZoom: ((Float) -> Unit)? = null,
-    onPinchEnd: (() -> Unit)? = null
+    onPinchEnd: (() -> Unit)? = null,
+    bayTop: () -> Float = { Float.POSITIVE_INFINITY },
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
 ) {
     val haptics = LocalCaptureHaptics.current
     Box(
@@ -99,10 +104,12 @@ internal fun CaptureViewfinder(
         if (!preview.nativeContent) {
             MonitoringOverlay(state.armedOverlays, state.falseColorManual, Modifier.matchParentSize())
         }
-        GridOverlay(state.grid, Modifier.matchParentSize(), clearCenter = quick.levelMeterEnabled)
+        GridOverlay(state.grid, Modifier.matchParentSize(), clearCenter = quick.levelMeterEnabled, aspect = state.photoAspect)
         if (quick.levelMeterEnabled) LevelMeterOverlay(Modifier.matchParentSize())
 
-        var viewfinderSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        val frameTop = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val limit by rememberUpdatedState(bayTop)
+    var viewfinderSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         // Focus selector swaps the bottom slot to focus controls instead of
         // overlaying them. Monitor/render/white-balance palettes remain modal.
         val focusOnly =
@@ -113,13 +120,17 @@ internal fun CaptureViewfinder(
         Box(
             Modifier
                 .matchParentSize()
-                .onSizeChanged { viewfinderSize = it }
+                .onGloballyPositioned { frameTop.floatValue = it.positionInRoot().y }
+            .onSizeChanged { viewfinderSize = it }
                 .then(
                     if (!popupOpen) {
-                        Modifier.pointerInput(state.orientation, state.exposureControl.mode, state.whiteBalancePickArmed) {
+                        Modifier.pointerInput(state.orientation, state.exposureControl.mode, state.whiteBalancePickArmed, state.photoAspect) {
+                            fun active(offset: androidx.compose.ui.geometry.Offset) =
+                                activePhotoRect(viewfinderSize.width.toFloat(), viewfinderSize.height.toFloat(), state.photoAspect)
+                                    .contains(offset) && frameTop.floatValue + offset.y < limit()
                             detectTapGestures(
                                 onTap = { offset ->
-                                    if (viewfinderSize.width > 0 && viewfinderSize.height > 0) {
+                                    if (active(offset)) {
                                         haptics.selection()
                                         val point = offset.toNormalized(viewfinderSize)
                                         dispatch(if (state.whiteBalancePickArmed) PickWhiteBalanceAt(point) else FocusAt(point))
@@ -127,7 +138,7 @@ internal fun CaptureViewfinder(
                                 },
                                 onLongPress = { offset ->
                                     if (state.exposureControl.mode == ExposureMode.Auto &&
-                                        viewfinderSize.width > 0 && viewfinderSize.height > 0
+                                        active(offset)
                                     ) {
                                         haptics.longPress()
                                         dispatch(ActivateSpotAe(offset.toNormalized(viewfinderSize)))
@@ -260,45 +271,66 @@ internal fun CaptureViewfinder(
             Box(Modifier.matchParentSize().zIndex(19f).background(Color.Black.copy(alpha = modalScrimAlpha)))
         }
         Box(controlFrameModifier.zIndex(21f)) {
-            val paletteModifier = Modifier.align(Alignment.BottomCenter)
+            val topPaletteModifier = Modifier.align(Alignment.TopCenter)
+                .padding(horizontal = 10.dp, vertical = 8.dp).widthIn(max = 380.dp).fillMaxWidth()
+            val bottomPaletteModifier = Modifier.align(Alignment.BottomCenter)
                 .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
-            val enterSpec = spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
-            val enterSlide = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.85f, stiffness = 430f)
-            val exitScaleSpec = tween<Float>(durationMillis = 250, easing = smoothOut)
-            val exitSlideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 250, easing = smoothOut)
-            val exitFade = tween<Float>(durationMillis = 170, delayMillis = 80, easing = smoothOut)
+            val enterSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 460f)
+            val enterSlide = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.80f, stiffness = 460f)
+            val exitScaleSpec = tween<Float>(durationMillis = 190, easing = smoothOut)
+            val exitSlideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 190, easing = smoothOut)
+            val exitFade = tween<Float>(durationMillis = 140, easing = smoothOut)
             AnimatedVisibility(
                 visible = state.monitorPanelOpen,
-                modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.07f, 1.05f)) +
-                    slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
-                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.07f, 1.05f)) +
-                    slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
+                modifier = topPaletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.92f, 0f)) +
+                    slideInVertically(enterSlide) { -(it * 0.35f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.92f, 0f)) +
+                    slideOutVertically(exitSlideSpec) { -(it * 0.38f).toInt() } + fadeOut(exitFade)
             ) {
-                MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, Modifier.fillMaxWidth())
+                MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, Modifier.fillMaxWidth(), quick, onQuickEvent)
             }
             AnimatedVisibility(
                 visible = state.aspectPanelOpen,
-                modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.93f, 1.05f)) +
-                    slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
-                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.93f, 1.05f)) +
-                    slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
+                modifier = topPaletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.08f, 0f)) +
+                    slideInVertically(enterSlide) { -(it * 0.35f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.08f, 0f)) +
+                    slideOutVertically(exitSlideSpec) { -(it * 0.38f).toInt() } + fadeOut(exitFade)
             ) {
                 AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, Modifier.fillMaxWidth())
             }
             AnimatedVisibility(
                 visible = state.whiteBalancePanelOpen && !state.monitorPanelOpen && !state.aspectPanelOpen,
-                modifier = paletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.16f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
+                modifier = bottomPaletteModifier,
+                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
                     slideInVertically(enterSlide) { (it * 0.42f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
-                exit = scaleOut(exitScaleSpec, targetScale = 0.14f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
+                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.75f, 1.05f)) +
                     slideOutVertically(exitSlideSpec) { (it * 0.48f).toInt() } + fadeOut(exitFade)
             ) {
                 WhiteBalancePalette(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, Modifier.fillMaxWidth())
             }
         }
-        if (state.captureFlash) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = .12f)))
+        val irisAlpha by animateFloatAsState(
+            targetValue = if (state.captureFlash) 0.90f else 0f,
+            animationSpec = tween(durationMillis = if (state.captureFlash) 65 else 190, easing = smoothOut),
+            label = "leicaIrisAlpha"
+        )
+        if (irisAlpha > 0.01f) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize().zIndex(4f)) {
+                val maxR = size.maxDimension * 0.78f
+                val innerR = maxR * (1f - irisAlpha * 0.72f).coerceAtLeast(0.18f)
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to Color(0xFF050507).copy(alpha = irisAlpha * 0.55f),
+                        (innerR / maxR).coerceIn(0.05f, 0.92f) to Color(0xFF050507).copy(alpha = irisAlpha * 0.85f),
+                        1f to Color(0xFF050507).copy(alpha = irisAlpha),
+                        center = center,
+                        radius = maxR
+                    )
+                )
+            }
+        }
         Box(controlFrameModifier.zIndex(3f)) {
             if (state.capabilities.lensUnavailable) {
                 LensUnavailableNotice(state.orientation, Modifier.align(Alignment.Center))

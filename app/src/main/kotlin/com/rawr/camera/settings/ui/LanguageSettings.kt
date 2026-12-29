@@ -40,28 +40,30 @@ internal fun LanguageSettings() {
             }
         }
     }
-    SettingsGroup(
-        title = "Language",
-        description = "Base translations are machine-made. Export the language file, fix or fill the texts and import it back; empty texts stay in English."
-    ) {
-        DropdownChoiceRow(
+    SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("Language")) {
+        SettingsGroup(
             title = "Language",
-            selected = I18n.language,
-            values = I18n.choices(context),
-            label = { I18n.displayName(context, it) },
-            onSelect = { I18n.select(context, it) }
-        )
-        SettingDivider()
-        SettingsRow(
-            title = "Import language file",
-            value = "A corrected or new translation (JSON)",
-            onClick = { importer.launchPicker(context, arrayOf("application/json", "text/plain", "application/octet-stream")) }
-        )
-        SettingDivider()
-        SettingsRow(
-            title = "Export language file",
-            value = "Every text with the current translation",
-            onClick = { exporter.launch(I18n.exportFileName()) }
-        )
+            description = "Base translations are machine-made. Export the language file, fix or fill the texts and import it back; empty texts stay in English."
+        ) {
+            DropdownChoiceRow(
+                title = "Language",
+                selected = I18n.language,
+                values = I18n.choices(context),
+                label = { I18n.displayName(context, it) },
+                onSelect = { I18n.select(context, it) }
+            )
+            SettingDivider()
+            SettingsRow(
+                title = "Import language file",
+                value = "A corrected or new translation (JSON)",
+                onClick = { importer.launchPicker(context, arrayOf("application/json", "text/plain", "application/octet-stream")) }
+            )
+            SettingDivider()
+            SettingsRow(
+                title = "Export language file",
+                value = "Every text with the current translation",
+                onClick = { exporter.launch(I18n.exportFileName()) }
+            )
+        }
     }
 }

@@ -241,7 +241,7 @@ internal object GalleryImageCache {
         return rotateBitmap(decoded, degrees)
     }
 
-    private fun exifOrientationDegrees(exif: ExifInterface): Float =
+    internal fun exifOrientationDegrees(exif: ExifInterface): Float =
         GalleryRegionTransform.exifOrientationToDegrees(
             exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
         ).toFloat()

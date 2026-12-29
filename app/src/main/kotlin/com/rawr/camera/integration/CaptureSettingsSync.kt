@@ -165,6 +165,9 @@ internal class CaptureSettingsSync(
                 }
             previewCoordinator.setFocusPeakingSensitivity(sensitivity)
         }
+        syncSetting({ it.focusPeakingColor }) { color ->
+            previewCoordinator.setFocusPeakingColor(color.r, color.g, color.b)
+        }
         syncStream(LiveTonemapState.values.filterNotNull()) { applyTonemapState(it) }
         syncStream(LiveTonemapState.agx.filterNotNull()) { if (!comparing) previewCoordinator.setAgxParameters(it) }
         firstApplies = bindings.size
@@ -206,6 +209,10 @@ internal class CaptureSettingsSync(
 
     fun updateDigitalZoom(factor: Float) {
         previewCoordinator.setPhotoDigitalZoom(factor)
+    }
+
+    fun updatePreviewMagnification(factor: Float) {
+        previewCoordinator.setPreviewMagnification(factor)
     }
 
     fun updatePreviewCrop(mode: CaptureMode, resolution: VideoResolutionMode) {

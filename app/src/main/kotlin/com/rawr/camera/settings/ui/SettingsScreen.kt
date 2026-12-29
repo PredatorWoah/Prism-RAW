@@ -5,11 +5,26 @@ import com.rawr.camera.ui.LocalObsidianTooltip
 import com.rawr.camera.ui.ObsidianTooltipBanner
 import com.rawr.camera.ui.ObsidianTooltipState
 import com.rawr.camera.ui.holdDetail
-import com.rawr.camera.ui.obsidianBackdrop
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
@@ -21,7 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,9 +109,12 @@ fun SettingsScreen(
     onRequestSaveNotificationPermission: () -> Unit = {}
 ) {
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    var bank by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+
     val navigateUp = {
         if (state.presentation.destination == SettingsDestination.Home) {
-            onExitSettings()
+            if (searchQuery.isNotEmpty()) searchQuery = "" else onExitSettings()
         } else {
             dispatch.invoke(NavigateBack)
         }
@@ -111,7 +132,11 @@ fun SettingsScreen(
     val scrollMemory = remember { SettingsScrollMemory() }
     val highlight = remember { SettingsHighlight() }
     val tooltipState = remember { ObsidianTooltipState() }
-    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val entrance = remember { Animatable(0.96f) }
+    LaunchedEffect(Unit) {
+        entrance.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 460f))
+    }
+    val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     CompositionLocalProvider(
         LocalSettingsBackdrop provides backdrop,
@@ -121,54 +146,86 @@ fun SettingsScreen(
         LocalSettingsHighlight provides highlight,
         LocalObsidianTooltip provides tooltipState
     ) {
-        Box(modifier = modifier.fillMaxSize().obsidianBackdrop()) {
-            Box(
-                Modifier
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color(0xFF08090B))
+                .graphicsLayer {
+                    scaleX = entrance.value
+                    scaleY = entrance.value
+                    alpha = ((entrance.value - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                }
+        ) {
+            AnimatedContent(
+                targetState = state.presentation.destination,
+                contentKey = ::settingsDestinationKey,
+                transitionSpec = {
+                    val isHome = targetState == SettingsDestination.Home
+                    val enter = (if (isHome) {
+                        slideInHorizontally(tween(210, easing = smoothOut)) { -it / 10 } +
+                            scaleIn(spring(0.88f, 480f), initialScale = 0.97f)
+                    } else {
+                        slideInHorizontally(tween(220, easing = smoothOut)) { it / 8 } +
+                            scaleIn(spring(0.86f, 460f), initialScale = 0.96f)
+                    }) + fadeIn(tween(170, easing = smoothOut))
+                    val exit = (if (isHome) {
+                        slideOutHorizontally(tween(170, easing = smoothOut)) { it / 10 }
+                    } else {
+                        slideOutHorizontally(tween(160, easing = smoothOut)) { -it / 10 }
+                    }) + fadeOut(tween(130, easing = smoothOut)) + scaleOut(tween(150), targetScale = 0.97f)
+                    enter togetherWith exit
+                },
+                label = "settingsDestMorph",
+                modifier = Modifier
                     .fillMaxSize()
-                    .recordSettingsBackdrop(backdrop)
                     .padding(bottom = navBottom)
-                    .testTag(settingsDestinationKey(state.presentation.destination)),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                when (val destination = state.presentation.destination) {
-                    SettingsDestination.Home -> {
-                        SettingsHome(
-                            state,
-                            dispatch,
-                            searchQuery,
-                            state.values.lookEngineEnabled && state.values.isLookModified()
-                        ) { searchQuery = it }
-                    }
+            ) { destination ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .testTag(settingsDestinationKey(destination)),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    when (destination) {
+                        SettingsDestination.Home -> {
+                            SettingsHome(
+                                state,
+                                dispatch,
+                                searchQuery,
+                                bank, { bank = it }, state.values.lookEngineEnabled && state.values.isLookModified()
+                            ) { searchQuery = it }
+                        }
 
-                    is SettingsDestination.Section -> {
-                        SettingsSectionContent(
-                            state,
-                            destination.section,
-                            dispatch,
-                            onImportLut,
-                            onImportGpuDriver,
-                            onPickSaveDirectory,
-                            onExportDiagnosticsBundle,
-                            onExportBackup,
-                            onImportBackup,
-                            onRequestSaveNotificationPermission
-                        )
-                    }
+                        is SettingsDestination.Section -> {
+                            SettingsSectionContent(
+                                state,
+                                destination.section,
+                                dispatch,
+                                onImportLut,
+                                onImportGpuDriver,
+                                onPickSaveDirectory,
+                                onExportDiagnosticsBundle,
+                                onExportBackup,
+                                onImportBackup,
+                                onRequestSaveNotificationPermission
+                            )
+                        }
 
-                    is SettingsDestination.ChoiceSelector -> {
-                        ChoiceSelectorScreen(state, destination.kind, dispatch)
-                    }
+                        is SettingsDestination.ChoiceSelector -> {
+                            ChoiceSelectorScreen(state, destination.kind, dispatch)
+                        }
 
-                    is SettingsDestination.FilmSimSubPage -> {
-                        FilmSimSubPageScreen(state, destination.section, dispatch)
-                    }
+                        is SettingsDestination.FilmSimSubPage -> {
+                            FilmSimSubPageScreen(state, destination.section, dispatch)
+                        }
 
-                    is SettingsDestination.FilmSimDetailPage -> {
-                        FilmSimDetailScreen(state, destination.detail, dispatch)
-                    }
+                        is SettingsDestination.FilmSimDetailPage -> {
+                            FilmSimDetailScreen(state, destination.detail, dispatch)
+                        }
 
-                    is SettingsDestination.LensEditor -> {
-                        LensEditorScreen(state, destination.lensName, dispatch)
+                        is SettingsDestination.LensEditor -> {
+                            LensEditorScreen(state, destination.lensName, dispatch)
+                        }
                     }
                 }
             }
@@ -182,8 +239,8 @@ fun SettingsScreen(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xE60A0A0D),
-                                    Color(0xB308080A),
+                                    Color(0xF508090B),
+                                    Color(0xD908090B),
                                     Color.Transparent
                                 )
                             )
@@ -196,16 +253,14 @@ fun SettingsScreen(
                 ) {
                     SettingsGlassIconButton(
                         onClick = {
-                            // Let the lens editor's BackHandler protect its unsaved draft,
-                            // just as it does for the system back gesture.
                             if (state.presentation.destination is SettingsDestination.LensEditor && backDispatcher != null) {
                                 backDispatcher.onBackPressed()
                             } else {
                                 navigateUp()
                             }
                         },
-                        size = 42.dp,
-                        useBackdrop = true,
+                        size = 40.dp,
+                        useBackdrop = false,
                         modifier = Modifier
                             .holdDetail("Back", "Return to the previous settings page or live camera viewfinder.")
                             .testTag(SettingsTestTags.TOPBAR_BACK)
@@ -213,28 +268,46 @@ fun SettingsScreen(
                         androidx.compose.material3.Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(20.dp)
+                            tint = Color(0xFFF4F2EC),
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .settingsBackdropGlass(
-                                shape = CircleShape,
-                                tint = Color(0x9E16171C),
-                                blurRadius = 18.dp
-                            )
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = tr(destinationTitle(state.presentation.destination)),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val current = (state.presentation.destination as? SettingsDestination.Section)?.section
+                    val parent = banks.firstOrNull { current in it.sections }
+                    Column(Modifier.weight(1f)) {
+                        val prefix = parent?.title ?: if (state.presentation.destination == SettingsDestination.Home)
+                            "Prism RAW" else null
+                        prefix?.let {
+                            Text(tr(it).uppercase(), color = com.rawr.camera.ui.LocalPalette.current.accent,
+                                fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 1.5.sp, maxLines = 1)
+                        }
+                        Text(tr(destinationTitle(state.presentation.destination)), color = Color(0xfff5f5f7),
+                            fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (parent != null && current != null) {
+                        var expanded by remember(current) { androidx.compose.runtime.mutableStateOf(false) }
+                        Box {
+                            SettingsGlassIconButton(onClick = { expanded = true }, size = 40.dp, useBackdrop = false,
+                                modifier = Modifier.testTag("settings_jump")) {
+                                androidx.compose.material3.Icon(Icons.Rounded.ArrowDropDown, tr("Switch section"),
+                                    tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                            androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+                                containerColor = Color(0xff15171d), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                                parent.sections.forEach { target ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        modifier = Modifier.testTag("jump_${target.name}"),
+                                        text = { Text(tr(target.title), color = if (target == current)
+                                            com.rawr.camera.ui.LocalPalette.current.accent else Color.White) },
+                                        onClick = {
+                                            expanded = false
+                                            if (target != current) dispatch.invoke(OpenSection(target))
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -272,77 +345,147 @@ private fun destinationTitle(destination: SettingsDestination): String = when (d
 
 @Composable
 private fun SettingsHome(
-    state: SettingsUiState, dispatch: SettingsDispatch, searchQuery: String, lookUnsaved: Boolean, onSearchQueryChange: (String) -> Unit
+    state: SettingsUiState, dispatch: SettingsDispatch, searchQuery: String, bank: Int, selectBank: (Int) -> Unit, lookUnsaved: Boolean, onSearchQueryChange: (String) -> Unit
 ) {
-    val groups = listOf(
-        "Camera" to listOf(
-            SettingsHomeEntry(SettingsSection.Capture, Icons.Rounded.CameraAlt),
-            SettingsHomeEntry(SettingsSection.Lens, Icons.Rounded.Tune),
-            SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart)
-        ),
-        "Color" to listOf(
-            SettingsHomeEntry(SettingsSection.Image, Icons.Rounded.Image),
-            SettingsHomeEntry(SettingsSection.ImageTone, Icons.Rounded.Tune),
-            SettingsHomeEntry(SettingsSection.Looks, Icons.Rounded.Image)
-        ),
-        "Output" to listOf(
-            SettingsHomeEntry(SettingsSection.Dng, Icons.Rounded.Description),
-            SettingsHomeEntry(SettingsSection.Jpeg, Icons.Rounded.Image),
-            SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder)
-        ),
-        "Advanced" to listOf(
-            SettingsHomeEntry(SettingsSection.Backup, Icons.Rounded.Download),
-            SettingsHomeEntry(SettingsSection.Experimental, Icons.Rounded.Science),
-            SettingsHomeEntry(SettingsSection.Language, Icons.Rounded.Language),
-            SettingsHomeEntry(SettingsSection.Debug, Icons.Rounded.BugReport),
-            SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info)
-        )
-    )
-    val topBarInset = LocalSettingsTopBarInset.current
-    Column(Modifier.fillMaxSize().padding(top = topBarInset).imePadding()) {
-        Box(Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.CenterHorizontally)
-            .padding(horizontal = 16.dp, vertical = 6.dp)) {
+    val inset = LocalSettingsTopBarInset.current
+    val scroll = LocalSettingsScrollSession.current
+    Column(Modifier.fillMaxSize().padding(top = inset).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = SettingsContentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             SettingsSearchField(searchQuery, onSearchQueryChange)
         }
         CompositionLocalProvider(LocalSettingsTopBarInset provides 0.dp) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (searchQuery.isNotBlank()) {
                 SettingsSearchResults(searchQuery, dispatch)
             } else {
-                SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
-                    QuickTiles(state, dispatch)
-                    groups.forEach { (heading, items) ->
-                        SettingsGroup(heading) {
-                            items.forEachIndexed { index, entry ->
-                                SettingsRow(
-                                    title = if (entry.section == SettingsSection.ImageTone) "LUT library" else entry.section.title,
-                                    value = when (entry.section) {
-                                        SettingsSection.ImageTone -> state.values.activeProfileLabel()
-                                        SettingsSection.Lens -> state.values.lastLensId
-                                        SettingsSection.Capture -> when {
-                                            state.values.dngEnabled && state.values.jpegEnabled -> "RAW + JPG"
-                                            state.values.dngEnabled -> "RAW"
-                                            else -> "JPG"
+                BankSelector(bank, selectBank)
+                androidx.compose.runtime.key(bank) {
+                    CompositionLocalProvider(LocalSettingsScrollSession provides scroll?.let {
+                        SettingsScrollSession("bank:$bank", it.memory)
+                    }) {
+                        SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
+                            if (bank == 0) QuickTiles(state, dispatch)
+                            val entries = banks[bank].sections
+                            val columns = if (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width /
+                                androidx.compose.ui.platform.LocalDensity.current.density >= 640) 3 else 2
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                entries.chunked(columns).forEach { row ->
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        row.forEach { section ->
+                                            InstrumentKey(section, state.values, lookUnsaved, Modifier.weight(1f).fillMaxHeight()) {
+                                                dispatch.invoke(OpenSection(section))
+                                            }
                                         }
-                                        else -> null
-                                    },
-                                    leadingIcon = entry.icon,
-                                    testTag = SettingsTestTags.homeEntry(entry.section.name),
-                                    trailing = if (entry.section == SettingsSection.Image && lookUnsaved) ({ UnsavedMarker() }) else null,
-                                    onClick = { dispatch.invoke(OpenSection(entry.section)) }
-                                )
-                                if (index != items.lastIndex) SettingDivider()
+                                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private data class Bank(val title: String, val sections: List<SettingsSection>)
+
+private val banks = listOf(
+    Bank("Camera", listOf(SettingsSection.Capture, SettingsSection.Lens, SettingsSection.DisplayControls,
+        SettingsSection.Exposure, SettingsSection.Multiframe, SettingsSection.Monitoring,
+        SettingsSection.ControlStyle, SettingsSection.Ois)),
+    Bank("Color", listOf(SettingsSection.Image, SettingsSection.ImageTone, SettingsSection.Looks,
+        SettingsSection.FilmSim, SettingsSection.DynamicRange, SettingsSection.Demosaic,
+        SettingsSection.Denoise, SettingsSection.HighlightReconstruction, SettingsSection.Defringe,
+        SettingsSection.LensShading, SettingsSection.Distortion)),
+    Bank("Files", listOf(SettingsSection.Jpeg, SettingsSection.Dng, SettingsSection.Storage, SettingsSection.Backup)),
+    Bank("System", listOf(SettingsSection.Language, SettingsSection.Experimental, SettingsSection.Debug,
+        SettingsSection.About))
+)
+
+@Composable
+private fun BankSelector(bank: Int, selectBank: (Int) -> Unit) {
+    val accent = com.rawr.camera.ui.LocalPalette.current.accent
+    Row(Modifier.widthIn(max = SettingsContentWidth).fillMaxWidth().padding(horizontal = 16.dp)
+        .selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+        banks.forEachIndexed { index, item ->
+            val active = bank == index
+            val ink by androidx.compose.animation.animateColorAsState(
+                if (active) accent else Color(0xffa6a9af), tween(140), label = "Bank selector")
+            Column(Modifier.weight(1f).testTag("settings_bank_$index")
+                .selectable(selected = active, role = androidx.compose.ui.semantics.Role.Tab) { selectBank(index) }
+                .heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                    Text(tr(item.title), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = ink)
+                }
+                Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) ink else Color(0xff24272b)))
+            }
         }
     }
 }
 
-private data class SettingsHomeEntry(val section: SettingsSection, val icon: ImageVector)
+@Composable
+private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified: Boolean,
+                          modifier: Modifier, open: () -> Unit) {
+    val accent = com.rawr.camera.ui.LocalPalette.current.accent
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
+    val caption = when (section) {
+        SettingsSection.Capture -> if (v.dngEnabled) (if (v.jpegEnabled) "RAW + JPG" else "RAW") else "JPG"
+        SettingsSection.Lens -> v.lastLensId ?: "Optics"
+        SettingsSection.Image -> v.activeProfileLabel()
+        SettingsSection.ImageTone -> "LUT library"
+        SettingsSection.FilmSim -> if (v.filmSimEnabled) "On" else "Off"
+        SettingsSection.Looks -> if (modified) "Modified" else "Presets"
+        SettingsSection.Demosaic -> v.demosaicAlgorithm.name
+        SettingsSection.Dng -> v.dngCompressionId.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        SettingsSection.Jpeg -> "Q ${v.imageTone.jpegQuality.toInt()}" + if (v.ultraHdrEnabled) " · Ultra HDR" else ""
+        SettingsSection.Multiframe -> if (v.experimentalMultiframeEnabled) v.multiframeTuning.mergeAlgorithm.label else "Off"
+        SettingsSection.Exposure -> if (v.rawrAe.enabled) "Prism RAW" else "Device"
+        SettingsSection.DisplayControls -> "Dial & layout"
+        SettingsSection.Monitoring -> "Scopes & alerts"
+        SettingsSection.ControlStyle -> "Appearance"
+        SettingsSection.Ois -> if (v.oisEnabledPreference) "On" else "Off"
+        SettingsSection.Storage -> "Save location"
+        SettingsSection.Backup -> "Import & export"
+        SettingsSection.Language -> "App language"
+        SettingsSection.Debug -> "Diagnostics"
+        SettingsSection.Experimental -> "Advanced tools"
+        SettingsSection.About -> "Prism RAW"
+        SettingsSection.DynamicRange -> "Light & tone"
+        SettingsSection.Denoise -> "Texture"
+        SettingsSection.HighlightReconstruction -> "Clipping"
+        SettingsSection.Defringe -> "Color edges"
+        SettingsSection.LensShading -> "Falloff"
+        SettingsSection.Distortion -> "Geometry"
+        else -> section.title
+    }
+    val icon = when (section) {
+        SettingsSection.Capture -> Icons.Rounded.CameraAlt
+        SettingsSection.DisplayControls, SettingsSection.Monitoring -> Icons.Rounded.MonitorHeart
+        SettingsSection.Dng -> Icons.Rounded.Description
+        SettingsSection.Storage -> Icons.Rounded.Folder
+        SettingsSection.Backup -> Icons.Rounded.Download
+        SettingsSection.Language -> Icons.Rounded.Language
+        SettingsSection.Experimental -> Icons.Rounded.Science
+        SettingsSection.Debug -> Icons.Rounded.BugReport
+        SettingsSection.About -> Icons.Rounded.Info
+        SettingsSection.Lens, SettingsSection.Exposure, SettingsSection.ImageTone, SettingsSection.ControlStyle -> Icons.Rounded.Tune
+        else -> Icons.Rounded.Image
+    }
+    Column(modifier.clip(shape).background(Brush.verticalGradient(listOf(Color(0xff1c1f26), Color(0xff101216))))
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0xff3b3e43), Color(0xff202126))), shape)
+        .testTag(SettingsTestTags.homeEntry(section.name)).clickable(onClick = open)
+        .heightIn(min = 101.dp).padding(horizontal = 13.dp, vertical = 11.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+            androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color(0xff969ba4),
+                modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = 180f })
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(tr(section.title), color = Color(0xfff5f5f7), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+        Spacer(Modifier.height(3.dp))
+        Text(tr(caption), color = Color(0xffb5b7bf), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 @Composable
 private fun ResetConfirmation(target: ResetTarget, dispatch: SettingsDispatch) {

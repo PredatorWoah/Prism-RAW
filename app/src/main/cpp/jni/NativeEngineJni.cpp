@@ -215,6 +215,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     gPhotoDigitalZoom.store(clamped, std::memory_order_relaxed);
     rawrcam::session::setPhotoDigitalZoom(handle(h), clamped);
 }
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setPreviewMagnification(
+    JNIEnv*, jobject, jlong h, jfloat factor) {
+    const float clamped = (std::isfinite(factor) && factor > 1.001f) ? std::min(factor, 4.0f) : 1.0f;
+    rawrcam::session::setPreviewMagnification(handle(h), clamped);
+}
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setPhotoDisplayP3(
     JNIEnv*, jobject, jboolean enabled) {
     gPhotoDisplayP3.store(enabled == JNI_TRUE, std::memory_order_relaxed);
@@ -547,6 +552,10 @@ Java_com_rawr_camera_integration_NativePreviewEngine_setCpuRawCopyProbeFrames(JN
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setMonitoringOverlay(
     JNIEnv*, jobject, jlong h, jint mode, jfloat sensitivity) {
     rawrcam::session::setMonitoringOverlay(handle(h), static_cast<uint32_t>(std::max(mode, 0)), sensitivity);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setFocusPeakingColor(
+    JNIEnv*, jobject, jlong h, jfloat r, jfloat g, jfloat b) {
+    rawrcam::session::setFocusPeakingColor(handle(h), r, g, b);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setScopePresentationState(
     JNIEnv* env, jobject, jlong h, jintArray types, jintArray modes, jintArray rotations, jfloatArray rects) {

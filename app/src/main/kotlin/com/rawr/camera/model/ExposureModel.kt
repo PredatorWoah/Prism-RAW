@@ -21,6 +21,15 @@ fun CaptureUiState.requestedCandidateIdFor(parameter: ExposureParameter): String
     ExposureParameter.Ev -> exposureControl.requestedEvId
 }
 
+// Manual exposure displays the meter. In AE modes the EV control owns the readout.
+internal fun CaptureUiState.evReadout(): String? {
+    if (exposureControl.mode != ExposureMode.Manual) {
+        val request = exposureControl.requestedEvId
+        capabilities.ev.candidates.firstOrNull { it.id == request }?.let { return it.displayLabel }
+    }
+    return exposureApplied.evOrMeter?.displayLabel
+}
+
 fun CaptureUiState.requestedCandidateIndexFor(parameter: ExposureParameter): Int {
     val capability = capabilities.capabilityFor(parameter)
     val index = capability.indexOf(requestedCandidateIdFor(parameter))

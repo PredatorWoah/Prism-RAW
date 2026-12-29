@@ -86,5 +86,11 @@ internal fun reduceCaptureSettings(
     is SetLevelMeter -> {
         state.withValues(state.values.copy(levelMeterEnabled = action.enabled))
     }
+    is SetFocusPeakingColor -> {
+        state.withValues(state.values.copy(focusPeakingColor = action.value))
+    }
+    is SetMfLoupe -> {
+        state.withValues(state.values.copy(mfLoupe = action.value))
+    }
     else -> error("Unsupported capture settings action: $action")
 }

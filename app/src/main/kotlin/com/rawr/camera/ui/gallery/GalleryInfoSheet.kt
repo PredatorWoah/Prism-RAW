@@ -68,7 +68,8 @@ internal fun GalleryInfoSheet(
     hasDng: Boolean,
     onOpenRextone: () -> Unit,
     onEdit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFrameExport: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val accent = CaptureColors.Accent
@@ -305,6 +306,7 @@ internal fun GalleryInfoSheet(
                 SheetShortcut("Rextone Lab", Icons.Rounded.Edit, true, Modifier.weight(1f), onOpenRextone)
             }
             SheetShortcut("Edit Photo", Icons.Rounded.Edit, !hasDng, Modifier.weight(1f), onEdit)
+            SheetShortcut("Frame", Icons.Rounded.Edit, false, Modifier.weight(1f), onFrameExport)
         }
         Spacer(Modifier.height(14.dp))
     }

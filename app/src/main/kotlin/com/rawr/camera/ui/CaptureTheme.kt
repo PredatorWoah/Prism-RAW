@@ -33,8 +33,8 @@ fun CaptureTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme =
             darkColorScheme(
-                background = CaptureColors.Background,
-                surface = CaptureColors.Surface,
+                background = Color(0xFF08090B),
+                surface = Color(0xFF0E1015),
                 primary = CaptureColors.Accent,
                 onPrimary = Color.Black,
                 onSecondary = Color.Black,
@@ -44,27 +44,17 @@ fun CaptureTheme(content: @Composable () -> Unit) {
                 onPrimaryContainer = CaptureColors.Accent,
                 secondaryContainer = secondaryContainer,
                 onSecondaryContainer = onSecondaryContainer,
-                surfaceVariant = Color(0xFF242426),
+                surfaceVariant = Color(0xFF181C25),
                 onSurfaceVariant = Color(0xFFCECDD1),
-                surfaceContainerHigh = Color(0xFF242426),
-                surfaceContainerHighest = Color(0xFF2C2C2E),
-                outline = Color(0xFF858587),
+                surfaceContainerHigh = Color(0xFF181C25),
+                surfaceContainerHighest = Color(0xFF202530),
+                outline = Color(0xFF7D8291),
                 secondary = CaptureColors.AccentSoft,
-                surfaceContainerLow =
-                    androidx.compose.ui.graphics
-                        .Color(0xFF161618),
-                surfaceContainer =
-                    androidx.compose.ui.graphics
-                        .Color(0xFF1C1C1E),
-                outlineVariant =
-                    androidx.compose.ui.graphics
-                        .Color(0xFF38383A),
-                onBackground =
-                    androidx.compose.ui.graphics
-                        .Color(0xFFF4F4F4),
-                onSurface =
-                    androidx.compose.ui.graphics
-                        .Color(0xFFF4F4F4)
+                surfaceContainerLow = Color(0xFF0C0E13),
+                surfaceContainer = Color(0xFF12151C),
+                outlineVariant = Color(0xFF282D3A),
+                onBackground = Color(0xFFF4F2EC),
+                onSurface = Color(0xFFF4F2EC)
             ),
         shapes = androidx.compose.material3.Shapes(
             small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),

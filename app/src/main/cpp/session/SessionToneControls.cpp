@@ -81,6 +81,10 @@ void SessionEngine::setMonitoringOverlay(uint32_t mode, float focusSensitivity) 
     std::lock_guard<std::mutex> lock(mu_);
     monitoringCoordinator_.setOverlay(mode, focusSensitivity);
 }
+void SessionEngine::setFocusPeakingColor(float r, float g, float b) {
+    std::lock_guard<std::mutex> lock(mu_);
+    monitoringCoordinator_.setFocusPeakingColor(r, g, b);
+}
 void SessionEngine::setScopePresentationState(const rawrcam::monitoring::ScopePresentationState& state) {
     std::lock_guard<std::mutex> lock(mu_);
     monitoringCoordinator_.setScopePresentationState(state);

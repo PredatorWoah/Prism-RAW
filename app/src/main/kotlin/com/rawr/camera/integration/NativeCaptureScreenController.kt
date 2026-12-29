@@ -545,7 +545,8 @@ class NativeCaptureScreenController(
     }
 
     private fun submitStill(token: Any) {
-        val format = CaptureOutputFormat.from(state.value.dngEnabled, state.value.jpegEnabled,
+        val format = if (state.value.portraitAperture != null) CaptureOutputFormat.Dng
+            else CaptureOutputFormat.from(state.value.dngEnabled, state.value.jpegEnabled,
                                               state.value.capabilities.dngOnly)
         // Hold starts at the press; the capture serial hands ownership to native when submission begins.
         if (state.value.fullSizeCapture || state.value.night != null) update { it.copy(bracketHoldPresses = it.bracketHoldPresses + 1, fullSizePressSerial = it.fullSizeCaptureSerial) }

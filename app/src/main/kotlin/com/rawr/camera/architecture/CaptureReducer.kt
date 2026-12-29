@@ -5,7 +5,11 @@ import com.rawr.camera.model.*
 /** Pure reducer for presentation-only capture-screen state. */
 object CaptureReducer {
     fun reduce(state: CaptureUiState, action: PresentationCaptureAction): CaptureUiState = when (action) {
-        is SetNightMode -> state.nightMode(action.enabled)
+        is SetPortrait -> if (state.night != null || state.bracketHoldActive || state.selfTimerRemainingMs != null ||
+            state.longExposure.active || state.captureMode != CaptureMode.Photo ||
+            (action.aperture != null && action.aperture !in apertures)) state
+            else state.copy(portraitAperture = action.aperture)
+        is SetNightMode -> state.nightMode(action.enabled).let { if (it.night != null) it.copy(portraitAperture = null) else it }
         is NightStabilityChanged -> if (state.night == null || state.nightHolding) state
             else state.copy(night = state.night.copy(braced = action.braced))
         is RestoreCapturePreferences -> {

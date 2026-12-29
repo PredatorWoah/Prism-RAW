@@ -15,9 +15,11 @@ class RenderProfileSelectionTest {
 
     @Test fun catalogsAndSelectionsAreIndependent() {
         val photo = defaults.withRenderProfile(builtIn(ColorRenderProfile.SRgb))
-        assertEquals(listOf("PRISM NTRL", "AgX PRISM", "AgX", "AgX Punchy", "AgX Sigmoid", "AgX Smooth", "sRGB"), photo.toRenderProfileQuickState().options.map { it.label })
+        val expectedBuiltIns = listOf("PRISM NTRL") + BuiltInLooks.all.drop(1).map { it.name } +
+            listOf("AgX PRISM", "AgX", "AgX Punchy", "AgX Sigmoid", "AgX Smooth")
+        assertEquals(expectedBuiltIns + "sRGB", photo.toRenderProfileQuickState().options.map { it.label })
         val video = photo.copy(captureModeId = "video").withRenderProfile(builtIn(ColorRenderProfile.Rec709))
-        assertEquals(listOf("PRISM NTRL", "AgX PRISM", "AgX", "AgX Punchy", "AgX Sigmoid", "AgX Smooth", "Rec.709"), video.toRenderProfileQuickState().options.map { it.label })
+        assertEquals(expectedBuiltIns + "Rec.709", video.toRenderProfileQuickState().options.map { it.label })
         assertEquals(ColorRenderProfile.SRgb, video.copy(captureModeId = "photo").regularRenderProfile())
         assertEquals(video, video.withRenderProfile(builtIn(ColorRenderProfile.SRgb)))
         assertEquals(photo, photo.withRenderProfile(builtIn(ColorRenderProfile.Rec709)))

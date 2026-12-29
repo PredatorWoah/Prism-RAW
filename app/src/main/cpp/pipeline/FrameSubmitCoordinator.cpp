@@ -811,7 +811,9 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
     recordInput.distortionCorrectionEnabled = distortionCorrectionEnabled_.load(std::memory_order_relaxed);
     recordInput.videoCropOutWidth = videoCropOutWidth_.load(std::memory_order_relaxed);
     recordInput.videoCropOutHeight = videoCropOutHeight_.load(std::memory_order_relaxed);
-    recordInput.photoDigitalZoom = photoDigitalZoom_.load(std::memory_order_relaxed);
+    recordInput.photoDigitalZoom = std::clamp(
+        photoDigitalZoom_.load(std::memory_order_relaxed) * previewMagnification_.load(std::memory_order_relaxed),
+        1.0f, 20.0f);
     recordInput.videoHighFps = videoHighFps_.load(std::memory_order_relaxed);
     recordInput.filmEnabled = filmSimEnabled_;
     recordInput.filmLook = filmLook_;

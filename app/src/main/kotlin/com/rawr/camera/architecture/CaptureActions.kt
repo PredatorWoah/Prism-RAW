@@ -3,6 +3,7 @@ package com.rawr.camera.architecture
 import com.rawr.camera.model.*
 import kotlin.math.roundToInt
 
+data class SetPortrait(val aperture: Float?) : PresentationCaptureAction
 data class SetNightMode(val enabled: Boolean) : PresentationCaptureAction
 data class NightStabilityChanged(val braced: Boolean) : PresentationCaptureAction
 

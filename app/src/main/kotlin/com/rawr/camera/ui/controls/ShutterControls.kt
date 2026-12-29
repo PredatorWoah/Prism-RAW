@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -130,7 +131,7 @@ internal fun Shutter(
     longExposure: LongExposureUiState = LongExposureUiState()
 ) {
     val haptics = LocalCaptureHaptics.current
-    val visualDiameter = ShutterDiameter
+    val visualDiameter = 68.dp
     // The ring runs from the press over queue + exposure + readout: the HAL
     // can report capture start a full exposure late, so waiting for it would
     // show a spinner through the whole exposure and flash the ring.
@@ -147,25 +148,16 @@ internal fun Shutter(
         }
     }
     var pressed by remember { mutableStateOf(false) }
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) .94f else 1f,
-        animationSpec = tween(durationMillis = 90),
-        label = "shutterPressScale"
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = if (pressed) tween(durationMillis = 60) else spring(dampingRatio = 0.68f, stiffness = 680f),
+        label = "shutterPressProgress"
     )
-    val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed) .6f else 1f,
-        animationSpec = tween(durationMillis = 90),
-        label = "shutterPressAlpha"
-    )
+    val coreScale = 1f - 0.085f * pressProgress
     Box(
         modifier
             .size(ShutterTouchSize)
             .testTag(CaptureTestTags.SHUTTER)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-                alpha = pressAlpha
-            }
             .semantics {
                 role = Role.Button
                 contentDescription = if (countingDown) "Cancel self timer" else "Shutter"
@@ -188,9 +180,16 @@ internal fun Shutter(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
-            ShutterRingGlyph(visualDiameter)
-            ShutterFaceGlyph(visualDiameter - 12.dp, ShutterFace)
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
+                ShutterRingGlyph(visualDiameter, pressProgress = pressProgress)
+                Box(Modifier.graphicsLayer {
+                    scaleX = coreScale
+                    scaleY = coreScale
+                }) {
+                    ShutterFaceGlyph(50.dp, ShutterFace, centerDot = Color(0xFFE53935), pressProgress = pressProgress)
+                }
+            }
         }
         if (exposing) {
             // Pending sensor start and very short waits (full-size switch at the
@@ -258,7 +257,7 @@ internal fun Thumbnail(
                 }
             }
     }
-    val corner = UtilityCorner
+    val corner = 8.dp
     val shape = RoundedCornerShape(corner)
     // Layout-stable loader: the outer Box is always exactly Thumbnail size.
     // Processing/failed states only change border drawing + semantics, never
@@ -289,8 +288,8 @@ internal fun Thumbnail(
                 hasFailed -> CaptureColors.Danger
                 isSaved -> CaptureColors.Success
                 isProcessing -> CaptureColors.Line.copy(alpha = .35f)
-                imageUri != null -> CaptureColors.Line
-                else -> Color.Transparent
+                imageUri != null -> Color.White.copy(alpha = .24f)
+                else -> Color.White.copy(alpha = .14f)
             },
         animationSpec = tween<Color>(durationMillis = 250),
         label = "thumbnailBorderColor"

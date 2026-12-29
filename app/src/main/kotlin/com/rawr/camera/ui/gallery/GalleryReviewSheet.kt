@@ -26,6 +26,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -62,13 +65,12 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -168,6 +170,8 @@ internal fun GalleryReviewSheet(
     var holdCompareAlt by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
     var moreOpen by remember { mutableStateOf(false) }
+    var depthTarget by remember { mutableStateOf<Pair<Bitmap, Uri?>?>(null) }
+    var frameSheetOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<RawrCaptureMedia?>(null) }
     var expandedBurst by remember { mutableStateOf<RawrCaptureMedia?>(null) }
     var zoomed by remember { mutableStateOf(false) }
@@ -217,7 +221,7 @@ internal fun GalleryReviewSheet(
 
     LaunchedEffect(Unit) {
         if (thumbnailBounds != null) {
-            openProgress.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 520f))
+            openProgress.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 430f))
         }
     }
 
@@ -606,6 +610,7 @@ internal fun GalleryReviewSheet(
                     hasDng = activeShot.dng != null,
                     onOpenRextone = { openRextone(activeShot) },
                     onEdit = { openEditor(activeShot) },
+                    onFrameExport = { frameSheetOpen = true },
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
@@ -826,66 +831,156 @@ internal fun GalleryReviewSheet(
                             icon = Icons.Rounded.MoreVert,
                             desc = "More",
                             tag = "gallery_More",
-                            hint = "System gallery, copy EXIF, filmstrip toggle, and filters.",
-                            onClick = { moreOpen = true }
+                            hint = "Portrait Studio, frame export, Settings, copy EXIF, filmstrip, and filters.",
+                            onClick = { moreOpen = !moreOpen }
                         )
-                        DropdownMenu(
-                            expanded = moreOpen,
-                            onDismissRequest = { moreOpen = false },
-                            modifier = Modifier.background(Color(0xF017181E))
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Open in System Gallery", color = Color.White) },
-                                onClick = {
-                                    moreOpen = false
-                                    val uri = activeFile?.uri ?: activeShot.preview.uri
-                                    safely {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW)
-                                                .setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
-                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        )
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Copy Metadata", color = Color.White) },
-                                onClick = {
-                                    moreOpen = false
-                                    activeMeta?.let { meta ->
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("Prism EXIF", meta.formatClipboardSummary()))
-                                        Toast.makeText(context, "Metadata copied", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (showFilmstrip) "Hide Filmstrip" else "Show Filmstrip", color = Color.White) },
-                                onClick = {
-                                    moreOpen = false
-                                    showFilmstrip = !showFilmstrip
-                                    viewerPrefs.edit { putBoolean("show_filmstrip", showFilmstrip) }
-                                }
-                            )
-                            GalleryFilter.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Filter: ${option.label}" + if (filter == option) "  ✓" else "",
-                                            color = if (filter == option) CaptureColors.Accent else Color.White
-                                        )
-                                    },
-                                    onClick = {
-                                        moreOpen = false
-                                        filter = option
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
+        if (moreOpen) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { moreOpen = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = moreOpen,
+            enter = scaleIn(
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                initialScale = 0.78f,
+                transformOrigin = TransformOrigin(1f, 1f)
+            ) + fadeIn(tween(130)),
+            exit = scaleOut(
+                animationSpec = tween(115),
+                targetScale = 0.84f,
+                transformOrigin = TransformOrigin(1f, 1f)
+            ) + fadeOut(tween(110)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 14.dp, bottom = 84.dp)
+        ) {
+            val active = activeShot
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 216.dp, max = 250.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xF50E1015), RoundedCornerShape(20.dp))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+                        ),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .padding(vertical = 6.dp)
+                    .testTag("gallery_more_menu")
+            ) {
+                GalleryMenuRow("Portrait Studio", "gallery_portrait", enabled = activePreviewBitmap != null) {
+                    moreOpen = false
+                    active?.let { shot ->
+                        activePreviewBitmap?.let { preview -> depthTarget = preview to shot.dng?.uri }
+                    }
+                }
+                GalleryMenuRow("Frame & Export", "gallery_frame_export") {
+                    moreOpen = false
+                    frameSheetOpen = true
+                }
+                GalleryMenuRow("Settings", "gallery_settings") {
+                    moreOpen = false
+                    safely {
+                        context.startActivity(
+                            com.rawr.camera.settings.SettingsActivity.openIntent(context, null)
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
+                GalleryMenuRow("Open in System Gallery") {
+                    moreOpen = false
+                    active?.let { shot ->
+                        val uri = activeFile?.uri ?: shot.preview.uri
+                        safely {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW)
+                                    .setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            )
+                        }
+                    }
+                }
+                GalleryMenuRow("Copy Metadata") {
+                    moreOpen = false
+                    activeMeta?.let { meta ->
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Prism EXIF", meta.formatClipboardSummary()))
+                        Toast.makeText(context, "Metadata copied", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                GalleryMenuRow(if (showFilmstrip) "Hide Filmstrip" else "Show Filmstrip") {
+                    moreOpen = false
+                    showFilmstrip = !showFilmstrip
+                    viewerPrefs.edit { putBoolean("show_filmstrip", showFilmstrip) }
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
+                GalleryFilter.entries.forEach { option ->
+                    GalleryMenuRow(
+                        label = "Filter: ${option.label}" + if (filter == option) "  ✓" else "",
+                        color = if (filter == option) com.rawr.camera.ui.CaptureColors.Accent else Color(0xFFF4F2EC)
+                    ) {
+                        moreOpen = false
+                        filter = option
+                    }
+                }
+            }
+        }
+        depthTarget?.let { (preview, rawUri) ->
+            key(rawUri, preview) {
+                GalleryDepthSheet(preview, rawUri, { revision++; changed() }) { depthTarget = null }
+            }
+        }
+        if (frameSheetOpen && activeShot != null && activeMeta != null) {
+            GalleryFrameSheet(
+                shot = activeShot,
+                metadata = activeMeta!!,
+                onExported = {
+                    revision++
+                    changed()
+                },
+                onDismiss = { frameSheetOpen = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryMenuRow(
+    label: String,
+    tag: String? = null,
+    enabled: Boolean = true,
+    color: Color = Color(0xFFF4F2EC),
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = label,
+            color = if (enabled) color else color.copy(alpha = 0.38f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

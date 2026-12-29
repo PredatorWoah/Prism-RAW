@@ -54,6 +54,12 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
         native.setPhotoDigitalZoom(nativeHandle, clamped)
     }
 
+    /** Preview-only zoom (1.0..4.0) used by the Manual Focus loupe; never alters DNG/JPEG captures. */
+    fun setPreviewMagnification(factor: Float) {
+        val clamped = if (factor.isFinite() && factor > 1.001f) factor.coerceAtMost(4f) else 1f
+        native.setPreviewMagnification(nativeHandle, clamped)
+    }
+
     /** Frozen into each capture at the shutter, like the aspect. */
     fun setPhotoDisplayP3(enabled: Boolean) = native.setPhotoDisplayP3(enabled)
 
@@ -435,6 +441,10 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
             monitoringOverlayMode to focusPeakingSensitivity
         }
         postNative { native.setMonitoringOverlay(nativeHandle, mode, clamped) }
+    }
+
+    fun setFocusPeakingColor(r: Float, g: Float, b: Float) {
+        postNative { native.setFocusPeakingColor(nativeHandle, r, g, b) }
     }
 
     fun setScopePresentationState(types: IntArray, modes: IntArray, rotations: IntArray, rects: FloatArray) =

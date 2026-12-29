@@ -1,7 +1,9 @@
 package com.rawr.camera.model
 
 import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.FocusPeakingColor
 import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.MfLoupeMode
 import com.rawr.camera.settings.model.RawrAeSettings
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.settings.model.SettingsValues
@@ -58,6 +60,8 @@ data class ViewfinderQuickState(
     val denoise: Boolean = false,
     val dcps: List<DcpQuickState> = emptyList(),
     val levelMeterEnabled: Boolean = false,
+    val focusPeakingColor: FocusPeakingColor = FocusPeakingColor.Green,
+    val mfLoupe: MfLoupeMode = MfLoupeMode.Off,
     val superResolution2x: Boolean = false,
     val ultraHdr: Boolean = true,
     /** Recording locks the rail like it locks the render profile. */
@@ -92,6 +96,8 @@ internal fun SettingsValues.toViewfinderQuickState(
         idlePowerSave = idlePowerSave,
         dcps = (lensProfiles ?: deviceDefaults).map { DcpQuickState(it.name, it.image.availableDcps, it.image.dcp?.file) },
         levelMeterEnabled = levelMeterEnabled,
+        focusPeakingColor = focusPeakingColor,
+        mfLoupe = mfLoupe,
         rawrAe = rawrAe,
         deviceAe = DeviceAeQuickState(autoMinFpsId, maxPostGainId, highlightProtection, aePriorityDisabled),
         antiFlicker = antiFlicker,

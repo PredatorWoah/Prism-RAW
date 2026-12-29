@@ -31,6 +31,7 @@ import com.rawr.camera.model.ShutterSpacing
 import com.rawr.camera.model.GalleryPlace
 import com.rawr.camera.model.GlowColor
 import com.rawr.camera.model.GlowStyle
+import com.rawr.camera.model.PhotoDialMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -122,6 +123,11 @@ private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, on
         SegmentedRow("lens_labels", "Lens labels", listOf("Zoom", "mm"), if (arrangement.focalLengthLabels) 1 else 0, enabled = true, contained = true,
             hintDetail = "Display camera lenses as magnification ratios (0.6×, 1×, 3.5×) or 35mm-equivalent focal lengths (15mm, 23mm, 85mm).") {
             onChange(arrangement.copy(focalLengthLabels = it == 1))
+        }
+        Hairline()
+        SegmentedRow("photo_dial", "Photo dial", PhotoDialMode.entries.map { it.label }, arrangement.photoDialMode.ordinal, enabled = !arrangement.minimal, contained = true,
+            hintDetail = "Choose what the quick micrometer dial controls in Photo mode.") {
+            onChange(arrangement.copy(photoDialMode = PhotoDialMode.entries[it]))
         }
         Hairline()
         SegmentedRow("viewfinder_hud", "Viewfinder HUD", listOf("Off", "On"), if (arrangement.viewfinderHud) 1 else 0, enabled = !arrangement.minimal, contained = true,

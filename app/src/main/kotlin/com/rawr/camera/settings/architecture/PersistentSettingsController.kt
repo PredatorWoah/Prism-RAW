@@ -105,11 +105,18 @@ class PersistentSettingsController(
             is SetSelfTimer, is SetLocationTagging, is SetIdlePowerSave, is SetAfReadyShutterGate, is SetOisPreference,
             is SetAntiFlicker, is SetExposureStep,
             is SetHighlightProtection, is SetAutoKeyExposure, is SetLocalTone, is SetControlSurfaceStyle,
-            is SetGridMode, is SetZebra, is SetViewfinderDivisor, is SetLevelMeter, is SetLensProfiles -> reduceCaptureSettings(state, action)
+            is SetGridMode, is SetZebra, is SetViewfinderDivisor, is SetLevelMeter, is SetFocusPeakingColor,
+            is SetMfLoupe, is SetLensProfiles -> reduceCaptureSettings(state, action)
 
             is SetFocalLengthLabels -> state.withValues(
                 state.values.copy(
                     controlArrangement = state.values.controlArrangement.copy(focalLengthLabels = action.enabled)
+                )
+            )
+
+            is SetPhotoDialMode -> state.withValues(
+                state.values.copy(
+                    controlArrangement = state.values.controlArrangement.copy(photoDialMode = action.mode)
                 )
             )
 

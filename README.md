@@ -8,13 +8,13 @@
 
 Prism RAW installs alongside official Rawr. Keep both apps installed. Each has its own settings and permissions. Use the signed Prism RAW APK for updates.
 
-## Built on Rawr
+## Built on Rawr & MacroStack
 
-Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/rawr) by [adityawarmanfw](https://github.com/adityawarmanfw). Their camera engine, RAW capture, GPU processing and renderer made this project possible. Thank you to the original developer and everyone who contributed to Rawr.
+Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/rawr) by [adityawarmanfw](https://github.com/adityawarmanfw). Their camera engine, RAW capture, GPU processing and renderer made this project possible. On-device focus stacking (`STACK` mode) integrates the pure-Kotlin alignment and fusion engine from [MacroStack](https://github.com/macrostackapp/macrostack) (GPL-3.0). Thank you to the developers and contributors of both projects.
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — redesigned around a focused **Photo · Pro · Night** stills experience (**Prism RAW 0.7.5**), featuring a **native-style multi-stop zoom pill with `1× / 2×` vs `mm` toggle**, **opt-in 2× Multi-Frame Super Resolution**, **dedicated Night Mode with gyroscope stability overlay**, **top-bar HDR+ / Ultra HDR inline controls**, **cross-device DNG-only & EXIF-aware Gallery zoom**, **customizable 2-/3-stop Liquid Glass gradients**, an **honest `0.6×–20×` digital zoom ruler**, a **native-album-grade Swipe Gallery with 4-channel RGB & Luminance histograms**, a **borderless floating Control Center**, **fixed flash capture across 12.5 MP & 50 MP (`H1x` / `H3.5x`) lenses**, **live HAL & ZSL Ring Diagnostics**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.0**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -23,23 +23,50 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/prism-control-center.jpg" alt="Liquid Glass Control Center" width="210" />
-      <br /><sub><b>Control Center</b><br />Refractive frost &amp; custom gradients</sub>
+      <img src="docs/assets/screenshots/prism-leica-photo.jpg" alt="Prism Leica Photo Mode" width="210" />
+      <br /><sub><b>Prism Leica Photo</b><br />Vulcanite body, red-dot shutter &amp; micrometer EV</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/prism-zoom-20x.jpg" alt="0.6x to 20x Honest Zoom Dial" width="210" />
-      <br /><sub><b>0.6×–20× Zoom Dial</b><br />Honest crop ruler &amp; optical handoff</sub>
+      <img src="docs/assets/screenshots/prism-film-drum.jpg" alt="3D Film-Stock Drum with 18 Looks" width="210" />
+      <br /><sub><b>3D Film-Stock Drum</b><br />18 built-in GPU looks &amp; snap-scroll canisters</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/prism-gallery.jpg" alt="Built-in Swipe Gallery" width="210" />
-      <br /><sub><b>Built-In Gallery</b><br />Filmstrip, RAW/JPG &amp; favorites</sub>
+      <img src="docs/assets/screenshots/prism-pro-mode.jpg" alt="Pro Mode Manual Controls" width="210" />
+      <br /><sub><b>Pro Mode</b><br />ISO · Shutter · EV · WB · MF &amp; Auto-ETTR</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/prism-gallery-info.jpg" alt="Swipe-Up EXIF & RGB Histogram" width="210" />
-      <br /><sub><b>EXIF &amp; Histogram</b><br />Swipe-up sheet with RAW/JPG specs</sub>
+      <img src="docs/assets/screenshots/prism-macro-stack.jpg" alt="MacroStack Focus Stacking Mode" width="210" />
+      <br /><sub><b>MacroStack Focus</b><br />A–B focus bracket &amp; on-device fusion</sub>
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.8.0
+
+- **Prism Leica Ground-Up UI Overhaul:**
+  - Procedural seamless **Leica vulcanite pebble-leatherette camera-body texture** (`CameraBodyTexture`) across the top registration bar, telemetry strip, letterbox bezel, and lower rangefinder bay (cached `128×128` `ShaderBrush`, zero per-frame allocations).
+  - **Brushed metallic Leica shutter** with fine concentric lathe marks, stationary outer chassis ring, progressive gunmetal/collar darkening on press, and inset red enamel dot.
+  - **Machined micrometer dials** (`LeicaMicrometerWell`) with strictly per-tick Gaussian glow (`Off · Soft · Neon`), live requested EV readouts while scrubbing, and a **Photo Dial** switcher (`EV ▾ · ZOOM ▾ · DIAL ▸`).
+  - **Origin-anchored spring pop-outs** across the entire top bar (`Sensor Resolution`, `Dynamic Range`, `Output Format`), telemetry strip (`Aspect`, `Highlight/ETTR`, `Monitoring`), and floating `3D Film-Stock Drum`.
+  - **True `Full` (`20:9`) full-screen viewfinder** alongside native **`4:3`** sensor framing, aspect-inscribed composition grids, and strict active-rect tap-to-focus (black bars & lower bay never trigger focus).
+  - **Structurally redesigned 4-bank Settings** (`Camera · Color · Files · System`) with live status cards, indexed search, section jump menu, and smooth pop-out activity transitions.
+  - **Unclipped refractive zoom pill:** Droplet shader draws cleanly outside track clip bounds across `0.6 · 1× · 2 · 3.5 · 5 · 10`.
+- **3D Film-Stock Drum & 18 Built-In Looks:**
+  - True cylindrical **3D perspective film-canister drum** (`SnapPosition.Center` exact viewport centering, haptic center ticks, auto-apply on settle, and single unified strength chip).
+  - **15 new everyday + niche looks** out of the box alongside `PRISM NTRL`, `AgX PRISM`, and `PRISM MONO`: `Portra 400`, `Kodak Gold`, `Classic Chrome`, `Fuji 400H`, `Ektar 100`, `Velvia Vivid`, `Leica Classic`, `Golden Hour`, `Cine 800T`, `Kodachrome 64`, `Tri-X Noir`, `Acros 100`, `Tokyo Neon`, `Teal & Orange`, and `Nordic Matte`.
+  - All 15 new looks run on the razor-sharp **`~12–22 ms` GPU Tonemap (`Sigmoid`/`AgX`/`Filmic`) + `ColorBalanceRGB` + `ColorEqualizer`** pipeline (full SpektraFilm stocks remain intact in `Settings → Film Sim`).
+- **MacroStack On-Device Focus Stacking (`STACK` Mode):**
+  - Integrated the pure-Kotlin alignment and fusion engine from [MacroStack](https://github.com/macrostackapp/macrostack) (`Depth Map` / `DMAP` and `Pyramid` / `PMAX` merge methods, GPL-3.0).
+  - Set Near (`A`) and Far (`B`) focus limits on the MF micrometer dial, pick `5F / 10F / 15F / 20F`, and tap shutter: Prism automatically drops to single-frame `12.5 MP` (disabling `HDR+` during bracketing), parks each MF step cleanly, fuses in the background to `PRISM_STACK_*.jpg` with EXIF metadata, optionally deletes temporary bracket frames (`AUTO` vs `KEEP`), and restores `50 MP / HDR+` and `AF` on exit.
+- **Portrait Studio (On-Device Depth AI + Vulkan Linear-Light Bokeh):**
+  - Optional on-demand MiDaS Small FP16 depth model (`~33.5 MB`, OpenCL GPU accelerated, private no-backup storage) keeps the base APK lean.
+  - Scene-referred `RGBA16F` Vulkan optical bokeh (`Portrait.comp`) supporting `f/1.4–f/16`, tap-to-focus depth plane, and `Circular / Cat's-Eye / Biotar Swirl / Planar` iris shapes.
+  - Live `PORTRAIT` mode (`35 / 50 / 85 mm` focal plates + micrometer aperture dial) and non-destructive Gallery refocus & full-res JPEG export (`PRISM_*_Portrait.jpg`).
+- **Pro Darkroom & Ergonomics:**
+  - **One-tap Auto-ETTR** (`Off · HL Safe · ETTR +0.5 · ETTR +1.0`).
+  - **Focus Peaking color picker** (`Green · Red · Cyan · White`) wired end-to-end through C++/JNI/Vulkan.
+  - **Optional Focus Loupe** (`Off · 2× · 4×` in `Settings → Monitoring`, default `Off` so MF never unexpectedly zooms the viewfinder).
+  - **Non-destructive Gallery EXIF photo frames** (`Minimal · InfoStrip · GalleryCard` × `Light / Dark`) and **Golden Ratio / Diagonals / Golden Spiral** composition guides.
 
 ## What's New in Prism RAW 0.7.5
 

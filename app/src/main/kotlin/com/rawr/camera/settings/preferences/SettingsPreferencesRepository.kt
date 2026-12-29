@@ -517,6 +517,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             saveBaseDng = p[Keys.saveBaseDng] ?: true,
             gridMode = enumOrDefault(p[Keys.gridMode], d.gridMode),
             levelMeterEnabled = p[Keys.levelMeterEnabled] ?: d.levelMeterEnabled,
+            focusPeakingColor = enumOrDefault(p[Keys.focusPeakingColor], d.focusPeakingColor),
+            mfLoupe = enumOrDefault(p[Keys.mfLoupe], d.mfLoupe),
             armedOverlays = decodeArmedOverlays(p, d.armedOverlays),
             falseColorManual = p[Keys.falseColorManual] ?: d.falseColorManual,
             activeScopes = decodeScopes(p[Keys.activeScopes], d.activeScopes),
@@ -748,6 +750,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         // Placing the DCP element on the capture screen replaced this switch.
         p.remove(Keys.showDcpQuickSelect)
         p[Keys.levelMeterEnabled] = v.levelMeterEnabled
+        p[Keys.focusPeakingColor] = v.focusPeakingColor.name
+        p[Keys.mfLoupe] = v.mfLoupe.name
         // Blank (not absent) = all off, so a non-empty default can't come back.
         p[Keys.armedOverlays] = v.armedOverlays.map { it.name }.distinct().sorted().joinToString(",")
         p[Keys.falseColorManual] = v.falseColorManual
@@ -1072,6 +1076,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val gridMode = stringPreferencesKey("capture_grid_mode")
         val showDcpQuickSelect = booleanPreferencesKey("capture_show_dcp_quick_select")
         val levelMeterEnabled = booleanPreferencesKey("capture_level_meter")
+        val focusPeakingColor = stringPreferencesKey("focus_peaking_color")
+        val mfLoupe = stringPreferencesKey("mf_loupe")
         val overlayMode = stringPreferencesKey("capture_overlay_mode")
         val armedOverlays = stringPreferencesKey("capture_armed_overlays")
         val falseColorManual = booleanPreferencesKey("capture_false_color_manual")

@@ -374,6 +374,9 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                     GridMode.Thirds -> "3×3"
                     GridMode.FourByFour -> "4×4"
                     GridMode.Cross -> "+"
+                    GridMode.GoldenRatio -> "PHI"
+                    GridMode.Diagonals -> "DIAG"
+                    GridMode.GoldenSpiral -> "SPRL"
                 },
                 active = state.grid != GridMode.Off, enabled = true,
                 description = "Grid ${state.grid.name}. Tap for ${next.name}."
@@ -573,4 +576,6 @@ private fun RawrMetering.shortLabel(): String = when (this) {
     RawrMetering.CenterWeighted -> "CTR"
     RawrMetering.Average -> "AVG"
     RawrMetering.Highlight -> "HI"
+    RawrMetering.Ettr05 -> "E.5"
+    RawrMetering.Ettr10 -> "E1"
 }

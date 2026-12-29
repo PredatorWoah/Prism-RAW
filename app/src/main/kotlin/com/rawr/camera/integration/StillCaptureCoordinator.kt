@@ -30,6 +30,8 @@ class StillCaptureCoordinator(
     private val settings: () -> SettingsValues,
     private val onJpegPublished: (Uri) -> Unit = {},
     private val onDngPublished: (Uri?) -> Unit = {},
+    private val portraitSnapshot: () -> com.rawr.camera.model.PortraitShot? = { null },
+    private val onPortrait: (Uri, String, com.rawr.camera.model.PortraitShot) -> Unit = { _, _, _ -> },
     private val gpsSnapshot: () -> com.rawr.camera.location.CaptureGps?,
     private val levelSnapshot: () -> CaptureLevel? = { null }
 ) {
@@ -47,6 +49,7 @@ class StillCaptureCoordinator(
         var jpegSuccessful: Boolean = !jpegRequested,
         val completedDngNames: MutableSet<String> = mutableSetOf(),
         var jpegDone: Boolean = !jpegRequested,
+        val portrait: com.rawr.camera.model.PortraitShot? = null,
         val requestedAtNs: Long? = null
     )
 
@@ -74,7 +77,7 @@ class StillCaptureCoordinator(
                                     val requestedAtNs: Long = android.os.SystemClock.elapsedRealtimeNanos(),
                                     // Device posture at the press: a full-size burst can take seconds to
                                     // acquire, and the phone is often lowered or turned meanwhile.
-                                    val deviceRotationDegrees: Int = 0)
+                                    val deviceRotationDegrees: Int = 0, val portrait: com.rawr.camera.model.PortraitShot? = null)
     private val queuedInputs = java.util.concurrent.ConcurrentLinkedQueue<CaptureInput>()
     private val activeCaptures = java.util.concurrent.atomic.AtomicInteger(0)
     // Camera-session leases (native still leases), apart from process ownership (activeCaptures,
@@ -99,7 +102,7 @@ class StillCaptureCoordinator(
             snapshot.userLutProfiles.firstOrNull { it.id == snapshot.selectedUserLutProfileId })
         queuedInputs.add(CaptureInput(snapshot, CaptureTime.snapshot(), releaseAssets,
             gps = if (snapshot.locationTagging) gpsSnapshot() else null, level = levelSnapshot(),
-            requestedAtNs = requestedAtNs, deviceRotationDegrees = preview.captureDeviceRotationDegrees))
+            requestedAtNs = requestedAtNs, deviceRotationDegrees = preview.captureDeviceRotationDegrees, portrait = portraitSnapshot()))
         activeCaptures.incrementAndGet()
         pressCameraLeases += 1
         preview.beginStillCapture()
@@ -373,6 +376,7 @@ class StillCaptureCoordinator(
             outputs.register(requestId, output)
             requestStates[requestId] =
                 RequestState(
+                    portrait = input.portrait,
                     jpegRequested = output.jpeg != null,
                     remainingDngs = output.requestedDngCount,
                     jpegDone = jpegFd < 0,
@@ -456,7 +460,10 @@ class StillCaptureCoordinator(
             if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_DNG_PUBLISHED requestId=$requestId name=$displayName success=${publication.success} " +
                 "publishMs=${(android.os.SystemClock.elapsedRealtimeNanos() - publishStartedNs) / 1e6} " +
                 "clickElapsedMs=${state.requestedAtNs?.let { (android.os.SystemClock.elapsedRealtimeNanos() - it) / 1e6 }}")
-            if (publication.success) onDngPublished(publication.uri)
+            if (publication.success) {
+                onDngPublished(publication.uri)
+                publication.uri?.let { uri -> state.portrait?.let { onPortrait(uri, displayName, it) } }
+            }
             state.let { state ->
                 state.allDngsSuccessful = state.allDngsSuccessful && publication.success
                 if (state.remainingDngs > 0) state.remainingDngs -= 1

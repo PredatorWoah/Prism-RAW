@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.model.evReadout
 import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -145,13 +150,13 @@ internal fun ObsidianBar(
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     enabled: Boolean,
     onSettings: () -> Unit,
-    onLens: (String) -> Unit,
-    onStrip: (InlineStrip) -> Unit
+    onStrip: (InlineStrip, Float) -> Unit
 ) {
     val brand = androidx.compose.ui.res.stringResource(com.rawr.camera.R.string.capture_brand)
     val toggle = resolveResolutionToggle(state)
+    val portraitActive = state.portraitAperture != null
     val format = CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, state.capabilities.dngOnly)
-    val formatLabel = when (format) {
+    val formatLabel = if (portraitActive) "RAW" else when (format) {
         CaptureOutputFormat.Dng -> "RAW"
         CaptureOutputFormat.DngAndJpeg -> "RAW+JPG"
         CaptureOutputFormat.Jpeg -> "JPG"
@@ -159,90 +164,134 @@ internal fun ObsidianBar(
     val haptics = LocalCaptureHaptics.current
     val settingsInteraction = remember { MutableInteractionSource() }
     val settingsPress = rememberLiquidPress(settingsInteraction)
+    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(1f)
+    var hdrAnchorX by remember { mutableFloatStateOf(0.47f) }
+    var resAnchorX by remember { mutableFloatStateOf(0.64f) }
+    var fmtAnchorX by remember { mutableFloatStateOf(0.79f) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(CaptureDimens.TopBarHeight)
-            .padding(horizontal = 8.dp),
+            .height(42.dp)
+            .cameraBodySurface()
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left cluster: clean non-interactive wordmark + flash + HL highlight-protection + HDR chips.
+        // Left cluster: signature Leica registration dot + tracked PRISM wordmark.
         Row(
+            modifier = Modifier
+                .height(32.dp)
+                .padding(end = 4.dp)
+                .testTag("obsidian_brand"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .height(34.dp)
-                    .padding(start = 2.dp, end = 4.dp)
-                    .testTag("obsidian_brand"),
+                Modifier
+                    .size(9.dp)
+                    .background(LocalPalette.current.accent, CircleShape)
+            )
+            Text(
+                text = brand,
+                color = Color(0xFFF5F5F7),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.sp,
+                maxLines = 1
+            )
+        }
+
+        // Right cluster: Flash · HDR+ · Unified 50MP/RAW plate · Settings Gear.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ObsidianFlashButton(state, dispatch, enabled && state.night == null)
+            val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
+            val hdrHighlighted = !portraitActive && hdr != HdrChoice.Off
+            Box(
+                Modifier
+                    .height(28.dp)
+                    .widthIn(min = 42.dp)
+                    .background(Color(0xFF0E1015), CircleShape)
+                    .border(
+                        width = 1.dp,
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            if (hdrHighlighted) listOf(LocalPalette.current.accent.copy(alpha = 0.72f), LocalPalette.current.accent.copy(alpha = 0.28f))
+                            else listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
+                        ),
+                        shape = CircleShape
+                    )
+                    .clip(CircleShape)
+                    .onGloballyPositioned { coords ->
+                        hdrAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                    }
+                    .testTag("obsidian_hdr")
+                    .holdDetail(
+                        "HDR",
+                        if (portraitActive) "Portrait mode captures a single-frame RAW exposure with multiframe off."
+                        else "Ultra HDR adds a JPEG gain map. HDR+ uses your selected multiframe engine."
+                    )
+                    .clickable(enabled = enabled && !quick.locked && state.night == null && !portraitActive) {
+                        haptics.selection(); onStrip(InlineStrip.Hdr, hdrAnchorX)
+                    }
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width / androidx.compose.ui.platform.LocalDensity.current.density < 372f) "P" else brand,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
+                    text = if (portraitActive) "HDR" else hdr.short,
+                    color = if (!hdrHighlighted) Color.White.copy(alpha = 0.72f) else Color(0xFFF5F5F7),
+                    fontSize = 10.sp,
+                    fontFamily = CaptureMono,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
                     maxLines = 1
                 )
             }
-            ObsidianFlashButton(state, dispatch, enabled && state.night == null)
-            ObsidianHighlightChip(quick, onQuickEvent, enabled && !quick.locked)
-            val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
-            Box(Modifier.height(34.dp).widthIn(min = 42.dp)
-                .glass(CircleShape, style = GlassStyle.Chrome, selected = hdr != HdrChoice.Off)
-                .testTag("obsidian_hdr")
-                .holdDetail("HDR", "Ultra HDR adds a JPEG gain map. HDR+ uses your selected multiframe engine.")
-                .clickable(enabled = enabled && !quick.locked && state.night == null) { haptics.selection(); onStrip(InlineStrip.Hdr) }
-                .padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                Text(hdr.short, color = if (hdr == HdrChoice.Off) Color.LightGray else Color.White,
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-        }
-
-        // Right cluster: unified format/resolution glass capsule + circular settings button.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
             Row(
                 modifier = Modifier
-                    .height(34.dp)
-                    .glass(CircleShape, style = GlassStyle.Chrome, dock = true, elevation = 3.dp)
+                    .height(30.dp)
+                    .background(Color(0xFF0E1015), CircleShape)
+                    .border(
+                        width = 1.dp,
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))
+                        ),
+                        shape = CircleShape
+                    )
                     .clip(CircleShape),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .height(34.dp)
-                        .widthIn(min = 44.dp)
+                        .height(30.dp)
+                        .widthIn(min = 42.dp)
                         .then(
                             if (toggle.highlighted) {
                                 Modifier
                                     .padding(2.dp)
                                     .background(GlassSelectedFill, CircleShape)
                                     .border(0.85.dp, GlassSelectedBorder, CircleShape)
-                            } else {
-                                Modifier
-                            }
+                            } else Modifier
                         )
+                        .onGloballyPositioned { coords ->
+                            resAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                        }
                         .holdDetail("Sensor Mode (${toggle.label})", if (state.night == null) toggle.detail else "Night uses the burst-capable sensor mode.")
                         .testTag("obsidian_resolution")
                         .clickable(enabled = enabled && state.night == null && toggle.nextLensId != null, role = Role.Button) {
                             haptics.selection()
-                            toggle.nextLensId?.let(onLens)
+                            onStrip(InlineStrip.Resolution, resAnchorX)
                         }
-                        .padding(horizontal = if (toggle.highlighted) 8.dp else 9.dp),
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (quick.superResolution2x && state.experimentalMultiframeEnabled &&
                             !state.fullSizeCapture && !toggle.highlighted) "2× SR" else toggle.label,
-                        color = Color.White,
-                        fontSize = 12.sp,
+                        color = Color(0xFFF5F5F7),
+                        fontSize = 10.sp,
+                        fontFamily = CaptureMono,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -251,30 +300,43 @@ internal fun ObsidianBar(
                 Box(
                     Modifier
                         .width(0.75.dp)
-                        .height(16.dp)
-                        .background(Color.White.copy(alpha = 0.16f))
+                        .height(14.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
                 )
+                val rawActive = portraitActive || format != CaptureOutputFormat.Jpeg
                 Box(
                     modifier = Modifier
-                        .height(34.dp)
-                        .widthIn(min = 42.dp)
+                        .height(30.dp)
+                        .widthIn(min = 40.dp)
+                        .then(
+                            if (rawActive) {
+                                Modifier
+                                    .padding(2.5.dp)
+                                    .background(Color(0xFFF5F5F7), CircleShape)
+                            } else Modifier
+                        )
+                        .onGloballyPositioned { coords ->
+                            fmtAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                        }
                         .holdDetail(
                             "Output Format ($formatLabel)",
-                            "Tap to choose RAW (DNG), RAW+JPG, or JPG capture output."
+                            if (portraitActive) "Portrait captures single-frame RAW and develops a companion bokeh JPEG when the depth model is installed."
+                            else "Tap to choose RAW (DNG), RAW+JPG, or JPG capture output."
                         )
                         .testTag(CaptureTestTags.TOPBAR_JPEG)
-                        .clickable(enabled = enabled && !state.capabilities.dngOnly, role = Role.Button) {
+                        .clickable(enabled = enabled && !state.capabilities.dngOnly && !portraitActive, role = Role.Button) {
                             haptics.selection()
-                            onStrip(InlineStrip.Format)
+                            onStrip(InlineStrip.Format, fmtAnchorX)
                         }
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = if (rawActive) 8.dp else 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = formatLabel,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = if (rawActive) Color(0xFF08090B) else Color(0xFFF5F5F7),
+                        fontSize = 10.sp,
+                        fontFamily = CaptureMono,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -285,7 +347,14 @@ internal fun ObsidianBar(
                 modifier = Modifier
                     .size(34.dp)
                     .liquidPressScale({ settingsPress.value })
-                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { settingsPress.value }, dock = true, elevation = 3.dp)
+                    .background(Color(0xFF13161E), CircleShape)
+                    .border(
+                        width = 1.dp,
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.12f))
+                        ),
+                        shape = CircleShape
+                    )
                     .clip(CircleShape)
                     .holdDetail("Settings", "Configure lenses, image pipeline, LUTs, DNG/JPEG, and storage.")
                     .testTag(CaptureTestTags.TOPBAR_SETTINGS)
@@ -302,7 +371,7 @@ internal fun ObsidianBar(
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = Color(0xFFF5F5F7),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -326,15 +395,16 @@ private fun ObsidianFlashButton(
     val flashPress = rememberLiquidPress(flashInteraction)
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(30.dp)
             .liquidPressScale({ flashPress.value })
-            .glass(
-                CircleShape,
-                style = GlassStyle.Chrome,
-                selected = lit,
-                pressProgress = { flashPress.value },
-                dock = true,
-                elevation = 3.dp
+            .background(Color(0xFF0E1015), CircleShape)
+            .border(
+                width = 1.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    if (lit) listOf(LocalPalette.current.accent.copy(alpha = 0.72f), LocalPalette.current.accent.copy(alpha = 0.30f))
+                    else listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
+                ),
+                shape = CircleShape
             )
             .clip(CircleShape)
             .holdDetail("Flash ($label)", "Cycle Off, Auto and On. Hold briefly for torch.")
@@ -388,50 +458,60 @@ private fun ObsidianFlashButton(
 }
 
 @Composable
-private fun ObsidianHighlightChip(
+internal fun ObsidianHighlightChip(
     quick: ViewfinderQuickState,
     onQuickEvent: (CaptureQuickEvent) -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    onStrip: (InlineStrip, Float) -> Unit,
+    compact: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val press = rememberLiquidPress(interaction)
-    var lastNonHighMetering by remember { mutableStateOf(RawrMetering.Matrix) }
-    if (quick.rawrAeEnabled && quick.rawrAe.metering != RawrMetering.Highlight) {
-        lastNonHighMetering = quick.rawrAe.metering
-    }
+    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(1f)
+    var hlAnchorX by remember { mutableFloatStateOf(0.20f) }
     var lastNonHighProtection by remember { mutableStateOf(HighlightProtection.Normal) }
     if (!quick.rawrAeEnabled && quick.deviceAe.highlightProtection != HighlightProtection.High) {
         lastNonHighProtection = quick.deviceAe.highlightProtection
     }
+    val metering = quick.rawrAe.metering
+    val ettrActive = quick.rawrAeEnabled && (metering == RawrMetering.Ettr05 || metering == RawrMetering.Ettr10)
     val active = if (quick.rawrAeEnabled) {
-        quick.rawrAe.metering == RawrMetering.Highlight
+        metering == RawrMetering.Highlight || ettrActive
     } else {
         quick.deviceAe.highlightProtection == HighlightProtection.High
     }
+    val chipLabel = if (ettrActive) "ETTR" else "HL"
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .height(if (compact) 22.dp else 34.dp)
+            .widthIn(min = if (compact) (if (ettrActive) 38.dp else 28.dp) else (if (ettrActive) 44.dp else 34.dp))
             .liquidPressScale({ press.value })
-            .then(
-                if (active) Modifier
-                    .background(GlassSelectedFill, CircleShape)
-                    .border(0.9.dp, GlassSelectedBorder, CircleShape)
-                else Modifier.glass(
-                    CircleShape,
-                    style = GlassStyle.Chrome,
-                    pressProgress = { press.value },
-                    dock = true,
-                    elevation = 3.dp
-                )
+            .background(Color(0xFF0E1015), CircleShape)
+            .border(
+                width = 1.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    if (active) listOf(LocalPalette.current.accent.copy(alpha = 0.75f), LocalPalette.current.accent.copy(alpha = 0.32f))
+                    else listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = CircleShape
             )
             .clip(CircleShape)
+            .onGloballyPositioned { coords ->
+                hlAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+            }
             .holdDetail(
-                "Highlight Protection (HL)",
-                "One-tap highlight-weighted metering to prevent clipping bright skies and neon highlights."
+                "Highlight & Auto-ETTR",
+                "Choose Highlight Safe metering or Expose To The Right (ETTR +0.5 / +1.0 EV) for maximum highlight-safe sensor detail in DNG."
             )
             .testTag("obsidian_hl")
-            .semantics { contentDescription = if (active) "Highlight metering on" else "Highlight metering off" }
+            .semantics {
+                contentDescription = when {
+                    ettrActive -> "Auto-ETTR active"
+                    active -> "Highlight metering on"
+                    else -> "Highlight metering off"
+                }
+            }
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -440,21 +520,22 @@ private fun ObsidianHighlightChip(
             ) {
                 haptics.selection()
                 if (quick.rawrAeEnabled) {
-                    val target = if (active) lastNonHighMetering else RawrMetering.Highlight
-                    onQuickEvent(CaptureQuickEvent.SetMetering(target))
+                    onStrip(InlineStrip.Highlight, hlAnchorX)
                 } else {
                     val target = if (active) lastNonHighProtection else HighlightProtection.High
                     onQuickEvent(CaptureQuickEvent.SetHighlightProtection(target))
                 }
-            },
+            }
+            .padding(horizontal = if (compact) 6.dp else if (ettrActive) 8.dp else 0.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "HL",
-            color = if (active) Color.White else Color.White.copy(alpha = 0.86f),
-            fontSize = 11.sp,
+            text = chipLabel,
+            color = if (active) LocalPalette.current.accent else Color.White.copy(alpha = 0.80f),
+            fontSize = if (compact) 9.sp else 11.sp,
+            fontFamily = CaptureMono,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.4.sp,
+            letterSpacing = 0.3.sp,
             maxLines = 1
         )
     }
@@ -463,7 +544,12 @@ private fun ObsidianHighlightChip(
 private enum class PrecisionTab { Exposure, WhiteBalance, Focus }
 
 @Composable
-internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
+internal fun PrecisionPanel(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onMfScrubbingChanged: (Boolean) -> Unit = {},
+    proLookButton: (@Composable () -> Unit)? = null
+) {
     var param by rememberSaveable { mutableStateOf(state.exposureOwners().first()) }
     var tab by rememberSaveable { mutableStateOf(PrecisionTab.Exposure) }
     val liveState = rememberLiveState(state)
@@ -490,13 +576,19 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 8.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF0E1015), CircleShape).border(
+                width = 1.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
+                ),
+                shape = CircleShape
+            ).padding(horizontal = 3.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         LivePrecisionHeader(
             state = state,
             liveState = liveState,
@@ -536,8 +628,9 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             onOpenFocus = { tab = PrecisionTab.Focus },
             modifier = Modifier.weight(1f)
         )
+        proLookButton?.invoke()
         androidx.compose.material3.IconButton(
-            modifier = Modifier.testTag("precision_reset")
+            modifier = Modifier.size(34.dp).testTag("precision_reset")
                 .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance."),
             onClick = {
                 haptics.selection()
@@ -551,15 +644,9 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
             }
         ) {
             androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Refresh,
-                "Reset Pro", tint = Color.White, modifier = Modifier.size(20.dp))
+                "Reset Pro", tint = Color(0xFFF5F5F7), modifier = Modifier.size(17.dp))
         }
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(Color.White.copy(alpha = 0.10f))
-        )
         when (tab) {
             PrecisionTab.WhiteBalance -> {
                 val awbInteraction = remember { MutableInteractionSource() }
@@ -655,7 +742,7 @@ internal fun PrecisionPanel(state: CaptureUiState, dispatch: CaptureDispatch) {
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(Modifier.weight(1f).testTag("precision_mf_rail")) {
-                        MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth())
+                        MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth(), onScrubbingChanged = onMfScrubbingChanged)
                     }
                 }
             }
@@ -726,7 +813,7 @@ private fun LivePrecisionHeader(
             onChoose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
         },
         LiquidSegmentItem(
-            applied.evOrMeter?.displayLabel ?: "0",
+            state.evReadout() ?: live.exposureApplied.evOrMeter?.displayLabel ?: "0",
             "precision_ev",
             "EV",
             hintTitle = "Exposure Compensation (EV)",
@@ -754,8 +841,8 @@ private fun LivePrecisionHeader(
         selectedIndex = selectedIndex,
         onDoubleTap = onAuto,
         modifier = modifier,
-        height = 52.dp,
-        fontSize = 12.sp,
+        height = 42.dp,
+        fontSize = 11.sp,
         activeTextColor = Color.White,
         inactiveTextColor = Color.White.copy(alpha = 0.74f),
         role = Role.Button
@@ -770,7 +857,7 @@ internal fun autoModeFor(mode: ExposureMode, parameter: ExposureParameter): Expo
     ExposureParameter.Ev -> if (mode == ExposureMode.Manual) ExposureMode.Auto else mode
 }
 
-internal enum class InlineStrip { Hdr, Format }
+internal enum class InlineStrip { Resolution, Hdr, Format, Highlight }
 
 internal enum class HdrChoice(val title: String, val short: String, val ultra: Boolean, val merge: Boolean) {
     Off("Off", "HDR", false, false),
@@ -785,33 +872,150 @@ internal enum class HdrChoice(val title: String, val short: String, val ultra: B
 
 @Composable
 internal fun HudOptionStrip(
-    strip: InlineStrip, state: CaptureUiState, quick: ViewfinderQuickState,
-    dispatch: CaptureDispatch, event: (CaptureQuickEvent) -> Unit, close: () -> Unit
+    strip: InlineStrip,
+    state: CaptureUiState,
+    quick: ViewfinderQuickState,
+    dispatch: CaptureDispatch,
+    event: (CaptureQuickEvent) -> Unit,
+    onLens: (String) -> Unit,
+    close: () -> Unit
 ) {
     val formats = listOf(CaptureOutputFormat.Dng, CaptureOutputFormat.DngAndJpeg, CaptureOutputFormat.Jpeg)
-    val hdr = strip == InlineStrip.Hdr
-    val labels = if (hdr) HdrChoice.entries.map { it.title } else listOf("RAW", "RAW+JPG", "JPG")
-    val active = if (hdr) HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled).ordinal
-        else formats.indexOf(CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, state.capabilities.dngOnly))
+    val highlightChoices = listOf(
+        RawrMetering.Matrix to "Off",
+        RawrMetering.Highlight to "HL Safe",
+        RawrMetering.Ettr05 to "ETTR +0.5",
+        RawrMetering.Ettr10 to "ETTR +1.0"
+    )
+    val resolutionGroup = remember(state.capabilities.lenses, state.selectedLensId) {
+        physicalLensGroups(state.capabilities.lenses)
+            .firstOrNull { g -> g.lenses.any { it.id == state.selectedLensId } }
+            ?.lenses
+            .orEmpty()
+    }
+    val heading = when (strip) {
+        InlineStrip.Resolution -> "SENSOR RESOLUTION"
+        InlineStrip.Hdr -> "DYNAMIC RANGE"
+        InlineStrip.Format -> "OUTPUT FORMAT"
+        InlineStrip.Highlight -> "HIGHLIGHT / ETTR"
+    }
+    val labels = when (strip) {
+        InlineStrip.Resolution -> resolutionGroup.map { lens ->
+            when {
+                Mp200Pattern.containsMatchIn(lens.id) || Mp200Pattern.containsMatchIn(lens.displayName) -> "200 MP"
+                Mp25Pattern.containsMatchIn(lens.id) || Mp25Pattern.containsMatchIn(lens.displayName) -> "25 MP"
+                Mp50Pattern.containsMatchIn(lens.id) || Mp50Pattern.containsMatchIn(lens.displayName) -> "50 MP"
+                DualGainPattern.containsMatchIn(lens.id) || DualGainPattern.containsMatchIn(lens.displayName) ->
+                    if (lens.id.contains("DSG", true) || lens.displayName.contains("DSG", true)) "DSG" else "DCG"
+                else -> "12.5 MP"
+            }
+        }
+        InlineStrip.Hdr -> HdrChoice.entries.map { it.title }
+        InlineStrip.Format -> listOf("RAW", "RAW+JPG", "JPG")
+        InlineStrip.Highlight -> highlightChoices.map { it.second }
+    }
+    val active = when (strip) {
+        InlineStrip.Resolution -> resolutionGroup.indexOfFirst { it.id == state.selectedLensId }.coerceAtLeast(0)
+        InlineStrip.Hdr -> HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled).ordinal
+        InlineStrip.Format -> formats.indexOf(CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, state.capabilities.dngOnly))
+        InlineStrip.Highlight -> highlightChoices.indexOfFirst { it.first == quick.rawrAe.metering }.takeIf { it >= 0 } ?: 0
+    }
     val haptics = LocalCaptureHaptics.current
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth()
-        .glass(CircleShape, style = GlassStyle.Frosted, dock = true).padding(4.dp)
-        .testTag("hud_strip"), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        labels.forEachIndexed { i, label ->
-            val selected = active == i
-            Box(Modifier.weight(1f).height(40.dp).clip(CircleShape)
-                .then(if (selected) Modifier.background(GlassSelectedFill).border(1.dp, GlassSelectedBorder, CircleShape) else Modifier)
-                .testTag("hud_${strip.name}_$i")
-                .clickable(enabled = if (hdr) !quick.locked else !state.capabilities.dngOnly) {
-                    haptics.selection()
-                    if (hdr) {
-                        val next = HdrChoice.entries[i]
-                        if (quick.ultraHdr != next.ultra) event(CaptureQuickEvent.SetUltraHdr(next.ultra))
-                        if (state.experimentalMultiframeEnabled != next.merge) dispatch(ToggleMultiframe)
-                    } else dispatch(SetOutputFormat(formats[i]))
-                    close()
-                }, contentAlignment = Alignment.Center) {
-                CaptureText(label, Color.White, size = 11, maxLines = 1, emphasized = selected, fit = true)
+    val accent = CaptureColors.Accent
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .background(Color(0xF60B0D12), continuousShape(20.dp))
+            .border(
+                width = 1.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
+                ),
+                shape = continuousShape(20.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("hud_strip"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = heading,
+                color = Color.White.copy(alpha = 0.66f),
+                fontFamily = CaptureMono,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+            Text(
+                text = "DONE",
+                color = accent,
+                fontFamily = CaptureMono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { haptics.selection(); close() }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            labels.forEachIndexed { i, label ->
+                val selected = active == i
+                val enabled = when (strip) {
+                    InlineStrip.Resolution -> state.night == null && resolutionGroup.size > 1
+                    InlineStrip.Hdr, InlineStrip.Highlight -> !quick.locked
+                    InlineStrip.Format -> !state.capabilities.dngOnly
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) Color(0xFFF5F5F7) else Color.White.copy(alpha = 0.08f),
+                            CircleShape
+                        )
+                        .border(
+                            width = 0.85.dp,
+                            color = if (selected) accent else Color.White.copy(alpha = 0.14f),
+                            shape = CircleShape
+                        )
+                        .testTag("hud_${strip.name}_$i")
+                        .clickable(enabled = enabled) {
+                            haptics.selection()
+                            when (strip) {
+                                InlineStrip.Resolution -> resolutionGroup.getOrNull(i)?.id?.let(onLens)
+                                InlineStrip.Hdr -> {
+                                    val next = HdrChoice.entries[i]
+                                    if (quick.ultraHdr != next.ultra) event(CaptureQuickEvent.SetUltraHdr(next.ultra))
+                                    if (state.experimentalMultiframeEnabled != next.merge) dispatch(ToggleMultiframe)
+                                }
+                                InlineStrip.Format -> dispatch(SetOutputFormat(formats[i]))
+                                InlineStrip.Highlight -> event(CaptureQuickEvent.SetMetering(highlightChoices[i].first))
+                            }
+                            close()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) Color(0xFF08090B) else Color(0xFFF5F5F7),
+                        fontFamily = CaptureMono,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

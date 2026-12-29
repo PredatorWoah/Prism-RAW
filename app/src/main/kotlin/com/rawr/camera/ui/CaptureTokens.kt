@@ -42,10 +42,10 @@ internal object CaptureColors {
 }
 
 internal object CaptureDimens {
-    val TopBarHeight = 44.dp
+    val TopBarHeight = 42.dp
     val MonitorHeight = 12.dp
     val QuickRowHeight = 38.dp
-    val ExposureControlHeight = QuickRowHeight
+    val ExposureControlHeight = 44.dp
     val ViewfinderHorizontalPadding = 12.dp
     val ViewfinderBottomPadding = 10.dp
     val ControlGap = 6.dp
@@ -58,11 +58,11 @@ internal object CaptureDimens {
     val ExposureMajorTickHeight = 10.dp
     val ExposureHorizontalInset = 12.dp
     val ExposureCenterGap = 62.dp
-    val ExposureRailCenterY = 19.dp
-    val ExposureIndexTop = 2.dp
-    val ExposureIndexTopEnd = 6.dp
-    val ExposureIndexBottomStart = 32.dp
-    val ExposureIndexBottom = 36.dp
+    val ExposureRailCenterY = 21.dp
+    val ExposureIndexTop = 1.dp
+    val ExposureIndexTopEnd = 4.5.dp
+    val ExposureIndexBottomStart = 37.5.dp
+    val ExposureIndexBottom = 41.dp
     val ExposureDetentSpacing = 24.dp
     val GlassControlRadius = 18.dp
 

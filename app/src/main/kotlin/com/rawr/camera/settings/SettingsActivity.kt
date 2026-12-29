@@ -123,9 +123,13 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyOpenPopTransition()
         com.rawr.camera.i18n.I18n.init(this)
         backupExportSelection.restore(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         if (savedInstanceState == null) {
             runCatching { SettingsSection.valueOf(intent.getStringExtra(EXTRA_SECTION) ?: "") }
                 .getOrNull()
@@ -401,6 +405,24 @@ class SettingsActivity : ComponentActivity() {
         lutPicker.launchPicker(this, arrayOf("application/octet-stream", "text/plain", "*/*"))
     }
 
+    private fun applyOpenPopTransition() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_OPEN,
+                com.rawr.camera.R.anim.prism_pop_enter,
+                com.rawr.camera.R.anim.prism_fade_hold
+            )
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_CLOSE,
+                com.rawr.camera.R.anim.prism_fade_hold,
+                com.rawr.camera.R.anim.prism_pop_exit
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(com.rawr.camera.R.anim.prism_pop_enter, com.rawr.camera.R.anim.prism_fade_hold)
+        }
+    }
+
     private fun returnToCapture() {
         startActivity(
             Intent(this, MainActivity::class.java).apply {
@@ -408,6 +430,10 @@ class SettingsActivity : ComponentActivity() {
             }
         )
         finish()
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(com.rawr.camera.R.anim.prism_fade_hold, com.rawr.camera.R.anim.prism_pop_exit)
+        }
     }
 
     companion object {

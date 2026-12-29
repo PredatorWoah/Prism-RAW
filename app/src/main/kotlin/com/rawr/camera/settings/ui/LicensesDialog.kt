@@ -38,6 +38,7 @@ private val LICENSE_ASSETS =
         "licenses/libjpeg-turbo-LICENSE.md",
         "licenses/libjpeg-turbo-README.ijg",
         "licenses/tinydng-LICENSE.txt",
+        "licenses/MacroStack-GPL-3.0.txt",
         "licenses/LICENSE"
     )
 

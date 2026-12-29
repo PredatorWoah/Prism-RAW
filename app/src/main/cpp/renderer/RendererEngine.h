@@ -11,7 +11,14 @@ namespace image_scopes { class ImageScopes; }
 namespace rawr::capsharp { class CaptureSharpening; class FineDetail; }
 namespace rawr::post { class StillNoiseProbe; }
 namespace rawrcam::renderer {
+struct PortraitLens {
+    int32_t width, height, orientation, shape;
+    float focus, aperture;
+    int32_t samples;
+};
 struct RenderOptions {
+    PortraitLens portrait{};
+    std::vector<float> depth;
     develop::rendered::RenderedStillContext context;
     // Recipe develop settings, kept for the export's ImageDescription.
     develop::DevelopSettings develop;

@@ -41,10 +41,12 @@ abstract class SettingsSearchIndexTask : DefaultTask() {
     @TaskAction fun generate() {
         val files = sourceDirectory.get().asFile.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         val functions = HashMap<String, MutableList<Fn>>()
+        var bankSource = ""
         var sectionsSource = ""
         var modelsSource = ""
         for (file in files) {
             val text = stripComments(file.readText())
+            if (file.name == "SettingsScreen.kt") bankSource = text
             if (file.name == "SettingsSections.kt") sectionsSource = text
             if (file.name == "SettingsModels.kt") modelsSource = text
             for (fn in parseFunctions(text)) functions.getOrPut(fn.name) { mutableListOf() }.add(fn)
@@ -83,17 +85,19 @@ abstract class SettingsSearchIndexTask : DefaultTask() {
         }
 
         val linkRegex = Regex("""SettingsSection\.(\w+)""")
-        val homeRegex = Regex("""SettingsHomeEntry\(\s*SettingsSection\.(\w+)""")
+        // Follow the dashboard's actual section lists, including shortcuts to deeper pages.
+        val bankRegex = Regex("""Bank\("[^"]+",\s*listOf\(([^)]+)\)\)""")
         val titleRegexes = listOf(
             Regex("""\b(?:title|label)\s*=\s*"((?:[^"\\$]|\\[^$])*)""""),
             Regex("""\b(?:[A-Z]\w*Row|SettingsGroup)\(\s*"((?:[^"\\$]|\\[^$])*)"""")
         )
 
         // Page paths, breadth first from the home page.
-        val homeBody = functions["SettingsHome"]?.joinToString("\n") { it.body } ?: error("SettingsHome not found")
+        val homeBody = bankRegex.findAll(bankSource).joinToString("\n") { it.groupValues[1] }
+        check(homeBody.isNotBlank()) { "No Settings banks found" }
         val path = LinkedHashMap<String, List<String>>()
         val queue = ArrayDeque<String>()
-        homeRegex.findAll(homeBody).forEach { val s = it.groupValues[1]; if (s !in path) { path[s] = listOf(s); queue.add(s) } }
+        linkRegex.findAll(homeBody).forEach { val s = it.groupValues[1]; if (s !in path) { path[s] = listOf(s); queue.add(s) } }
         val pageFunctions = HashMap<String, List<Fn>>()
         while (queue.isNotEmpty()) {
             val section = queue.removeFirst()
@@ -423,8 +427,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.7.5"
+        versionCode = 34
+        versionName = "0.8.0"
         buildConfigField("String", "RELEASE_VERSION_NAME", "\"${versionName}\"")
     }
 
@@ -571,6 +575,11 @@ kotlin {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    // Portrait uses the shared Play services runtime. Model weights stay outside the APK.
+    implementation("com.google.android.gms:play-services-tflite-java:16.5.0")
+    implementation("com.google.android.gms:play-services-tflite-gpu:16.5.0")
+    // Play services pulls an old Fragment API incompatible with Activity Result.
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")

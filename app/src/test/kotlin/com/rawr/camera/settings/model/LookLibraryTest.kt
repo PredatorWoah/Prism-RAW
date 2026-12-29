@@ -11,20 +11,27 @@ class LookLibraryTest {
     private fun base() = SettingsFixtures.initialState().values
     private val soft = LookSettings(tonemap = LookTonemap.Sigmoid, sigmoidContrast = 1.2f)
 
-    @Test fun aFreshLibraryHasTheTwoBuiltIns() {
+    @Test fun aFreshLibraryHasTheBuiltIns() {
         val lib = LookLibrary()
-        assertEquals(listOf("PRISM NTRL", "AgX PRISM"), lib.looks.map { it.name })
+        assertEquals(18, lib.looks.size)
+        assertEquals(listOf("PRISM NTRL", "AgX PRISM", "PRISM MONO"), lib.looks.take(3).map { it.name })
         assertTrue(lib.looks.all { it.builtIn && it.enabled })
         assertEquals(BuiltInLooks.NTRL_ID, lib.resolve(null).id)
         assertEquals(LookTonemap.AgX, BuiltInLooks.AgxRawr.look.tonemap)
         assertEquals(AgxPreset.Rawr, BuiltInLooks.AgxRawr.look.agx?.preset)
+        assertEquals(-100f, BuiltInLooks.Mono.look.chroma)
+        assertEquals(-100f, BuiltInLooks.Mono.look.saturation)
+        assertTrue(lib.looks.any { it.id == BuiltInLooks.PORTRA_400_ID })
+        assertTrue(lib.looks.any { it.id == BuiltInLooks.CINE_800T_ID })
+        assertTrue(lib.looks.any { it.id == BuiltInLooks.TOKYO_NEON_ID })
     }
 
     @Test fun addDuplicateRenameKeepNamesUnique() {
+        val baseSize = BuiltInLooks.all.size
         var lib = LookLibrary().add("Soft evening", soft, "a").add("Soft evening", soft, "b")
-        assertEquals(listOf("Soft evening", "Soft evening 2"), lib.looks.drop(2).map { it.name })
+        assertEquals(listOf("Soft evening", "Soft evening 2"), lib.looks.drop(baseSize).map { it.name })
         lib = lib.duplicate("a", "c")
-        assertEquals(listOf("a", "c", "b"), lib.looks.drop(2).map { it.id })  // right after the original
+        assertEquals(listOf("a", "c", "b"), lib.looks.drop(baseSize).map { it.id })  // right after the original
         assertEquals("Soft evening copy", lib.byId("c")?.name)
         lib = lib.rename("c", "soft evening")  // another look has it (case does not matter)
         assertEquals("soft evening 3", lib.byId("c")?.name)
@@ -49,16 +56,22 @@ class LookLibraryTest {
 
     @Test fun theLastShownLookCannotBeHidden() {
         var lib = LookLibrary().add("Mine", soft, "a")
-        lib = lib.setEnabled(BuiltInLooks.NTRL_ID, false).setEnabled(BuiltInLooks.AGX_RAWR_ID, false)
+        for (b in BuiltInLooks.all) {
+            lib = lib.setEnabled(b.id, false)
+        }
         assertEquals(listOf("a"), lib.enabled.map { it.id })
         assertEquals(lib, lib.setEnabled("a", false))
         assertEquals(lib, lib.delete("a"))  // deleting it would leave nothing shown
     }
 
     @Test fun moveReordersAndIgnoresOutOfRange() {
+        val baseSize = BuiltInLooks.all.size
         val lib = LookLibrary().add("A", soft, "a").add("B", soft, "b")
-        assertEquals(listOf("a", BuiltInLooks.NTRL_ID, BuiltInLooks.AGX_RAWR_ID, "b"), lib.move(2, 0).looks.map { it.id })
-        assertEquals(lib, lib.move(0, 9))
+        assertEquals(
+            listOf("a") + BuiltInLooks.all.map { it.id } + listOf("b"),
+            lib.move(baseSize, 0).looks.map { it.id }
+        )
+        assertEquals(lib, lib.move(0, baseSize + 9))
         assertEquals(lib, lib.move(1, 1))
     }
 
@@ -70,14 +83,18 @@ class LookLibraryTest {
     }
 
     @Test fun theLibraryRoundTripsThroughJsonAndTakesBuiltInsFromCode() {
-        val lib = LookLibrary().add("Mine", soft, "a").setEnabled(BuiltInLooks.AGX_RAWR_ID, false).move(2, 0)
+        val baseSize = BuiltInLooks.all.size
+        val lib = LookLibrary().add("Mine", soft, "a").setEnabled(BuiltInLooks.AGX_RAWR_ID, false).move(baseSize, 0)
         val back = LookLibrary.fromJson(JSONArray(lib.toJson().toString()))
         assertEquals(lib, back)
         // A built-in stores no settings: an app update that changes them reaches every install.
         assertFalse(lib.toJson().getJSONObject(1).has("look"))
-        // Damaged entries are dropped and a missing built-in comes back.
+        // Damaged entries are dropped and missing built-ins come back.
         val damaged = JSONArray("""[{"id":"x"},{"id":"a","name":"Ok","look":{"tonemap":"Sigmoid"}},7]""")
-        assertEquals(listOf("a", BuiltInLooks.NTRL_ID, BuiltInLooks.AGX_RAWR_ID), LookLibrary.fromJson(damaged).looks.map { it.id })
+        assertEquals(
+            listOf("a") + BuiltInLooks.all.map { it.id },
+            LookLibrary.fromJson(damaged).looks.map { it.id }
+        )
         assertEquals(LookLibrary(), LookLibrary.fromJson(null))
     }
 
@@ -121,7 +138,7 @@ class LookLibraryTest {
     @Test fun existingSettingsLandOnABuiltInOrBecomeTheUsersOwnLook() {
         val ntrl = base().copy(lookEngineEnabled = true).withLookLibraryReady()
         assertEquals(BuiltInLooks.NTRL_ID, ntrl.activeLookId)
-        assertEquals(2, ntrl.lookLibrary.looks.size)
+        assertEquals(BuiltInLooks.all.size, ntrl.lookLibrary.looks.size)
         val custom = base().copy(lookEngineEnabled = true, look = soft).withLookLibraryReady()
         assertEquals("My Sigmoid", custom.activeSavedLook()?.name)
         assertEquals(soft, custom.activeSavedLook()?.look)
@@ -170,7 +187,7 @@ class LookLibraryTest {
         assertEquals(LookSettings(), c.state.value.values.effectiveLook())
         c.dispatch(AddLookToLibrary("From a file", soft))
         c.dispatch(DeleteLook(c.state.value.values.lookLibrary.looks.last().id))
-        assertEquals(2, c.state.value.values.lookLibrary.looks.size)
+        assertEquals(BuiltInLooks.all.size, c.state.value.values.lookLibrary.looks.size)
     }
 
     @Test fun agxEditsGoIntoTheLookNotIntoTheAppsOwnAgxSettings() {

@@ -300,7 +300,7 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
                         target.setActiveBitmap(null)
                         target.thumbnail = null
                     }
-                    delay(if (tintOnly) 120 else if (target.idlePowerSave) 200 else if (target.heavySheetOpen) 80 else 40)
+                    delay(if (tintOnly) 140 else if (target.idlePowerSave) 240 else if (target.heavySheetOpen) 240 else 60)
                 }
             } finally {
                 target.ambient = null
@@ -328,9 +328,9 @@ internal fun lookSample(camera: GlassCamera?, key: String): State<ImageBitmap?> 
     return result
 }
 
-// Apple iOS dark grouped background (clean neutral obsidian, zero brown/blue banding).
+// Pure anodized Leica obsidian backdrop (true OLED dark, crisp separation, zero banding).
 private val obsidian = Brush.verticalGradient(
-    listOf(Color(0xFF0A0A0D), Color(0xFF000000), Color(0xFF000000))
+    listOf(Color(0xFF0A0B0F), Color(0xFF08090B), Color(0xFF060709))
 )
 
 internal fun Modifier.obsidianBackdrop() = background(obsidian)
@@ -409,21 +409,21 @@ internal fun Modifier.glass(
             )
         }
         val fallbackFill = when (style) {
-            GlassStyle.Frosted -> Color(0xCC18191D)
-            GlassStyle.Tinted -> tint.copy(alpha = 0.90f)
-            GlassStyle.Chrome -> Color(0xB818191E)
-            GlassStyle.Clear -> Color(0xA616171B)
+            GlassStyle.Frosted -> Color(0xF00B0D12)
+            GlassStyle.Tinted -> tint.copy(alpha = 0.92f)
+            GlassStyle.Chrome -> Color(0xEB0D0F15)
+            GlassStyle.Clear -> Color(0xA612141A)
         }
         val fallbackRim = Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = if (style == GlassStyle.Tinted) 0.28f else 0.32f),
+                Color.White.copy(alpha = if (style == GlassStyle.Tinted) 0.24f else 0.22f),
                 Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.18f)
+                Color.White.copy(alpha = 0.14f)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
         )
-        val fallbackStroke = Stroke(width = 0.75.dp.toPx())
+        val fallbackStroke = Stroke(width = 1.dp.toPx())
         val shadowStroke = if (elevation > 0.dp) Stroke(width = (elevation.toPx() * 0.45f).coerceAtMost(4.dp.toPx())) else null
         val studioFallback = android.graphics.LinearGradient(
             0f, 0f, 0f, size.height.coerceAtLeast(1f),
@@ -472,7 +472,9 @@ internal fun Modifier.glass(
             if (shadowStroke != null) {
                 drawOutline(outline, Color.Black.copy(alpha = 0.24f), style = shadowStroke)
             }
-            if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated || size.minDimension < 1f) {
+            if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated || size.minDimension < 1f ||
+                style == GlassStyle.Chrome || style == GlassStyle.Frosted
+            ) {
                 drawOutline(outline, fallbackFill)
                 drawOutline(outline, fallbackRim, style = fallbackStroke)
             } else {
@@ -619,6 +621,7 @@ internal fun LiquidSegmentedPill(
     role: Role = Role.Tab,
     onDoubleTap: ((Int) -> Unit)? = null,
     pulseOnTap: Boolean = (role == Role.Tab),
+    showDotDividers: Boolean = false,
     enabled: Boolean = true
 ) {
     if (items.isEmpty()) return
@@ -661,7 +664,7 @@ internal fun LiquidSegmentedPill(
     val tracking = touching && (held || moving)
     val target = if (tracking) finger ?: selectedSlot.toFloat() else selectedSlot.toFloat()
     val highlighted = target.roundToInt().coerceIn(items.indices)
-    val travel by animateFloatAsState(target, spring(1f, if (tracking) 1750f else 660f), label = "lensCenter")
+    val travel by animateFloatAsState(target, spring(if (tracking) 1f else 0.80f, if (tracking) 1750f else 560f), label = "lensCenter")
     // A direct tab change or lens switch lifts once with the refractive lens droplet.
     var pulse by remember { mutableStateOf(false) }
     var previousSlot by remember { mutableIntStateOf(selectedSlot) }
@@ -781,13 +784,30 @@ internal fun LiquidSegmentedPill(
     }.then(track).drawBehind {
         val cell = size.width / count
         val x = cell * (if (rtl) count - .5f - travel else travel + .5f)
-        val width = cell * .92f
-        val radius = size.height * .41f
+        val driftAbs = abs((target - travel).coerceIn(-1f, 1f))
+        val stretchX = 1f + (driftAbs * 0.14f)
+        val stretchY = 1f / kotlin.math.sqrt(stretchX)
+        val width = cell * .92f * stretchX
+        val radius = size.height * .41f * stretchY
+        if (showDotDividers && count > 1) {
+            val cy = size.height * 0.5f
+            val dotR = 1.1.dp.toPx()
+            val dotGap = 2.4.dp.toPx()
+            for (i in 1 until count) {
+                val bx = cell * i
+                val clearance = ((abs(bx - x) - width * 0.42f) / (cell * 0.25f)).coerceIn(0f, 1f)
+                val alpha = 0.28f * clearance
+                if (alpha > 0.01f) {
+                    drawCircle(Color.White.copy(alpha = alpha), dotR, Offset(bx - dotGap * 0.5f, cy))
+                    drawCircle(Color.White.copy(alpha = alpha), dotR, Offset(bx + dotGap * 0.5f, cy))
+                }
+            }
+        }
         val resting = if (hardware) 1f - lift.coerceIn(0f, 1f) else 1f
         if (resting > 0.005f) {
-            val left = x - width / 2f
+            val left = (x - width / 2f).coerceIn(2.dp.toPx(), (size.width - width - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
             val top = size.height / 2f - radius
-            val pillSize = androidx.compose.ui.geometry.Size(width, radius * 2f)
+            val pillSize = androidx.compose.ui.geometry.Size(width.coerceAtMost(size.width - 4.dp.toPx()), radius * 2f)
             val corner = androidx.compose.ui.geometry.CornerRadius(radius)
             val startPt = Offset(left, top)
             val endPt = Offset(left + width, top + pillSize.height)

@@ -31,8 +31,13 @@ import com.rawr.camera.ui.LocalCaptureHaptics
 internal fun MfExposureScrub(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onScrubbingChanged: (Boolean) -> Unit = {}
 ) {
+    val latestOnScrubbing by rememberUpdatedState(onScrubbingChanged)
+    DisposableEffect(Unit) {
+        onDispose { latestOnScrubbing(false) }
+    }
     val state = state.withLiveReadouts()
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
@@ -89,7 +94,6 @@ internal fun MfExposureScrub(
         modifier
             .height(CaptureDimens.ExposureControlHeight)
             .testTag(CaptureTestTags.FOCUS_SCRUB)
-            .captureRulerSurface(active = dragging)
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(
                 if (interactive) {
@@ -117,38 +121,47 @@ internal fun MfExposureScrub(
                 if (interactive) {
                     Modifier.pointerInput(railWidthPx) {
                         var ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
-                        detectDragGestures(
-                            onDragStart = {
-                                dragging = true
-                                // Auto-enter base: live lens position when coming
-                                // from AF, current value when already in MF.
-                                // Mode is read via updated-state because this
-                                // pointerInput block does not restart on mode taps.
-                                dragStartValue =
-                                    if (latestInMf) latestMf else latestEntryBase
-                                accumulatedPx = 0f
-                                rawTrackOffsetPx = 0f
-                                ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
-                            },
-                            onDrag = { change, drag ->
-                                change.consume()
-                                if (railWidthPx > 0) {
-                                    accumulatedPx += drag.x
-                                    setFocus(dragStartValue + accumulatedPx / railWidthPx)
-                                    rawTrackOffsetPx =
-                                        elasticVisual(accumulatedPx, dragStartValue, railWidthPx.toFloat())
-                                    if (ticks.crossed(rawTrackOffsetPx)) haptics.sliderTick()
+                        try {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    latestOnScrubbing(true)
+                                    // Auto-enter base: live lens position when coming
+                                    // from AF, current value when already in MF.
+                                    // Mode is read via updated-state because this
+                                    // pointerInput block does not restart on mode taps.
+                                    dragStartValue =
+                                        if (latestInMf) latestMf else latestEntryBase
+                                    accumulatedPx = 0f
+                                    rawTrackOffsetPx = 0f
+                                    ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
+                                },
+                                onDrag = { change, drag ->
+                                    change.consume()
+                                    if (railWidthPx > 0) {
+                                        accumulatedPx += drag.x
+                                        setFocus(dragStartValue + accumulatedPx / railWidthPx)
+                                        rawTrackOffsetPx =
+                                            elasticVisual(accumulatedPx, dragStartValue, railWidthPx.toFloat())
+                                        if (ticks.crossed(rawTrackOffsetPx)) haptics.sliderTick()
+                                    }
+                                },
+                                onDragEnd = {
+                                    dragging = false
+                                    latestOnScrubbing(false)
+                                    rawTrackOffsetPx = 0f
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    latestOnScrubbing(false)
+                                    rawTrackOffsetPx = 0f
                                 }
-                            },
-                            onDragEnd = {
-                                dragging = false
-                                rawTrackOffsetPx = 0f
-                            },
-                            onDragCancel = {
-                                dragging = false
-                                rawTrackOffsetPx = 0f
-                            }
-                        )
+                            )
+                        } finally {
+                            dragging = false
+                            latestOnScrubbing(false)
+                            rawTrackOffsetPx = 0f
+                        }
                     }
                 } else {
                     Modifier
@@ -168,6 +181,7 @@ internal fun MfExposureScrub(
             atMinimum = mf <= capability.minNormalized + 1e-6f,
             atMaximum = mf >= capability.maxNormalized - 1e-6f,
             trackOffsetPx = renderedTrackOffsetPx,
+            active = dragging,
             modifier = Modifier.matchParentSize()
         )
     }

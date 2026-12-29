@@ -3,6 +3,7 @@ package com.rawr.camera.ui.drawers
 import com.rawr.camera.ui.GlassStyle
 import com.rawr.camera.ui.glass
 import com.rawr.camera.ui.LocalGlass
+import com.rawr.camera.ui.captureClickable
 import com.rawr.camera.ui.holdDetail
 
 import androidx.compose.animation.core.animateDpAsState
@@ -29,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -478,8 +480,8 @@ private fun RawrAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickE
     val enabled = !quick.locked
     fun set(value: com.rawr.camera.settings.model.RawrAeSettings) = onQuickEvent(CaptureQuickEvent.SetRawrAe(value))
     SegmentedRow(
-        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), ae.metering.ordinal, enabled,
-        hintDetail = "How Prism AE weights brightness across the frame: full scene, center bias, average, or highlight-safe."
+        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "HL", "E+.5", "E+1"), ae.metering.ordinal, enabled,
+        hintDetail = "How Prism AE weights brightness across the frame: full scene, center bias, average, highlight-safe, or Auto-ETTR."
     ) { onQuickEvent(CaptureQuickEvent.SetMetering(RawrMetering.entries[it])) }
     SegmentedRow(
         "night_look", "Night look", RawrNightLook.entries.map { it.label }, ae.nightLook.ordinal, enabled,
@@ -626,6 +628,9 @@ private fun QuickToolsPage(
         GridMode.Thirds -> "3 × 3"
         GridMode.FourByFour -> "4 × 4"
         GridMode.Cross -> "Cross"
+        GridMode.GoldenRatio -> "Phi"
+        GridMode.Diagonals -> "Diag"
+        GridMode.GoldenSpiral -> "Spiral"
     }
     val scopeLabel = when {
         ScopeType.Waveform in state.activeScopes -> "Waveform"
@@ -858,7 +863,9 @@ internal fun MonitoringPalette(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     onClose: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    quick: ViewfinderQuickState = ViewfinderQuickState(),
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
 ) {
     PanelShell("Monitoring", CaptureTestTags.MONITOR_PANEL, onClose, modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -903,6 +910,47 @@ internal fun MonitoringPalette(
                     active = OverlayMode.RawHighlights in state.armedOverlays
                 ) {
                     dispatch(ToggleOverlayArmed(OverlayMode.RawHighlights))
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                com.rawr.camera.settings.model.FocusPeakingColor.entries.forEach { pc ->
+                    val activeColor = quick.focusPeakingColor == pc
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .then(
+                                if (activeColor) Modifier
+                                    .background(GlassSelectedFill, androidx.compose.foundation.shape.CircleShape)
+                                    .border(0.9.dp, GlassSelectedBorder, androidx.compose.foundation.shape.CircleShape)
+                                else Modifier
+                                    .background(TileColor, androidx.compose.foundation.shape.CircleShape)
+                                    .border(0.75.dp, GlassTileBorder, androidx.compose.foundation.shape.CircleShape)
+                            )
+                            .testTag("peaking_color_${pc.name.lowercase()}")
+                            .holdDetail("Peaking ${pc.label}", "Switch focus peaking edge highlight color to ${pc.label}.")
+                            .captureClickable(shape = androidx.compose.foundation.shape.CircleShape) {
+                                onQuickEvent(CaptureQuickEvent.SetFocusPeakingColor(pc))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(Color(pc.argb), androidx.compose.foundation.shape.CircleShape)
+                                    .border(0.5.dp, Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape)
+                            )
+                            CaptureText(pc.label, Color.White, size = 10, emphasized = activeColor, maxLines = 1)
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

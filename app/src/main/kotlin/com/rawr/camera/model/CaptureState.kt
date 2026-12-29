@@ -19,7 +19,7 @@ enum class Orientation { Portrait, Landscape }
 
 enum class CaptureMode { Photo, Video }
 
-enum class GridMode { Off, Thirds, FourByFour, Cross }
+enum class GridMode { Off, Thirds, FourByFour, Cross, GoldenRatio, Diagonals, GoldenSpiral }
 
 enum class OverlayMode { Peaking, RawHighlights, TonemapShadows, FalseColor }
 
@@ -234,6 +234,7 @@ data class CaptureUiState(
     val fullSizeBurstsToSingle: Long = 0L,
     /** Post-shutter capture presses native has not armed yet (hold starts at the press). */
     val bracketHoldPresses: Int = 0,
+    val portraitAperture: Float? = null,
     val night: NightSession? = null,
     val nightWindowMs: Int = 0,
     /** Live HAL & ZSL ring telemetry shown inside ObsidianDiagnosticsSheet. */

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -54,12 +55,19 @@ internal fun ObsidianControlCenter(
         warmed = true
     }
     val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
         Modifier.padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = 540.dp).fillMaxWidth()
             .height(maxSheetHeight)
             .testTag("obsidian_control_center")
-            .glass(shape, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .background(Color(0xF50B0D12), shape)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
+                ),
+                shape = shape
+            )
             .clip(shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -97,7 +105,7 @@ internal fun ObsidianControlCenter(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    val fadePx = 22.dp.toPx()
+                    val fadePx = 34.dp.toPx()
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(Color.Black, Color.Transparent),
@@ -115,7 +123,7 @@ internal fun ObsidianControlCenter(
                         translationY = (1f - alpha) * 6.dp.toPx()
                     } else Modifier
                 ).verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id)
-                    .padding(top = 2.dp, bottom = 20.dp),
+                    .padding(top = 2.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (val tab = tabs[index]) {
@@ -153,7 +161,7 @@ internal fun ObsidianControlCenter(
             }
         }
         Box(
-            Modifier.fillMaxWidth().padding(top = 2.dp).verticalSwipe(down = false, onSwipe = c.onClose),
+            Modifier.fillMaxWidth().padding(top = 6.dp).verticalSwipe(down = false, onSwipe = c.onClose),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.size(width = 36.dp, height = 4.dp).background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.dp)))
@@ -213,6 +221,10 @@ private fun Appearance(c: DrawerContext, undo: ControlArrangement?, rememberUndo
         hintDetail = "Display live exposure information above the viewfinder.") { apply(a.copy(viewfinderHud = it == 1)) }
     SegmentedRow("lens_labels", "Lens labels", listOf("Zoom", "mm"), if (a.focalLengthLabels) 1 else 0, true,
         hintDetail = "Show zoom ratios or 35 mm equivalent focal lengths.") { apply(a.copy(focalLengthLabels = it == 1)) }
+    SegmentedRow("photo_dial", "Photo dial", PhotoDialMode.entries.map { it.label }, a.photoDialMode.ordinal, true,
+        hintDetail = "Choose what the quick micrometer dial controls in Photo mode.") {
+        apply(a.copy(photoDialMode = PhotoDialMode.entries[it]))
+    }
     SegmentedRow("group_lenses", "Lenses", listOf("Grouped", "Separate"), if (a.groupLenses) 0 else 1, true,
         hintDetail = "Group resolution variants under their physical lens.") { apply(a.copy(groupLenses = it == 0)) }
     SegmentedRow("glow_style", "Glow", GlowStyle.entries.map { it.label }, a.glowStyle.ordinal, true,

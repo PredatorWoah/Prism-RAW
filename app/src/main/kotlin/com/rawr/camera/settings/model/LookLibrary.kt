@@ -17,17 +17,298 @@ data class SavedLook(
     val builtIn: Boolean get() = id in BuiltInLooks.ids
 }
 
-/** The two looks every install has. Their settings come from code, so an app update can improve them. */
+/** Built-in looks every install ships with. Their settings come from code, so an app update can improve them. */
 object BuiltInLooks {
     const val NTRL_ID = "builtin:ntrl"
     const val AGX_RAWR_ID = "builtin:agx_rawr"
-    val ids: Set<String> = setOf(NTRL_ID, AGX_RAWR_ID)
+    const val MONO_ID = "builtin:mono"
+    const val PORTRA_400_ID = "builtin:portra_400"
+    const val GOLD_200_ID = "builtin:gold_200"
+    const val CLASSIC_CHROME_ID = "builtin:classic_chrome"
+    const val PRO_400H_ID = "builtin:pro_400h"
+    const val EKTAR_100_ID = "builtin:ektar_100"
+    const val VELVIA_50_ID = "builtin:velvia_50"
+    const val LEICA_CLASSIC_ID = "builtin:leica_classic"
+    const val GOLDEN_HOUR_ID = "builtin:golden_hour"
+    const val CINE_800T_ID = "builtin:cine_800t"
+    const val KODACHROME_64_ID = "builtin:kodachrome_64"
+    const val TRIX_400_ID = "builtin:trix_400"
+    const val ACROS_100_ID = "builtin:acros_100"
+    const val TOKYO_NEON_ID = "builtin:tokyo_neon"
+    const val TEAL_ORANGE_ID = "builtin:anamorphic"
+    const val NORDIC_MATTE_ID = "builtin:nordic_matte"
 
     val Ntrl = SavedLook(NTRL_ID, "PRISM NTRL", LookSettings())
     val AgxRawr = SavedLook(
         AGX_RAWR_ID, "AgX PRISM", LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData.Rawr)
     )
-    val all: List<SavedLook> = listOf(Ntrl, AgxRawr)
+    val Mono = SavedLook(
+        MONO_ID,
+        "PRISM MONO",
+        LookSettings(
+            tonemap = LookTonemap.AgX,
+            agx = AgxLookData.Rawr,
+            chroma = -100f,
+            saturation = -100f
+        )
+    )
+
+    // Everyday (8) — razor-sharp GPU Tonemap + ColorBalanceRGB + ColorEqualizer (~12 ms, full sensor detail)
+    val Portra400 = SavedLook(
+        PORTRA_400_ID,
+        "Portra 400",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.38f,
+            sigmoidSkew = -0.10f,
+            vibrance = 8f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbHighlightsHue to 34f,
+                LookControl.CbHighlightsChroma to 12f,
+                LookControl.CbShadowsLuminance to 5f,
+                LookControl.EqHueOrange to 4f,
+                LookControl.EqSatYellow to -8f
+            )
+        )
+    )
+    val Gold200 = SavedLook(
+        GOLD_200_ID,
+        "Kodak Gold",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.48f,
+            vibrance = 10f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbGlobalHue to 40f,
+                LookControl.CbGlobalChroma to 10f,
+                LookControl.CbHighlightsHue to 44f,
+                LookControl.CbHighlightsChroma to 18f,
+                LookControl.EqSatYellow to 16f,
+                LookControl.EqSatOrange to 12f
+            )
+        )
+    )
+    val ClassicChrome = SavedLook(
+        CLASSIC_CHROME_ID,
+        "Classic Chrome",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.62f,
+            sigmoidSkew = -0.18f,
+            saturation = -14f,
+            params = mapOf(
+                LookControl.CbContrast to 18f,
+                LookControl.CbShadowsLuminance to -8f,
+                LookControl.EqSatGreen to -28f,
+                LookControl.EqSatBlue to -22f,
+                LookControl.EqSatRed to 10f
+            )
+        )
+    )
+    val Pro400H = SavedLook(
+        PRO_400H_ID,
+        "Fuji 400H",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.32f,
+            sigmoidSkew = -0.14f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbShadowsHue to 180f,
+                LookControl.CbShadowsChroma to 14f,
+                LookControl.CbShadowsLuminance to 7f,
+                LookControl.EqHueGreen to 14f,
+                LookControl.EqSatGreen to -10f,
+                LookControl.EqBrightGreen to 6f
+            )
+        )
+    )
+    val Ektar100 = SavedLook(
+        EKTAR_100_ID,
+        "Ektar 100",
+        LookSettings(
+            tonemap = LookTonemap.AgX,
+            agx = AgxLookData.Rawr,
+            vibrance = 18f,
+            saturation = 8f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbContrast to 16f,
+                LookControl.EqSatRed to 18f,
+                LookControl.EqSatBlue to 14f,
+                LookControl.CbShadowsLuminance to -5f
+            )
+        )
+    )
+    val Velvia50 = SavedLook(
+        VELVIA_50_ID,
+        "Velvia Vivid",
+        LookSettings(
+            tonemap = LookTonemap.AgX,
+            agx = AgxLookData.Rawr,
+            vibrance = 26f,
+            saturation = 14f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbContrast to 20f,
+                LookControl.EqSatGreen to 22f,
+                LookControl.EqSatBlue to 18f,
+                LookControl.EqSatMagenta to 14f
+            )
+        )
+    )
+    val LeicaClassic = SavedLook(
+        LEICA_CLASSIC_ID,
+        "Leica Classic",
+        LookSettings(
+            tonemap = LookTonemap.AgX,
+            agx = AgxLookData.Rawr,
+            brilliance = 4f,
+            params = mapOf(
+                LookControl.CbContrast to 14f,
+                LookControl.CbShadowsLuminance to -6f,
+                LookControl.CbHighlightsHue to 36f,
+                LookControl.CbHighlightsChroma to 6f
+            )
+        )
+    )
+    val GoldenHour = SavedLook(
+        GOLDEN_HOUR_ID,
+        "Golden Hour",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.42f,
+            vibrance = 12f,
+            params = mapOf(
+                LookControl.CbHighlightsHue to 38f,
+                LookControl.CbHighlightsChroma to 18f,
+                LookControl.CbShadowsLuminance to 6f
+            )
+        )
+    )
+
+    // Niche / Cinema / Monochrome (7)
+    val Cine800T = SavedLook(
+        CINE_800T_ID,
+        "Cine 800T",
+        LookSettings(
+            tonemap = LookTonemap.Filmic,
+            filmicContrast = 1.10f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbShadowsHue to 205f,
+                LookControl.CbShadowsChroma to 24f,
+                LookControl.CbHighlightsHue to 28f,
+                LookControl.CbHighlightsChroma to 16f,
+                LookControl.EqSatCyan to 20f,
+                LookControl.EqSatRed to 14f
+            )
+        )
+    )
+    val Kodachrome64 = SavedLook(
+        KODACHROME_64_ID,
+        "Kodachrome 64",
+        LookSettings(
+            tonemap = LookTonemap.Filmic,
+            filmicContrast = 1.14f,
+            localToneOn = true,
+            localToneTarget = LocalToneLevel.Medium.target,
+            params = mapOf(
+                LookControl.CbContrast to 16f,
+                LookControl.CbShadowsHue to 220f,
+                LookControl.CbShadowsChroma to 10f,
+                LookControl.EqSatRed to 20f,
+                LookControl.EqHueRed to -4f,
+                LookControl.EqSatBlue to -10f,
+                LookControl.EqBrightBlue to -8f
+            )
+        )
+    )
+    val TriX400 = SavedLook(
+        TRIX_400_ID,
+        "Tri-X Noir",
+        LookSettings(
+            tonemap = LookTonemap.AgX,
+            agx = AgxLookData.Rawr,
+            chroma = -100f,
+            saturation = -100f,
+            params = mapOf(
+                LookControl.CbContrast to 28f,
+                LookControl.CbShadowsLuminance to -12f
+            )
+        )
+    )
+    val Acros100 = SavedLook(
+        ACROS_100_ID,
+        "Acros 100",
+        LookSettings(
+            tonemap = LookTonemap.Filmic,
+            chroma = -100f,
+            saturation = -100f,
+            filmicContrast = 1.12f,
+            params = mapOf(
+                LookControl.CbHighlightsLuminance to 6f
+            )
+        )
+    )
+    val TokyoNeon = SavedLook(
+        TOKYO_NEON_ID,
+        "Tokyo Neon",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.65f,
+            params = mapOf(
+                LookControl.CbShadowsHue to 215f,
+                LookControl.CbShadowsChroma to 24f,
+                LookControl.EqSatCyan to 26f,
+                LookControl.EqSatMagenta to 28f,
+                LookControl.EqSatOrange to 18f
+            )
+        )
+    )
+    val TealOrange = SavedLook(
+        TEAL_ORANGE_ID,
+        "Teal & Orange",
+        LookSettings(
+            tonemap = LookTonemap.Filmic,
+            filmicContrast = 1.08f,
+            params = mapOf(
+                LookControl.CbShadowsHue to 195f,
+                LookControl.CbShadowsChroma to 22f,
+                LookControl.CbHighlightsHue to 32f,
+                LookControl.CbHighlightsChroma to 20f
+            )
+        )
+    )
+    val NordicMatte = SavedLook(
+        NORDIC_MATTE_ID,
+        "Nordic Matte",
+        LookSettings(
+            tonemap = LookTonemap.Sigmoid,
+            sigmoidContrast = 1.18f,
+            saturation = -18f,
+            params = mapOf(
+                LookControl.CbShadowsLuminance to 14f,
+                LookControl.CbGlobalHue to 210f,
+                LookControl.CbGlobalChroma to 8f
+            )
+        )
+    )
+
+    val all: List<SavedLook> = listOf(
+        Ntrl, AgxRawr, Mono,
+        Portra400, Gold200, ClassicChrome, Pro400H, Ektar100, Velvia50, LeicaClassic, GoldenHour,
+        Cine800T, Kodachrome64, TriX400, Acros100, TokyoNeon, TealOrange, NordicMatte
+    )
+    val ids: Set<String> = all.map { it.id }.toSet()
 
     fun byId(id: String): SavedLook? = all.firstOrNull { it.id == id }
 }
@@ -136,7 +417,17 @@ data class LookLibrary(val looks: List<SavedLook> = BuiltInLooks.all) {
                     SavedLook(id, name, look, enabled)
                 }
             }.distinctBy { it.id }
-            val withBuiltIns = read + BuiltInLooks.all.filter { b -> read.none { it.id == b.id } }
+            val withBuiltIns = read.toMutableList()
+            for (b in BuiltInLooks.all) {
+                if (withBuiltIns.none { it.id == b.id }) {
+                    val agxIdx = withBuiltIns.indexOfFirst { it.id == BuiltInLooks.AGX_RAWR_ID }
+                    if (b.id == BuiltInLooks.MONO_ID && agxIdx >= 0) {
+                        withBuiltIns.add(agxIdx + 1, b)
+                    } else {
+                        withBuiltIns.add(b)
+                    }
+                }
+            }
             return LookLibrary(if (withBuiltIns.any { it.enabled }) withBuiltIns else withBuiltIns.map { it.copy(enabled = true) })
         }
     }

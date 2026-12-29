@@ -35,6 +35,8 @@ class NativePreviewEngine {
     external fun setPhotoAspect(num: Int, den: Int)
     /** Honest digital zoom crop factor (1.0..20.0) for live preview & JPEG crop. DNG stays uncropped. */
     external fun setPhotoDigitalZoom(handle: Long, factor: Float)
+    /** Preview-only magnification (1.0..4.0) for Manual Focus loupe; never alters still capture zoom. */
+    external fun setPreviewMagnification(handle: Long, factor: Float)
     /** JPEG output primaries for the next shutters: false = sRGB, true = Display P3. Thread-safe. */
     external fun setPhotoDisplayP3(enabled: Boolean)
     external fun setVideoPreviewCrop(handle: Long, width: Int, height: Int, aspectNum: Int, aspectDen: Int)
@@ -210,6 +212,7 @@ class NativePreviewEngine {
     external fun setCpuRawCopyProbeFrames(handle: Long, frames: Int)
 
     external fun setMonitoringOverlay(handle: Long, mode: Int, focusSensitivity: Float)
+    external fun setFocusPeakingColor(handle: Long, r: Float, g: Float, b: Float)
 
     external fun setScopePresentationState(
         handle: Long,

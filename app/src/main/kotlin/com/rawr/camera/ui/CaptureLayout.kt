@@ -1,16 +1,35 @@
 package com.rawr.camera.ui
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.TransformOrigin
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +74,8 @@ import com.rawr.camera.model.separated
 import kotlin.math.roundToInt
 import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
+import com.rawr.camera.ui.icons.Icons
+import com.rawr.camera.ui.icons.rounded.Tune
 import androidx.compose.ui.zIndex
 
 import com.rawr.camera.ui.drawers.CaptureDrawer
@@ -91,7 +112,11 @@ internal fun PhysicalCaptureLayout(
     onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    onIdlePowerSaveChanged: (Boolean) -> Unit = {}
+    onIdlePowerSaveChanged: (Boolean) -> Unit = {},
+    focusStackState: com.rawr.camera.macrostack.FocusStackState = com.rawr.camera.macrostack.FocusStackState.Idle,
+    onStartFocusStack: (com.rawr.camera.macrostack.FocusStackPlan) -> Unit = {},
+    onCancelFocusStack: () -> Unit = {},
+    onDismissFocusStackStatus: () -> Unit = {}
 ) {
     LaunchedEffect(state.captureMode) {
         if (state.captureMode == CaptureMode.Video) dispatch(SetCaptureMode(CaptureMode.Photo))
@@ -106,11 +131,19 @@ internal fun PhysicalCaptureLayout(
     var gallery by rememberSaveable { mutableStateOf(false) }
     val nightMeter = rememberNightMeter(state, !gallery, dispatch)
     var thumbnailBounds by remember { mutableStateOf<Rect?>(null) }
+    // Move openInlineStrip below tooltipState? No, remove early declaration and use safe inline handler below.
     var inlineStrip by remember { mutableStateOf<InlineStrip?>(null) }
+    var lastInlineStrip by remember { mutableStateOf(InlineStrip.Hdr) }
+    var stripAnchorX by remember { mutableFloatStateOf(0.62f) }
     var zoomDialVisible by remember { mutableStateOf(false) }
     var zoomInteractTick by remember { mutableIntStateOf(0) }
+    var mfScrubbing by remember { mutableStateOf(false) }
+    var mfLoupeActive by remember { mutableStateOf(false) }
+    var mfLastTick by remember { mutableIntStateOf(0) }
     var diagnosticsOpen by remember { mutableStateOf(false) }
     var pro by rememberSaveable { mutableStateOf(false) }
+    var stackMode by rememberSaveable { mutableStateOf(false) }
+    var stackPlan by remember { mutableStateOf(com.rawr.camera.macrostack.FocusStackPlan()) }
     var looks by rememberSaveable { mutableStateOf(false) }
     var openEdge by remember { mutableStateOf<DrawerEdge?>(null) }
     var lastInteractionMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
@@ -251,6 +284,35 @@ internal fun PhysicalCaptureLayout(
         lookHistory = lookHistory,
         mem = mem
     )
+    LaunchedEffect(mfScrubbing, mfLastTick, quick.mfLoupe, pro, state.focus.mode, state.selectedLensId, state.night != null) {
+        if (!pro || state.night != null || state.focus.mode != com.rawr.camera.model.FocusMode.Mf ||
+            quick.mfLoupe == com.rawr.camera.settings.model.MfLoupeMode.Off
+        ) {
+            mfLoupeActive = false
+            return@LaunchedEffect
+        }
+        if (mfScrubbing) {
+            mfLoupeActive = true
+            // Safety ceiling if a drag gesture is interrupted by the OS without firing end/cancel.
+            kotlinx.coroutines.delay(1_800L)
+            mfScrubbing = false
+            mfLoupeActive = false
+        } else if (mfLoupeActive) {
+            kotlinx.coroutines.delay(650L)
+            mfLoupeActive = false
+        }
+    }
+    LaunchedEffect(mfLoupeActive, quick.mfLoupe) {
+        val factor = if (mfLoupeActive && quick.mfLoupe != com.rawr.camera.settings.model.MfLoupeMode.Off) {
+            quick.mfLoupe.factor
+        } else 1f
+        onQuickEvent(CaptureQuickEvent.SetPreviewMagnification(factor))
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnQuickEvent(CaptureQuickEvent.SetPreviewMagnification(1f))
+        }
+    }
     val memShown = (mem.store.mode as? com.rawr.camera.mem.MemMode.Slot)?.index?.let { mem.store.slots[it] }
         ?.let { com.rawr.camera.mem.MemApplier.matches(it, state, renderProfiles, quick.rawrAeEnabled) } == true
     LaunchedEffect(mem.store.settling, memShown) {
@@ -275,6 +337,9 @@ internal fun PhysicalCaptureLayout(
     BoxWithConstraints(modifier.then(touchTracker)) {
         CompositionLocalProvider(LocalObsidianTooltip provides tooltipState) {
         val activePanel = state.focus.selectorOpen || state.whiteBalancePanelOpen || state.monitorPanelOpen || state.aspectPanelOpen
+    LaunchedEffect(state.selectedLensId, pro, state.night != null, state.portraitAperture != null, looks, activePanel) {
+        lensPickerOpen = false
+    }
         BackHandler(looks && !blocked) { looks = false }
         fun chooseLens(id: String) {
             if (state.night == null) onQuickEvent(CaptureQuickEvent.PreferLensVariant(id))
@@ -282,8 +347,13 @@ internal fun PhysicalCaptureLayout(
             if (state.selectedLensId != id) dispatch(SelectLens(id))
             lensPickerOpen = false
         }
-        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - 156.dp).coerceAtLeast(1.dp)
-        val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
+        // Measure occlusion instead of intercepting drags that open the lower drawer.
+        val bayTop = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+        val telemetryBarHeight = 32.dp
+        val maxFullWidthReserve = (maxHeight - CaptureDimens.TopBarHeight - telemetryBarHeight - maxWidth * (4f / 3f)).coerceAtLeast(156.dp)
+        val bayReserveHeight = if (wideCrop) 0.dp else minOf(258.dp, maxFullWidthReserve)
+        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - telemetryBarHeight - bayReserveHeight).coerceAtLeast(1.dp)
+        val viewfinderWidth = minOf(maxWidth, if (wideCrop) maxWidth else viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         val controlCenterHeight = ((maxHeight - CaptureDimens.TopBarHeight) * 0.54f).coerceIn(320.dp, 430.dp)
         // A little taller than the bottom drawer; longer pages scroll inside it.
@@ -310,25 +380,127 @@ internal fun PhysicalCaptureLayout(
                 keepBottomDrawerHeight(0)
             }
         )
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val openInlineStrip: (InlineStrip, Float) -> Unit = { next, anchor ->
+            tooltipState.dismiss()
+            zoomDialVisible = false
+            if (inlineStrip == next) {
+                inlineStrip = null
+            } else {
+                lastInlineStrip = next
+                stripAnchorX = anchor
+                inlineStrip = next
+            }
+        }
+        val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+        Column(Modifier.fillMaxSize().cameraBodySurface(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Minimal keeps the bar's height so the viewfinder never moves.
             if (minimal) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
             else ObsidianBar(
-                state, quick, dispatch, onQuickEvent, !blocked, onOpenSettings, ::chooseLens,
-                onStrip = { next ->
-                    zoomDialVisible = false
-                    inlineStrip = next.takeUnless { it == inlineStrip }
-                }
+                state, quick, dispatch, onQuickEvent, !blocked, onOpenSettings,
+                onStrip = openInlineStrip
             )
-            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
+            // Above-frame Dynamic-Island Telemetry & Quick Instrument Strip (zero overlap on viewfinder!).
+            if (!minimal && !gallery) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(telemetryBarHeight)
+                        .cameraBodySurface()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val showQuickChips = !activePanel && !looks && !panelVisible
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (showQuickChips) {
+                            val aspectActive = state.aspectPanelOpen || state.photoAspect != com.rawr.camera.model.PhotoAspect.Native
+                            Box(
+                                modifier = Modifier
+                                    .height(24.dp)
+                                    .background(Color(0xFF0E1015), CircleShape)
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            if (aspectActive) listOf(CaptureColors.Accent.copy(alpha = 0.72f), CaptureColors.Accent.copy(alpha = 0.28f))
+                                            else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                    .clip(CircleShape)
+                                    .testTag("obsidian_aspect")
+                                    .semantics { contentDescription = "Aspect ratio" }
+                                    .clickable(role = Role.Button) { openAspectPanel() }
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = state.photoAspect.shortLabel.uppercase(),
+                                    color = if (state.aspectPanelOpen) CaptureColors.Accent else Color.White.copy(alpha = 0.80f),
+                                    fontFamily = CaptureMono,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            ObsidianHighlightChip(quick, onQuickEvent, !blocked && !quick.locked, onStrip = openInlineStrip, compact = true)
+                        }
+                    }
+                    if (arrangement.viewfinderHud && !panelVisible && tooltipState.active == null) {
+                        ObsidianHudPill(
+                            state = state,
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (showQuickChips) {
+                        val monActive = state.monitorPanelOpen || state.activeScopes.isNotEmpty() || state.armedOverlays.isNotEmpty()
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .background(Color(0xFF0E1015), CircleShape)
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        if (monActive) listOf(CaptureColors.Accent.copy(alpha = 0.72f), CaptureColors.Accent.copy(alpha = 0.28f))
+                                        else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
+                                    ),
+                                    shape = CircleShape
+                                )
+                                .clip(CircleShape)
+                                .holdDetail("Monitoring Tools", "Toggle Waveform, Vectorscope, Focus Peaking, False Color & Zebra clipping aids.")
+                                .testTag("obsidian_monitor")
+                                .semantics { contentDescription = "Monitoring and overlays" }
+                                .clickable(role = Role.Button) { openViewfinderPanel(false) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = if (monActive) CaptureColors.Accent else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.size(24.dp))
+                    }
+                }
+            } else {
+                Spacer(Modifier.fillMaxWidth().height(telemetryBarHeight))
+            }
+            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().cameraBodySurface(darkTint = Color.Black.copy(alpha = 0.28f))) {
                 val bodySemantics = if (blocked) Modifier.semantics { hideFromAccessibility() } else Modifier
                 Box(Modifier.fillMaxSize().then(bodySemantics)) {
                     CaptureViewfinder(
                         state = state,
                         dispatch = dispatch,
                         preview = preview,
-                        modifier = Modifier.viewfinderFrame(wideCrop, viewfinderWidth).align(Alignment.TopCenter),
+                        modifier = Modifier.viewfinderFrame(state.photoAspect, wideCrop, viewfinderWidth).align(Alignment.TopCenter),
                         slotFrame = photoFrame,
+                        bayTop = { bayTop.floatValue },
                         quick = quick,
                         showControls = false,
                         controlsInTray = true,
@@ -339,63 +511,89 @@ internal fun PhysicalCaptureLayout(
                             zoomInteractTick++
                             applyTotalZoom(totalZoom * zoomStep)
                         }) else null,
-                        onPinchEnd = { zoomInteractTick++ }
+                        onPinchEnd = { zoomInteractTick++ },
+                        onQuickEvent = onQuickEvent
                     )
-                    if (arrangement.viewfinderHud && !minimal && !gallery &&
-                        !panelVisible && tooltipState.active == null
-                    ) {
-                        val compactScopeTopRight = state.activeScopes.isNotEmpty() && state.expandedScope == null
-                        ObsidianHudPill(
-                            state = state,
+                    if (mfLoupeActive && quick.mfLoupe != com.rawr.camera.settings.model.MfLoupeMode.Off && !gallery && !panelVisible) {
+                        Box(
                             modifier = Modifier
-                                .align(if (compactScopeTopRight) Alignment.TopStart else Alignment.TopCenter)
-                                .padding(
-                                    start = if (compactScopeTopRight) 10.dp else 16.dp,
-                                    end = if (compactScopeTopRight) 124.dp else 16.dp,
-                                    top = 10.dp
-                                )
-                                .zIndex(2f)
-                        )
+                                .align(Alignment.TopCenter)
+                                .padding(top = 52.dp)
+                                .zIndex(6f)
+                                .glass(androidx.compose.foundation.shape.CircleShape, style = GlassStyle.Frosted, selected = true, dock = true)
+                                .testTag("mf_loupe_badge")
+                                .captureClickable(shape = androidx.compose.foundation.shape.CircleShape) {
+                                    val next = if (quick.mfLoupe == com.rawr.camera.settings.model.MfLoupeMode.X2) {
+                                        com.rawr.camera.settings.model.MfLoupeMode.X4
+                                    } else com.rawr.camera.settings.model.MfLoupeMode.X2
+                                    onQuickEvent(CaptureQuickEvent.SetMfLoupe(next))
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CaptureText("MF LOUPE ${quick.mfLoupe.label}", Color.White, size = 11, emphasized = true, overPreview = true)
+                        }
                     }
-                    if (state.night != null) {
+                    if (state.night != null && state.nightHolding) {
                         NightCaptureOverlay(state, nightMeter, Modifier.fillMaxSize().zIndex(3f))
                     }
-                    val roomForExposure = viewfinderMaxHeight - photoFrame.height >= 68.dp
+                    val roomForExposure = true
                     val isProOpen = pro && state.night == null
-                    val stackBottomPad by androidx.compose.animation.core.animateDpAsState(
-                        targetValue = when {
-                            isProOpen -> 346.dp
-                            roomForExposure && com.rawr.camera.model.ExposureParameter.Ev in state.exposureOwners() -> 266.dp
-                            else -> 212.dp
-                        },
-                        animationSpec = tween(190),
-                        label = "quickStackPad"
-                    )
-                    if (!minimal && !panelVisible && !looks && !zoomDialVisible) {
-                        ObsidianQuickStack(
-                            state = state,
-                            profiles = renderProfiles,
-                            onMonitor = { openViewfinderPanel(false) },
-                            onLooks = { looks = true },
-                            onAspect = { openAspectPanel() },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp, bottom = stackBottomPad)
-                                .zIndex(5f)
+                    if (looks && !gallery && !panelVisible) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .zIndex(4f)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onTap = { looks = false })
+                                }
                         )
                     }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .zIndex(if (looks) 6f else 4f)
+                    ) {
+                        // Compact Pop-Up 3D Film-Stock Drum floating above the Lower Machined Bay!
+                        MacroStackStatusBanner(
+                            stackState = focusStackState,
+                            onCancel = onCancelFocusStack,
+                            onDismiss = onDismissFocusStackStatus,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = looks && !panelVisible,
+                            enter = scaleIn(
+                                spring(dampingRatio = 0.78f, stiffness = 440f),
+                                initialScale = 0.30f,
+                                transformOrigin = TransformOrigin(0.86f, 1.0f)
+                            ) + slideInVertically(spring(dampingRatio = 0.80f, stiffness = 440f)) { (it * 0.32f).toInt() } +
+                                fadeIn(tween(150, easing = smoothOut)),
+                            exit = scaleOut(
+                                tween(180, easing = smoothOut),
+                                targetScale = 0.28f,
+                                transformOrigin = TransformOrigin(0.86f, 1.0f)
+                            ) + slideOutVertically(tween(180, easing = smoothOut)) { (it * 0.34f).toInt() } +
+                                fadeOut(tween(130, easing = smoothOut)),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            ObsidianLooks(renderProfiles, onSelectRenderProfile) { looks = false }
+                        }
                         ObsidianDeck(
                             state, dispatch, lensGroups, quick.lensVariants, lensPickerOpen,
                             { lensPickerOpen = it }, ::chooseLens, onOpenLensSettings,
                             isProOpen, { next ->
                                 if (!state.nightHolding && state.selfTimerRemainingMs == null) {
                                     if (state.night != null) dispatch(com.rawr.camera.architecture.SetNightMode(false))
+                                    if (state.portraitAperture != null) dispatch(com.rawr.camera.architecture.SetPortrait(null))
                                     pro = next
                                 }
                             }, nightMeter, looks, { looks = it }, activePanel,
-                            renderProfiles, onSelectRenderProfile, latestImageUri,
+                            renderProfiles, latestImageUri,
                             { gallery = true }, onOpenRextone, { openDrawer(DrawerEdge.Top) },
                             roomForExposure = roomForExposure,
+                            wideCrop = wideCrop,
                             focalLengthLabels = arrangement.focalLengthLabels,
                             groupLenses = arrangement.groupLenses,
                             onThumbnailBounds = { thumbnailBounds = it },
@@ -413,18 +611,57 @@ internal fun PhysicalCaptureLayout(
                                 zoomInteractTick++
                             },
                             onZoomInteract = { zoomInteractTick++ },
-                            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f)
+                            onMfScrubbingChanged = {
+                                mfScrubbing = it
+                                if (it) mfLastTick++
+                            },
+                            photoDialMode = arrangement.photoDialMode,
+                            onCyclePhotoDialMode = {
+                                val next = when (arrangement.photoDialMode) {
+                                    com.rawr.camera.model.PhotoDialMode.Ev -> com.rawr.camera.model.PhotoDialMode.Zoom
+                                    com.rawr.camera.model.PhotoDialMode.Zoom -> com.rawr.camera.model.PhotoDialMode.Off
+                                    com.rawr.camera.model.PhotoDialMode.Off -> com.rawr.camera.model.PhotoDialMode.Ev
+                                }
+                                onQuickEvent(CaptureQuickEvent.SetArrangement(arrangement.copy(photoDialMode = next)))
+                            },
+                            stackMode = stackMode,
+                            onSetStackMode = { next -> stackMode = next },
+                            stackPlan = stackPlan,
+                            onStackPlanChange = { next -> stackPlan = next },
+                            onTriggerStack = { onStartFocusStack(stackPlan) },
+                            modifier = Modifier.fillMaxWidth().onGloballyPositioned { bayTop.floatValue = it.positionInRoot().y }
                         )
+                    }
                 }
                 LaunchedEffect(blocked, minimal, state.selectedLensId, state.captureMode) {
                     inlineStrip = null
                 }
-                inlineStrip?.takeUnless { blocked || minimal }?.let { strip ->
-                    androidx.activity.compose.BackHandler { inlineStrip = null }
-                    Box(Modifier.matchParentSize().zIndex(8f)) {
-                        Box(Modifier.matchParentSize().captureClickable(shape = RectangleShape, onClick = { inlineStrip = null }))
-                        HudOptionStrip(strip, state, quick, dispatch, onQuickEvent) { inlineStrip = null }
-                    }
+                if (inlineStrip != null && !blocked && !minimal) {
+                    BackHandler { inlineStrip = null }
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .zIndex(7f)
+                            .captureClickable(shape = RectangleShape, onClick = { inlineStrip = null })
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = inlineStrip != null && !blocked && !minimal,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(8f),
+                    enter = scaleIn(
+                        spring(dampingRatio = 0.78f, stiffness = 460f),
+                        initialScale = 0.28f,
+                        transformOrigin = TransformOrigin(stripAnchorX, 0f)
+                    ) + slideInVertically(spring(dampingRatio = 0.80f, stiffness = 460f)) { -(it * 0.45f).toInt() } +
+                        fadeIn(tween(150, easing = smoothOut)),
+                    exit = scaleOut(
+                        tween(180, easing = smoothOut),
+                        targetScale = 0.28f,
+                        transformOrigin = TransformOrigin(stripAnchorX, 0f)
+                    ) + slideOutVertically(tween(180, easing = smoothOut)) { -(it * 0.45f).toInt() } +
+                        fadeOut(tween(130, easing = smoothOut))
+                ) {
+                    HudOptionStrip(lastInlineStrip, state, quick, dispatch, onQuickEvent, ::chooseLens) { inlineStrip = null }
                 }
                 if (topOpen || diagnosticsOpen) {
                     Box(
@@ -547,10 +784,14 @@ internal fun PhysicalCaptureLayout(
 /** True for a crop at least as wide as 16:9; 0:0 is the uncropped frame. */
 private fun wideAspect(num: Int, den: Int): Boolean = den > 0 && num * 9 >= den * 16
 
-private fun Modifier.viewfinderFrame(videoBleed: Boolean, photoWidth: Dp): Modifier = if (videoBleed) {
-    this.fillMaxWidth()
+private fun Modifier.viewfinderFrame(
+    aspect: com.rawr.camera.model.PhotoAspect,
+    videoBleed: Boolean,
+    photoWidth: Dp
+): Modifier = when {
+    aspect == com.rawr.camera.model.PhotoAspect.FullScreen -> this.fillMaxSize()
+    videoBleed -> this.fillMaxWidth()
         .wrapContentHeight(Alignment.Top, unbounded = true)
         .aspectRatio(9f / 16f)
-} else {
-    this.width(photoWidth).aspectRatio(3f / 4f)
+    else -> this.width(photoWidth).aspectRatio(3f / 4f)
 }

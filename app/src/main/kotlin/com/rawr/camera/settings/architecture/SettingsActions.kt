@@ -75,7 +75,13 @@ data class SetViewfinderDivisor(val divisor: Int) : SettingsApplicationAction
 
 data class SetLevelMeter(val enabled: Boolean) : SettingsApplicationAction
 
+data class SetFocusPeakingColor(val value: FocusPeakingColor) : SettingsApplicationAction
+
+data class SetMfLoupe(val value: MfLoupeMode) : SettingsApplicationAction
+
 data class SetFocalLengthLabels(val enabled: Boolean) : SettingsApplicationAction
+
+data class SetPhotoDialMode(val mode: com.rawr.camera.model.PhotoDialMode) : SettingsApplicationAction
 
 data class SetColorRenderProfile(val value: ColorRenderProfile) : SettingsApplicationAction
 

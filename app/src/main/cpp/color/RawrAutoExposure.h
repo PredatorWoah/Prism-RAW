@@ -316,7 +316,7 @@ inline std::optional<HighlightReading> readHighlight(const FrameObservation& f, 
 
 // Metering modes (Settings). The sample weighting itself (matrix, centre,
 // average, spot) is the GPU meter's; these set the highlight handling.
-enum class Metering : int { Matrix = 0, CenterWeighted = 1, Average = 2, Highlight = 3 };
+enum class Metering : int { Matrix = 0, CenterWeighted = 1, Average = 2, Highlight = 3, EttrHalf = 4, EttrFull = 5 };
 inline MeterPolicy meterPolicyFor(int metering) noexcept {
     MeterPolicy p;
     switch (Metering(metering)) {
@@ -328,6 +328,20 @@ inline MeterPolicy meterPolicyFor(int metering) noexcept {
         case Metering::Highlight:
             p.highlightPriority = true;
             p.highlightPercentile = 0.995f;
+            p.maxGuardEv = 5.0f;
+            break;
+        case Metering::EttrHalf:
+            p.highlightPriority = true;
+            p.highlightPercentile = 0.998f;
+            p.channelMarginEv = 0.15f;
+            p.highlightLiftEv = 0.5f;
+            p.maxGuardEv = 5.0f;
+            break;
+        case Metering::EttrFull:
+            p.highlightPriority = true;
+            p.highlightPercentile = 0.998f;
+            p.channelMarginEv = 0.15f;
+            p.highlightLiftEv = 1.0f;
             p.maxGuardEv = 5.0f;
             break;
         default:

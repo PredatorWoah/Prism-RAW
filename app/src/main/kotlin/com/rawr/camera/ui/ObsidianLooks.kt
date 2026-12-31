@@ -10,9 +10,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,36 +25,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +55,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -72,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.edit
 import com.rawr.camera.i18n.tr
 import com.rawr.camera.model.RenderProfileQuickOption
@@ -83,9 +79,17 @@ import com.rawr.camera.settings.model.LookTonemap
 import com.rawr.camera.settings.model.SettingsSection
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.Add
+import com.rawr.camera.ui.icons.rounded.Close
 import com.rawr.camera.ui.icons.rounded.Tune
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * Fixed 3D cylindrical scrollable Looks & LUT drum floating over genuine refractive
+ * [GlassStyle.Frosted] Liquid Glass with live camera preview on the centered card.
+ */
 @Composable
 internal fun ObsidianLooks(
     p: RenderProfileQuickState,
@@ -117,7 +121,6 @@ internal fun ObsidianLooks(
             else -> true
         }
     }.let { list ->
-        // Pin favorited looks to the front of the All rail for one-tap access.
         if (category == 1 && favorites.isNotEmpty()) list.sortedByDescending { it.id.key in favorites } else list
     }
     val accent = CaptureColors.Accent
@@ -141,75 +144,60 @@ internal fun ObsidianLooks(
     val sliderColors = SliderDefaults.colors(
         thumbColor = Color.White,
         activeTrackColor = Color.White,
-        inactiveTrackColor = Color.White.copy(alpha = 0.20f)
+        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
     )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(PrismSurface.Sheet, continuousShape(PrismRadius.Xl))
-            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = continuousShape(PrismRadius.Xl))
-            .padding(PrismSpace.Sm),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+            .glass(continuousShape(28.dp), source, style = GlassStyle.Frosted, dock = true, elevation = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Single crisp 32.dp header row: Category pill + Favorite + Library + Import + Done.
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .size(36.dp, 4.dp)
+                .background(Color.White.copy(alpha = 0.28f), CircleShape)
+        )
+
         Row(
-            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm),
+            modifier = Modifier.fillMaxWidth().height(34.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             LiquidSegmentedPill(
                 items = listOf(
-                    LiquidSegmentItem(
-                        tr("Favs"),
-                        "looks_tab_0",
-                        hintTitle = "Favorite Looks",
-                        hintDetail = "Filter to looks you marked with the heart icon."
-                    ) { category = 0 },
-                    LiquidSegmentItem(
-                        tr("All"),
-                        "looks_tab_1",
-                        hintTitle = "All Looks",
-                        hintDetail = "Browse all built-in looks, saved presets, and imported LUTs."
-                    ) { category = 1 },
-                    LiquidSegmentItem(
-                        tr("LUTs"),
-                        "looks_tab_2",
-                        hintTitle = "Imported LUTs",
-                        hintDetail = "Filter specifically to .cube 3D LUT files you imported."
-                    ) { category = 2 }
+                    LiquidSegmentItem(tr("Favs"), "looks_tab_0", hintTitle = "Favorite Looks", hintDetail = "Filter to looks you marked with the heart icon.") { category = 0 },
+                    LiquidSegmentItem(tr("All"), "looks_tab_1", hintTitle = "All Looks", hintDetail = "Browse all built-in looks, saved presets, and imported LUTs.") { category = 1 },
+                    LiquidSegmentItem(tr("LUTs"), "looks_tab_2", hintTitle = "Imported LUTs", hintDetail = "Filter specifically to .cube 3D LUT files you imported.") { category = 2 }
                 ),
                 selectedIndex = category,
                 modifier = Modifier.weight(1f),
-                height = PrismSize.ControlSm,
-                fontSize = 11.sp,
-                activeTextColor = PrismSurface.InkPrimary,
-                inactiveTextColor = PrismSurface.InkSecondary,
+                glassStyle = GlassStyle.Chrome,
+                height = 34.dp,
+                fontSize = 11.5.sp,
+                activeTextColor = Color.White,
+                inactiveTextColor = Color.White.copy(alpha = 0.72f),
                 role = Role.Tab
             )
             Box(
                 modifier = Modifier
-                    .size(PrismSize.ControlSm)
+                    .size(34.dp)
                     .liquidPressScale({ starPress.value })
-                    .background(PrismSurface.Plate, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { starPress.value }, elevation = 0.dp)
+                    .clip(CircleShape)
                     .holdDetail("Favorite Look", "Pin or unpin the active look into your Favorites tab.")
                     .testTag("looks_star")
                     .semantics { contentDescription = if (liked) "Remove favorite" else "Add favorite" }
-                    .clickable(
-                        interactionSource = starInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = {
-                            haptics.selection()
-                            favorites = if (liked) favorites - current.key else favorites + current.key
-                            prefs.edit { putStringSet("favorites", favorites) }
-                        }
-                    ),
+                    .clickable(interactionSource = starInteraction, indication = null, role = Role.Button) {
+                        haptics.selection()
+                        favorites = if (liked) favorites - current.key else favorites + current.key
+                        prefs.edit { putStringSet("favorites", favorites) }
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(Modifier.size(PrismSize.IconSm)) {
+                Canvas(Modifier.size(16.dp)) {
                     val w = size.width
                     val h = size.height
                     val heart = Path().apply {
@@ -220,60 +208,36 @@ internal fun ObsidianLooks(
                         cubicTo(w * 0.94f, h * 0.34f, w * 0.86f, h * 0.62f, w * 0.5f, h * 0.86f)
                         this.close()
                     }
-                    if (liked) {
-                        drawPath(heart, accent)
-                    } else {
-                        drawPath(
-                            heart,
-                            PrismSurface.InkPrimary,
-                            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-                    }
+                    if (liked) drawPath(heart, accent)
+                    else drawPath(heart, Color.White, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
             Box(
                 modifier = Modifier
-                    .size(PrismSize.ControlSm)
-                    .background(PrismSurface.Plate, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
+                    .size(34.dp)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                    .clip(CircleShape)
                     .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
                     .testTag("looks_library")
-                    .semantics { contentDescription = "Manage LUT library" }
                     .clickable(role = Role.Button) {
                         haptics.selection()
                         context.startActivity(
-                            SettingsActivity.openIntent(
-                                context,
-                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
-                            )
+                            SettingsActivity.openIntent(context, if (look == null) SettingsSection.ImageTone else SettingsSection.Looks)
                         )
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = PrismSurface.InkPrimary,
-                    modifier = Modifier.size(PrismSize.IconSm)
-                )
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             }
             Box(
                 modifier = Modifier
-                    .size(PrismSize.ControlSm)
+                    .size(34.dp)
                     .liquidPressScale({ importPress.value })
-                    .background(PrismSurface.Plate, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { importPress.value }, elevation = 0.dp)
+                    .clip(CircleShape)
                     .holdDetail("Import LUT", "Load a custom .cube 3D LUT file into your LUT library.")
                     .testTag("looks_import")
-                    .semantics { contentDescription = "Import LUT" }
-                    .clickable(
-                        interactionSource = importInteraction,
-                        indication = null,
-                        enabled = !p.locked,
-                        role = Role.Button
-                    ) {
+                    .clickable(interactionSource = importInteraction, indication = null, enabled = !p.locked, role = Role.Button) {
                         haptics.selection()
                         category = 2
                         context.startActivity(
@@ -282,30 +246,25 @@ internal fun ObsidianLooks(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = PrismSurface.InkPrimary,
-                    modifier = Modifier.size(PrismSize.IconSm)
-                )
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             }
-            Text(
-                text = "DONE",
-                color = accent,
-                style = PrismType.Label,
+            Box(
                 modifier = Modifier
-                    .clip(PrismRadius.Full)
-                    .holdDetail("Done", "Apply the selected look and close the film-stock drum.")
+                    .size(34.dp)
+                    .liquidPressScale({ closePress.value })
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { closePress.value }, elevation = 0.dp)
+                    .clip(CircleShape)
+                    .holdDetail("Done", "Apply the selected look and close the 3D drum.")
                     .testTag("looks_done")
                     .semantics { contentDescription = "Close looks" }
-                    .clickable(
-                        interactionSource = closeInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = { haptics.selection(); close() }
-                    )
-                    .padding(horizontal = PrismSpace.Xs, vertical = PrismSpace.Xxs)
-            )
+                    .clickable(interactionSource = closeInteraction, indication = null, role = Role.Button) {
+                        haptics.selection()
+                        close()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            }
         }
 
         if (hasStrength) {
@@ -313,22 +272,21 @@ internal fun ObsidianLooks(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .background(Color.White.copy(alpha = 0.08f), PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
+                    .background(Color.White.copy(alpha = 0.10f), CircleShape)
+                    .border(0.75.dp, GlassTileBorder, CircleShape)
+                    .clip(CircleShape)
                     .testTag("looks_strength_toggle")
                     .holdDetail("Active Look", "Tap to toggle the inline 0–100% LUT strength bar.")
                     .clickable(role = Role.Button) {
                         haptics.selection()
                         strengthExpanded = !strengthExpanded
                     }
-                    .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = (activeLabel ?: "LUT") + strengthText,
-                    color = if (strengthExpanded) accent else PrismSurface.InkPrimary,
+                    color = if (strengthExpanded) accent else Color.White.copy(alpha = 0.92f),
                     style = PrismType.Micro,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -338,15 +296,13 @@ internal fun ObsidianLooks(
 
         if (filtered.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(106.dp),
+                modifier = Modifier.fillMaxWidth().height(110.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (category == 0) "Tap the heart to favorite the current look"
                     else "Import a .cube file to get started",
-                    color = Color.White.copy(alpha = 0.64f),
+                    color = Color.White.copy(alpha = 0.66f),
                     fontSize = 13.sp
                 )
             }
@@ -392,7 +348,7 @@ internal fun ObsidianLooks(
                 }
             }
 
-            // Haptic tick when crossing center + auto-apply when drum snap settles.
+            // Haptic tick crossing center + live auto-apply when the 3D drum snaps to rest.
             LaunchedEffect(listState, filtered, p.locked) {
                 snapshotFlow {
                     val layout = listState.layoutInfo
@@ -417,21 +373,14 @@ internal fun ObsidianLooks(
             }
 
             val cardWidth = 96.dp
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp)
-            ) {
-                val sidePad = ((maxWidth - cardWidth) * 0.5f).coerceAtLeast(PrismSpace.Md)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(152.dp)) {
+                val sidePad = ((maxWidth - cardWidth) * 0.5f).coerceAtLeast(16.dp)
                 LazyRow(
                     state = listState,
                     flingBehavior = flingBehavior,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.Center)
-                        .testTag("looks_list"),
-                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs),
-                    contentPadding = PaddingValues(horizontal = sidePad, vertical = PrismSpace.Xs),
+                    modifier = Modifier.fillMaxWidth().align(Alignment.Center).testTag("looks_list"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(horizontal = sidePad, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     itemsIndexed(filtered, key = { _, it -> it.id.key }) { index, option ->
@@ -485,21 +434,21 @@ internal fun ObsidianLooks(
                                     scope.launch { listState.animateScrollToItem(index) }
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             LookPreview(
                                 cached = previewCache[option.id.key],
                                 liveFallback = source?.thumbnail ?: sample.value,
                                 option = option,
-                                active = active
+                                active = active || isCentered
                             )
                             Text(
                                 text = option.label,
-                                style = PrismType.Caption,
+                                style = PrismType.Caption.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                color = if (active) accent else PrismSurface.InkSecondary
+                                color = if (active) accent else Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -520,11 +469,11 @@ internal fun ObsidianLooks(
                         .fillMaxWidth()
                         .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
                         .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
-                        .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(tr("Strength"), color = PrismSurface.InkPrimary, style = PrismType.Label)
-                    Spacer(Modifier.width(PrismSpace.Xs))
+                    Text(tr("Strength"), color = Color.White, style = PrismType.Label)
+                    Spacer(Modifier.width(8.dp))
                     Slider(
                         value = drag ?: p.lutStrength,
                         onValueChange = { next ->
@@ -541,17 +490,12 @@ internal fun ObsidianLooks(
                         enabled = !p.locked,
                         colors = sliderColors,
                         onValueChangeFinished = {
-                            // A profile change rebakes the LUT. Do this once per gesture.
                             drag?.let { select(RenderProfileSelection.Mix(current.profileId, it)) }
                             drag = null
                         }
                     )
-                    Spacer(Modifier.width(PrismSpace.Xs))
-                    Text(
-                        text = "${((drag ?: p.lutStrength) * 100).roundToInt()}%",
-                        color = accent,
-                        style = PrismType.Label
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("${((drag ?: p.lutStrength) * 100).roundToInt()}%", color = accent, style = PrismType.Label)
                 }
             } else if (look?.lookLutId != null) {
                 var lastTick by remember(current) { mutableIntStateOf(-1) }
@@ -560,11 +504,11 @@ internal fun ObsidianLooks(
                         .fillMaxWidth()
                         .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
                         .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
-                        .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(tr("Strength"), color = PrismSurface.InkPrimary, style = PrismType.Label)
-                    Spacer(Modifier.width(PrismSpace.Xs))
+                    Text(tr("Strength"), color = Color.White, style = PrismType.Label)
+                    Spacer(Modifier.width(8.dp))
                     Slider(
                         value = look.lookLutStrength,
                         onValueChange = { next ->
@@ -582,44 +526,32 @@ internal fun ObsidianLooks(
                         colors = sliderColors
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${(look.lookLutStrength * 100).roundToInt()}%",
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text("${(look.lookLutStrength * 100).roundToInt()}%", color = accent, style = PrismType.Label)
                 }
             }
         }
+
         if (p.lookDiscarded) {
-            val undoInteraction = remember { MutableInteractionSource() }
-            val undoPress = rememberLiquidPress(undoInteraction)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .height(26.dp)
-                        .liquidPressScale({ undoPress.value })
-                        .background(Color(0xFF14171F), CircleShape)
-                        .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .height(28.dp)
+                        .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
                         .clip(CircleShape)
                         .holdDetail("Undo Discard", "Restore your previous unsaved look tweaks.")
                         .testTag("looks_undo")
-                        .clickable(
-                            interactionSource = undoInteraction,
-                            indication = null,
-                            role = Role.Button
-                        ) {
+                        .clickable(role = Role.Button) {
                             haptics.selection()
                             select(RenderProfileSelection.UndoLookDiscard)
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(tr("Undo"), color = Color.White.copy(alpha = 0.88f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Undo"), color = Color.White.copy(alpha = 0.90f), style = PrismType.Caption)
                 }
             }
         }

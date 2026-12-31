@@ -20,10 +20,11 @@ internal fun calculateScopeGeometry(
     scopeCount: Int,
     index: Int,
     expanded: Boolean,
-    deviceRotationDegrees: Int
+    deviceRotationDegrees: Int,
+    topInset: androidx.compose.ui.unit.Dp = 0.dp
 ): ScopeGeometry {
     val availablePhysicalWidth = maxWidth - 32.dp
-    val availablePhysicalHeight = maxHeight - 80.dp
+    val availablePhysicalHeight = (maxHeight - topInset - 80.dp).coerceAtLeast(120.dp)
     val logicalWidth =
         if (expanded) {
             if (landscape) {
@@ -47,6 +48,7 @@ internal fun calculateScopeGeometry(
     // Use the same physical inset for portrait top and landscape left/right placement.
     // Match it to the inter-scope gap for a coherent 16 dp spacing rhythm.
     val compactSideInset = 16.dp
+    val compactTopInset = compactSideInset + topInset
     val compactGap = 16.dp
     val x =
         if (expanded) {
@@ -75,11 +77,11 @@ internal fun calculateScopeGeometry(
         }
     val y =
         if (expanded) {
-            (maxHeight - physicalHeight) / 2
+            topInset + (maxHeight - topInset - physicalHeight) / 2
         } else if (landscape) {
-            compactSideInset + if (index == 2) physicalHeight + compactGap else 0.dp
+            compactTopInset + if (index == 2) physicalHeight + compactGap else 0.dp
         } else {
-            compactSideInset + if (index == 2) physicalHeight + compactGap else 0.dp
+            compactTopInset + if (index == 2) physicalHeight + compactGap else 0.dp
         }
     return ScopeGeometry(
         logicalWidth = safeLogicalWidth,

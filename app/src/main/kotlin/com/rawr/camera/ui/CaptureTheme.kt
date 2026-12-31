@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.dp
 import com.rawr.camera.BuildConfig
 
 /**
@@ -59,9 +60,9 @@ fun CaptureTheme(content: @Composable () -> Unit) {
                 onSurface = PrismSurface.InkPrimary
             ),
         shapes = Shapes(
-            small = RoundedCornerShape(PrismRadius.Md),
-            medium = RoundedCornerShape(PrismRadius.Lg),
-            large = RoundedCornerShape(PrismRadius.Xl)
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(26.dp)
         ),
         typography =
             Typography(

@@ -1,7 +1,9 @@
 #include "encoding/dng/DngGainMapOpcode.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "geometry/CfaPattern.h"
@@ -153,6 +155,64 @@ bool appendLensDistortionWarp(TinyDngWriteParams& p, const rawrcam::geometry::Le
     op.params_size = p.opcodeParams.back().size();
     p.opcodes.push_back(op);
     // Pushing may move earlier params/opcodes: rebind them all, index-aligned.
+    for (size_t i = 0; i < p.opcodes.size(); ++i) {
+        p.opcodes[i].params = p.opcodeParams[i].data();
+        p.opcodes[i].params_size = p.opcodeParams[i].size();
+    }
+    p.raw.opcodes = p.opcodes.data();
+    p.raw.opcode_count = p.opcodes.size();
+    return true;
+}
+
+bool appendHotPixelFixOpcode(TinyDngWriteParams& p, const std::vector<int32_t>& hotPixelMap,
+                             const DngGainMapArea& area, uint32_t activePattern) {
+    if (hotPixelMap.size() < 2u || area.width == 0u || area.height == 0u) return false;
+    // Adobe DNG 1.3 FixBadPixelsList BayerPhase: 0=GRBG, 1=RGGB, 2=BGGR, 3=GBRG.
+    // App CfaPattern codes: 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR.
+    uint32_t bayerPhase = 1u;
+    switch (activePattern) {
+        case 0u: bayerPhase = 1u; break;  // RGGB
+        case 1u: bayerPhase = 0u; break;  // GRBG
+        case 2u: bayerPhase = 3u; break;  // GBRG
+        case 3u: bayerPhase = 2u; break;  // BGGR
+        default: return false;
+    }
+    const int64_t left = int64_t(area.left);
+    const int64_t top = int64_t(area.top);
+    const int64_t right = left + int64_t(area.width);
+    const int64_t bottom = top + int64_t(area.height);
+    std::vector<std::pair<uint32_t, uint32_t>> points;
+    points.reserve(std::min<size_t>(hotPixelMap.size() / 2u, 65536u));
+    for (size_t i = 0u; i + 1u < hotPixelMap.size(); i += 2u) {
+        const int64_t x = hotPixelMap[i];
+        const int64_t y = hotPixelMap[i + 1u];
+        if (x >= left && x < right && y >= top && y < bottom) {
+            points.emplace_back(uint32_t(y - top), uint32_t(x - left));  // (row, col)
+        }
+    }
+    if (points.empty()) return false;
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    if (points.size() > 65536u) points.resize(65536u);
+
+    std::vector<uint8_t> params;
+    params.reserve(12u + points.size() * 8u);
+    be32(params, bayerPhase);
+    be32(params, uint32_t(points.size()));  // BadPointCount
+    be32(params, 0u);                       // BadRectCount
+    for (const auto& [row, col] : points) {
+        be32(params, row);
+        be32(params, col);
+    }
+    p.opcodeParams.push_back(std::move(params));
+    tinydng_opcode op{};
+    op.list = 1;
+    op.id = 5;  // FixBadPixelsList
+    op.version = 0x01030000u;
+    op.flags = 1;  // optional
+    op.params = p.opcodeParams.back().data();
+    op.params_size = p.opcodeParams.back().size();
+    p.opcodes.push_back(op);
     for (size_t i = 0; i < p.opcodes.size(); ++i) {
         p.opcodes[i].params = p.opcodeParams[i].data();
         p.opcodes[i].params_size = p.opcodeParams[i].size();

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.ZoomAnchor
 import com.rawr.camera.model.ZoomTopology
 import com.rawr.camera.model.apertures
-import com.rawr.camera.ui.controls.LeicaMicrometerWell
+import com.rawr.camera.ui.controls.ReferenceExposureRail
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -88,9 +88,9 @@ internal fun ApertureSlider(value: Float, modifier: Modifier, change: (Float) ->
 }
 
 /**
- * Leica-grade Portrait Studio controls for the Unified Machined Bay:
+ * Floating refractive Liquid Glass Portrait Studio island:
  * - Row 1: `35 · 50 · 85 mm` focal plates + live `ƒ/2.0` readout + inline LUT chip slot.
- * - Row 2: Full-width machined [LeicaMicrometerWell] aperture dial with Apple center glow.
+ * - Row 2: Full-width Titanium aperture dial with per-tick center glow.
  */
 @Composable
 internal fun PortraitControls(
@@ -122,58 +122,59 @@ internal fun PortraitControls(
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm).padding(horizontal = PrismSpace.Xxs),
+            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 stops.forEach { (mm, target) ->
                     val selected = abs(zoom - target) < .06f
                     Box(
                         Modifier
-                            .height(PrismSize.ChipSm)
-                            .widthIn(min = PrismSize.ControlMd)
-                            .background(PrismSurface.Well, PrismRadius.Full)
-                            .border(
-                                width = PrismBorder.Width,
-                                brush = if (selected) PrismBorder.active(accent) else PrismBorder.Subtle,
-                                shape = PrismRadius.Full
+                            .height(28.dp)
+                            .widthIn(min = 40.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (selected) Modifier
+                                    .background(GlassSelectedFill, CircleShape)
+                                    .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                                else Modifier
+                                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                             )
-                            .clip(PrismRadius.Full)
                             .holdDetail("$mm mm Portrait", "Frames at ${mm}mm equivalent using optical lens or honest digital crop.")
                             .testTag("portrait_$mm")
                             .semantics { contentDescription = "$mm mm" }
                             .clickable(role = Role.Button) { haptic.selection(); select(target) }
-                            .padding(horizontal = PrismSpace.Xs),
+                            .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             "$mm",
-                            color = if (selected) accent else PrismSurface.InkSecondary,
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.80f),
                             style = PrismType.Micro
                         )
                     }
                 }
-                Text(
-                    "ƒ/" + aperture.toString().removeSuffix(".0"),
-                    color = PrismSurface.InkPrimary,
-                    style = PrismType.Label,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = PrismSpace.Xs)
-                )
             }
             inlineLookChip?.invoke()
         }
 
         val trackOffsetPx = -(currentIndex * CaptureDimens.ExposureDetentSpacing.value * androidx.compose.ui.platform.LocalDensity.current.density) - dragAccum
-        LeicaMicrometerWell(
+        ReferenceExposureRail(
+            title = "APERTURE",
+            current = "ƒ/" + aperture.toString().removeSuffix(".0"),
             previous = "ƒ/1.4",
             next = "ƒ/16",
             atMinimum = currentIndex == 0,

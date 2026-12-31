@@ -2453,6 +2453,208 @@ tinydng_status tinydng_writer_write_tile(tinydng_writer *w, uint32_t tile_index,
   return st;
 }
 
+typedef struct td_lj92_mem_sink {
+  uint8_t *buf;
+  size_t len;
+  size_t cap;
+  int failed;
+} td_lj92_mem_sink;
+
+static size_t td_lj92_mem_write(void *user, const void *data, size_t n) {
+  td_lj92_mem_sink *s = (td_lj92_mem_sink *)user;
+  if (s->failed || n == 0u) return n;
+  if (n > SIZE_MAX - s->len) {
+    s->failed = 1;
+    return 0u;
+  }
+  if (s->len + n > s->cap) {
+    size_t new_cap = s->cap ? s->cap : 16384u;
+    uint8_t *nb;
+    while (new_cap < s->len + n) {
+      if (new_cap > SIZE_MAX / 2u) {
+        new_cap = s->len + n;
+        break;
+      }
+      new_cap *= 2u;
+    }
+    nb = (uint8_t *)realloc(s->buf, new_cap);
+    if (!nb) {
+      s->failed = 1;
+      return 0u;
+    }
+    s->buf = nb;
+    s->cap = new_cap;
+  }
+  memcpy(s->buf + s->len, data, n);
+  s->len += n;
+  return n;
+}
+
+static void *td_std_lj92_alloc(void *user, size_t size) {
+  (void)user;
+  return malloc(size);
+}
+
+static void td_std_lj92_free(void *user, void *ptr) {
+  (void)user;
+  free(ptr);
+}
+
+tinydng_status tinydng_encode_ljpeg_tile(const void *pixels,
+                                         uint32_t tile_width,
+                                         uint32_t tile_length,
+                                         uint32_t valid_width,
+                                         uint32_t valid_height,
+                                         uint16_t bps,
+                                         uint16_t spp,
+                                         int predictor,
+                                         uint8_t **out_encoded,
+                                         size_t *out_size,
+                                         tinydng_error *err) {
+  uint8_t *padded = NULL;
+  const uint8_t *src = (const uint8_t *)pixels;
+  td_lj92_mem_sink ms;
+  tdng_lj92_enc lj = NULL;
+  tdng_lj92_allocator ljalloc;
+  size_t init_cap;
+  int ret;
+  if (!pixels || !out_encoded || !out_size) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "null argument to tinydng_encode_ljpeg_tile");
+    return TINYDNG_E_INVALID_ARG;
+  }
+  *out_encoded = NULL;
+  *out_size = 0u;
+  if (bps != 16u || spp == 0u || tile_width == 0u || tile_length == 0u ||
+      valid_width == 0u || valid_height == 0u || valid_width > tile_width ||
+      valid_height > tile_length) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "invalid tile dimensions or format for LJPEG encode");
+    return TINYDNG_E_INVALID_ARG;
+  }
+  if (valid_width != tile_width || valid_height != tile_length) {
+    size_t sb = 2u;
+    size_t full_row, src_row, pad_bytes;
+    uint32_t r;
+    if (!td_safe_mul_size((size_t)tile_width, (size_t)spp, &full_row) ||
+        !td_safe_mul_size(full_row, sb, &full_row) ||
+        !td_safe_mul_size((size_t)valid_width, (size_t)spp, &src_row) ||
+        !td_safe_mul_size(src_row, sb, &src_row) ||
+        !td_safe_mul_size((size_t)tile_width, (size_t)tile_length, &pad_bytes) ||
+        !td_safe_mul_size(pad_bytes, (size_t)spp, &pad_bytes) ||
+        !td_safe_mul_size(pad_bytes, sb, &pad_bytes)) {
+      td_set_error(err, TINYDNG_E_BOUNDS, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                   "padded tile size overflow");
+      return TINYDNG_E_BOUNDS;
+    }
+    padded = (uint8_t *)calloc(1u, pad_bytes);
+    if (!padded) {
+      td_set_error(err, TINYDNG_E_OOM, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                   "OOM allocating padded tile");
+      return TINYDNG_E_OOM;
+    }
+    for (r = 0; r < valid_height; r++) {
+      memcpy(padded + (size_t)r * full_row, src + (size_t)r * src_row, src_row);
+    }
+    src = padded;
+  }
+  init_cap = (size_t)tile_width * (size_t)tile_length;
+  if (init_cap < 16384u) init_cap = 16384u;
+  ms.buf = (uint8_t *)malloc(init_cap);
+  ms.len = 0u;
+  ms.cap = ms.buf ? init_cap : 0u;
+  ms.failed = ms.buf ? 0 : 1;
+  ljalloc.alloc = td_std_lj92_alloc;
+  ljalloc.free = td_std_lj92_free;
+  ljalloc.user = NULL;
+  if (!ms.failed) {
+    const uint16_t *img16 = (const uint16_t *)(const void *)src;
+    ret = tdng_lj92_encode_open_ex(
+        &lj, (int)tile_width, (int)tile_length, (int)bps, (int)spp, predictor,
+        (int)((size_t)tile_width * spp), 0, &ms, td_lj92_mem_write, &ljalloc);
+    if (ret == TDNG_LJ92_ERROR_NONE) {
+      ret = tdng_lj92_encode_scan(lj, img16, NULL, 0);
+    }
+    if (ret == TDNG_LJ92_ERROR_NONE) ret = tdng_lj92_encode_begin(lj);
+    if (ret == TDNG_LJ92_ERROR_NONE) {
+      ret = tdng_lj92_encode_rows(lj, img16, 0, (int)tile_length);
+    }
+    if (ret == TDNG_LJ92_ERROR_NONE)
+      ret = tdng_lj92_encode_finish(lj);
+    else if (lj)
+      tdng_lj92_encode_finish(lj);
+  } else {
+    ret = TDNG_LJ92_ERROR_NO_MEMORY;
+  }
+  if (padded) free(padded);
+  if (ret != TDNG_LJ92_ERROR_NONE || ms.failed || ms.len == 0u) {
+    free(ms.buf);
+    td_set_error(err, TINYDNG_E_INTERNAL, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "parallel lossless JPEG tile encode failed rc=%d", ret);
+    return TINYDNG_E_INTERNAL;
+  }
+  *out_encoded = ms.buf;
+  *out_size = ms.len;
+  return TINYDNG_OK;
+}
+
+tinydng_status tinydng_writer_write_encoded_tile(tinydng_writer *w,
+                                                 uint32_t tile_index,
+                                                 const void *encoded,
+                                                 size_t encoded_size,
+                                                 tinydng_error *err) {
+  uint64_t at;
+  if (!w || !encoded || encoded_size == 0u) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "invalid argument to tinydng_writer_write_encoded_tile");
+    return TINYDNG_E_INVALID_ARG;
+  }
+  if (!w->tiled) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "writer is not tiled");
+    return TINYDNG_E_INVALID_ARG;
+  }
+  if (w->finished) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "writer already finished");
+    return TINYDNG_E_INVALID_ARG;
+  }
+  if (tile_index >= w->seg_count) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "tile index %u out of range", tile_index);
+    return TINYDNG_E_INVALID_ARG;
+  }
+  if (w->segs[tile_index].offset != 0u) {
+    td_set_error(err, TINYDNG_E_INVALID_ARG, TINYDNG_STAGE_WRITE, 0, 0, 0,
+                 "segment %u written twice", tile_index);
+    return TINYDNG_E_INVALID_ARG;
+  }
+  at = w->data_pos;
+  if (!w->bigtiff && (at > (uint64_t)UINT32_MAX || encoded_size > (size_t)UINT32_MAX)) {
+    td_set_error(err, TINYDNG_E_BOUNDS, TINYDNG_STAGE_WRITE, 0, 0, at,
+                 "payload exceeds classic TIFF offset limits");
+    return TINYDNG_E_BOUNDS;
+  }
+  if (w->sink.write(&w->sink, at, encoded, encoded_size) != encoded_size) {
+    return td_wio_err(&w->sink, at, err);
+  }
+  w->segs[tile_index].offset = at;
+  w->segs[tile_index].byte_count = (uint64_t)encoded_size;
+  if (!td_safe_add_u64(at, (uint64_t)encoded_size, &w->data_pos)) {
+    td_set_error(err, TINYDNG_E_BOUNDS, TINYDNG_STAGE_WRITE, 0, 0, at,
+                 "payload position overflow");
+    return TINYDNG_E_BOUNDS;
+  }
+  if (w->data_pos & 1u) {
+    uint8_t zero = 0;
+    if (w->sink.write(&w->sink, w->data_pos, &zero, 1) != 1u) {
+      return td_wio_err(&w->sink, w->data_pos, err);
+    }
+    w->data_pos++;
+  }
+  return TINYDNG_OK;
+}
+
 tinydng_status tinydng_writer_write_strip(tinydng_writer *w,
                                           uint32_t strip_index,
                                           const void *pixels,

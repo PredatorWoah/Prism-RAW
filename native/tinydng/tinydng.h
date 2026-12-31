@@ -966,6 +966,32 @@ tinydng_status tinydng_writer_write_tile(tinydng_writer *w,
                                          const void *pixels,
                                          tinydng_error *err);
 
+/* Thread-safe standalone lossless JPEG (Huffman, bps == 16) tile encoder.
+   Does not touch any tinydng_context or tinydng_writer. Edge tiles where
+   valid_width < tile_width or valid_height < tile_length are zero-padded to
+   the full tile dimensions identically to tinydng_writer_write_tile. On
+   TINYDNG_OK, `*out_encoded` is allocated via malloc() and must be released
+   with free(). */
+tinydng_status tinydng_encode_ljpeg_tile(const void *pixels,
+                                         uint32_t tile_width,
+                                         uint32_t tile_length,
+                                         uint32_t valid_width,
+                                         uint32_t valid_height,
+                                         uint16_t bps,
+                                         uint16_t spp,
+                                         int predictor,
+                                         uint8_t **out_encoded,
+                                         size_t *out_size,
+                                         tinydng_error *err);
+
+/* Write a pre-encoded tile payload (e.g. from tinydng_encode_ljpeg_tile)
+   sequentially into a tiled writer. */
+tinydng_status tinydng_writer_write_encoded_tile(tinydng_writer *w,
+                                                 uint32_t tile_index,
+                                                 const void *encoded,
+                                                 size_t encoded_size,
+                                                 tinydng_error *err);
+
 /* Encode + write one strip (striped layout). `pixels` holds
    w*strip_h*spp*(bps/8) bytes (the last strip may be shorter). */
 tinydng_status tinydng_writer_write_strip(tinydng_writer *w,

@@ -1,7 +1,13 @@
 package com.rawr.camera.ui
 
-import com.rawr.camera.model.evReadout
 import com.rawr.camera.i18n.tr
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +39,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +50,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,17 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CaptureQuickEvent
-import com.rawr.camera.architecture.SetOutputFormat
-import com.rawr.camera.architecture.ToggleMultiframe
-import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.SetExposureCandidate
-import com.rawr.camera.model.capabilityFor
-import com.rawr.camera.model.zeroEvCandidateId
-import androidx.compose.material.icons.rounded.Refresh
+import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.SetFlashMode
 import com.rawr.camera.architecture.SetFocusMode
 import com.rawr.camera.architecture.SetManualFocus
+import com.rawr.camera.architecture.SetOutputFormat
 import com.rawr.camera.architecture.SetWhiteBalanceMode
+import com.rawr.camera.architecture.ToggleMultiframe
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.CaptureOutputFormat
 import com.rawr.camera.model.CaptureUiState
@@ -71,9 +76,12 @@ import com.rawr.camera.model.LensCapability
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.ZoomTopology
+import com.rawr.camera.model.capabilityFor
 import com.rawr.camera.model.exposureOwners
 import com.rawr.camera.model.focusDistanceLabel
 import com.rawr.camera.model.physicalLensGroups
+import com.rawr.camera.model.requestedCandidateIdFor
+import com.rawr.camera.model.zeroEvCandidateId
 import com.rawr.camera.settings.model.FlashMode
 import com.rawr.camera.settings.model.HighlightProtection
 import com.rawr.camera.settings.model.RawrMetering
@@ -174,7 +182,8 @@ internal fun ObsidianBar(
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     enabled: Boolean,
     onSettings: () -> Unit,
-    onStrip: (InlineStrip, Float) -> Unit
+    onStrip: (InlineStrip, Float) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val brand = androidx.compose.ui.res.stringResource(com.rawr.camera.R.string.capture_brand)
     val toggle = resolveResolutionToggle(state)
@@ -193,207 +202,209 @@ internal fun ObsidianBar(
     var resAnchorX by remember { mutableFloatStateOf(0.64f) }
     var fmtAnchorX by remember { mutableFloatStateOf(0.79f) }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val compactBar = maxWidth < 390.dp
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val compact = maxWidth < 380.dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(PrismSize.TopBar)
-                .cameraBodySurface()
-                .padding(horizontal = if (compactBar) PrismSpace.Xs else PrismSpace.Sm),
+                .height(CaptureDimens.TopBarHeight)
+                .padding(horizontal = if (compact) 8.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-        // Left cluster: signature Leica registration dot + tracked PRISM wordmark.
-        Row(
-            modifier = Modifier
-                .height(PrismSize.ControlSm)
-                .padding(end = PrismSpace.Xxs)
-                .testTag("obsidian_brand"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
-        ) {
-            Box(
-                Modifier
-                    .size(PrismSpace.Xs)
-                    .background(LocalPalette.current.accent, PrismRadius.Full)
-            )
-            Text(
-                text = brand,
-                color = PrismSurface.InkPrimary,
-                style = PrismType.Label.copy(letterSpacing = 1.6.sp),
-                maxLines = 1
-            )
-        }
-
-        // Right cluster: Flash · HDR+ · Unified 50MP/RAW plate · Settings Gear (all 32.dp).
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactBar) PrismSpace.Xxs else PrismSpace.Xs)
-        ) {
-            ObsidianFlashButton(state, dispatch, enabled && state.night == null)
-            val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
-            val hdrHighlighted = !portraitActive && hdr != HdrChoice.Off
-            Box(
-                Modifier
-                    .height(PrismSize.ControlSm)
-                    .widthIn(min = if (compactBar) PrismSize.ControlMd else PrismSize.ControlLg)
-                    .background(PrismSurface.Well, PrismRadius.Full)
-                    .border(
-                        width = PrismBorder.Width,
-                        brush = if (hdrHighlighted) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Plate,
-                        shape = PrismRadius.Full
-                    )
-                    .clip(PrismRadius.Full)
-                    .onGloballyPositioned { coords ->
-                        hdrAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
-                    }
-                    .testTag("obsidian_hdr")
-                    .holdDetail(
-                        "HDR",
-                        if (portraitActive) "Portrait mode captures a single-frame RAW exposure with multiframe off."
-                        else "Ultra HDR adds a JPEG gain map. HDR+ uses your selected multiframe engine."
-                    )
-                    .clickable(enabled = enabled && !quick.locked && state.night == null && !portraitActive) {
-                        haptics.selection(); onStrip(InlineStrip.Hdr, hdrAnchorX)
-                    }
-                    .padding(horizontal = if (compactBar) PrismSpace.Xs else PrismSpace.Sm),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (portraitActive) "HDR" else hdr.short,
-                    color = if (!hdrHighlighted) PrismSurface.InkSecondary else PrismSurface.InkPrimary,
-                    style = PrismType.Micro,
-                    maxLines = 1
-                )
-            }
+            // Left cluster: display-only PRISM wordmark + Flash + HL/ETTR + HDR+ glass chips.
             Row(
-                modifier = Modifier
-                    .height(PrismSize.ControlSm)
-                    .background(PrismSurface.Well, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .height(PrismSize.ControlSm)
-                        .widthIn(min = if (compactBar) PrismSize.ControlMd else PrismSize.ControlLg)
-                        .then(
-                            if (toggle.highlighted && !portraitActive) {
-                                Modifier
-                                    .padding(2.dp)
-                                    .background(GlassSelectedFill, PrismRadius.Full)
-                                    .border(PrismBorder.Width, GlassSelectedBorder, PrismRadius.Full)
-                            } else Modifier
-                        )
-                        .onGloballyPositioned { coords ->
-                            resAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
-                        }
-                        .holdDetail(
-                            "Sensor Mode (${toggle.label})",
-                            when {
-                                portraitActive -> "Portrait mode uses the standard single-frame sensor mode for depth bokeh."
-                                state.night == null -> toggle.detail
-                                else -> "Night uses the burst-capable sensor mode."
-                            }
-                        )
-                        .testTag("obsidian_resolution")
-                        .clickable(
-                            enabled = enabled && state.night == null && !portraitActive && toggle.nextLensId != null,
-                            role = Role.Button
-                        ) {
-                            haptics.selection()
-                            onStrip(InlineStrip.Resolution, resAnchorX)
-                        }
-                        .padding(horizontal = PrismSpace.Xs),
+                        .height(34.dp)
+                        .padding(start = 2.dp, end = 3.dp)
+                        .testTag("obsidian_brand"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = when {
-                            !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
-                                quick.superResolution2x -> "2× SR"
-                            !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
-                                quick.multiframeRexolution -> "24 MP"
-                            else -> toggle.label
-                        },
-                        color = if (portraitActive) PrismSurface.InkMuted else PrismSurface.InkPrimary,
-                        style = PrismType.Micro,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = if (compact) "P" else brand,
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1
                     )
                 }
-                Box(
-                    Modifier
-                        .width(1.dp)
-                        .height(PrismSpace.Md)
-                        .background(PrismBorder.Divider)
-                )
-                val rawActive = portraitActive || format != CaptureOutputFormat.Jpeg
+                ObsidianFlashButton(state, dispatch, enabled && state.night == null)
+                ObsidianHighlightChip(quick, onQuickEvent, enabled && !quick.locked, onStrip = onStrip)
+                val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
+                val hdrHighlighted = !portraitActive && hdr != HdrChoice.Off
                 Box(
                     modifier = Modifier
-                        .height(PrismSize.ControlSm)
-                        .widthIn(min = PrismSize.ControlMd)
-                        .then(
-                            if (rawActive) {
-                                Modifier
-                                    .padding(2.dp)
-                                    .background(PrismSurface.InkPrimary, PrismRadius.Full)
-                            } else Modifier
+                        .height(34.dp)
+                        .widthIn(min = if (compact) 38.dp else 44.dp)
+                        .glass(
+                            CircleShape,
+                            style = GlassStyle.Chrome,
+                            selected = hdrHighlighted,
+                            dock = true,
+                            elevation = 3.dp
                         )
+                        .clip(CircleShape)
                         .onGloballyPositioned { coords ->
-                            fmtAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                            hdrAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
                         }
+                        .testTag("obsidian_hdr")
                         .holdDetail(
-                            "Output Format ($formatLabel)",
-                            if (portraitActive) "Portrait captures single-frame RAW and develops a companion bokeh JPEG when the depth model is installed."
-                            else "Tap to choose RAW (DNG), RAW+JPG, or JPG capture output."
+                            "HDR",
+                            if (portraitActive) "Portrait mode captures a single-frame RAW exposure with multiframe off."
+                            else "Ultra HDR adds a JPEG gain map. HDR+ uses your selected multiframe engine."
                         )
-                        .testTag(CaptureTestTags.TOPBAR_JPEG)
-                        .clickable(enabled = enabled && !state.capabilities.dngOnly && !portraitActive, role = Role.Button) {
+                        .clickable(enabled = enabled && !quick.locked && state.night == null && !portraitActive) {
                             haptics.selection()
-                            onStrip(InlineStrip.Format, fmtAnchorX)
+                            onStrip(InlineStrip.Hdr, hdrAnchorX)
                         }
-                        .padding(horizontal = PrismSpace.Xs),
+                        .padding(horizontal = if (compact) 6.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = formatLabel,
-                        color = if (rawActive) PrismSurface.InkOnLight else PrismSurface.InkPrimary,
-                        style = PrismType.Micro,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = if (portraitActive) "HDR" else hdr.short,
+                        color = if (hdrHighlighted) Color.White else Color.White.copy(alpha = 0.78f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(PrismSize.ControlSm)
-                    .liquidPressScale({ settingsPress.value })
-                    .background(PrismSurface.Plate, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
-                    .holdDetail("Settings", "Configure lenses, image pipeline, LUTs, DNG/JPEG, and storage.")
-                    .testTag(CaptureTestTags.TOPBAR_SETTINGS)
-                    .semantics { contentDescription = "Open Settings" }
-                    .clickable(
-                        interactionSource = settingsInteraction,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = { haptics.selection(); onSettings() }
-                    ),
-                contentAlignment = Alignment.Center
+            // Right cluster: unified Titanium glass capsule (Resolution | Format) + Settings gear.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = null,
-                    tint = PrismSurface.InkPrimary,
-                    modifier = Modifier.size(PrismSize.IconSm)
-                )
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .glass(CircleShape, style = GlassStyle.Chrome, dock = true, elevation = 3.dp)
+                        .clip(CircleShape),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .widthIn(min = if (compact) 42.dp else 46.dp)
+                            .then(
+                                if (toggle.highlighted && !portraitActive) {
+                                    Modifier
+                                        .padding(2.dp)
+                                        .background(GlassSelectedFill, CircleShape)
+                                        .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                                } else Modifier
+                            )
+                            .onGloballyPositioned { coords ->
+                                resAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                            }
+                            .holdDetail(
+                                "Sensor Mode (${toggle.label})",
+                                when {
+                                    portraitActive -> "Portrait mode uses the standard single-frame sensor mode for depth bokeh."
+                                    state.night == null -> toggle.detail
+                                    else -> "Night uses the burst-capable sensor mode."
+                                }
+                            )
+                            .testTag("obsidian_resolution")
+                            .clickable(
+                                enabled = enabled && state.night == null && !portraitActive && toggle.nextLensId != null,
+                                role = Role.Button
+                            ) {
+                                haptics.selection()
+                                onStrip(InlineStrip.Resolution, resAnchorX)
+                            }
+                            .padding(horizontal = if (toggle.highlighted && !portraitActive) 8.dp else 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
+                                    quick.superResolution2x -> "2× SR"
+                                !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
+                                    quick.multiframeRexolution -> "24 MP"
+                                else -> toggle.label
+                            },
+                            color = if (portraitActive) Color.White.copy(alpha = 0.48f) else Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .width(0.75.dp)
+                            .height(16.dp)
+                            .background(Color.White.copy(alpha = 0.16f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .widthIn(min = 40.dp)
+                            .onGloballyPositioned { coords ->
+                                fmtAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
+                            }
+                            .holdDetail(
+                                "Output Format ($formatLabel)",
+                                if (portraitActive) "Portrait captures single-frame RAW and develops a companion bokeh JPEG when the depth model is installed."
+                                else "Tap to choose RAW (DNG), RAW+JPG, or JPG capture output."
+                            )
+                            .testTag(CaptureTestTags.TOPBAR_JPEG)
+                            .clickable(enabled = enabled && !state.capabilities.dngOnly && !portraitActive, role = Role.Button) {
+                                haptics.selection()
+                                onStrip(InlineStrip.Format, fmtAnchorX)
+                            }
+                            .padding(horizontal = if (compact) 6.dp else 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = formatLabel,
+                            color = if (portraitActive) Color.White.copy(alpha = 0.60f) else Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .liquidPressScale({ settingsPress.value })
+                        .glass(
+                            CircleShape,
+                            style = GlassStyle.Chrome,
+                            pressProgress = { settingsPress.value },
+                            dock = true,
+                            elevation = 3.dp
+                        )
+                        .clip(CircleShape)
+                        .holdDetail("Settings", "Configure lenses, image pipeline, LUTs, DNG/JPEG, and storage.")
+                        .testTag(CaptureTestTags.TOPBAR_SETTINGS)
+                        .semantics { contentDescription = "Open Settings" }
+                        .clickable(
+                            interactionSource = settingsInteraction,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = { haptics.selection(); onSettings() }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-        }
         }
     }
 }
@@ -414,15 +425,17 @@ private fun ObsidianFlashButton(
     val flashPress = rememberLiquidPress(flashInteraction)
     Box(
         modifier = Modifier
-            .size(PrismSize.ControlSm)
+            .size(34.dp)
             .liquidPressScale({ flashPress.value })
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(
-                width = PrismBorder.Width,
-                brush = if (lit) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Plate,
-                shape = PrismRadius.Full
+            .glass(
+                CircleShape,
+                style = GlassStyle.Chrome,
+                selected = lit,
+                pressProgress = { flashPress.value },
+                dock = true,
+                elevation = 3.dp
             )
-            .clip(PrismRadius.Full)
+            .clip(CircleShape)
             .holdDetail("Flash ($label)", "Cycle Off, Auto and On. Hold briefly for torch.")
             .testTag(CaptureTestTags.TOPBAR_FLASH)
             .semantics {
@@ -449,7 +462,7 @@ private fun ObsidianFlashButton(
             imageVector = Icons.Outlined.FlashOn,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(PrismSize.IconSm)
+            modifier = Modifier.size(17.dp)
         )
         if (flashMode == FlashMode.Auto) {
             Text(
@@ -478,14 +491,13 @@ internal fun ObsidianHighlightChip(
     quick: ViewfinderQuickState,
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     enabled: Boolean,
-    onStrip: (InlineStrip, Float) -> Unit,
-    compact: Boolean = false
+    onStrip: (InlineStrip, Float) -> Unit
 ) {
     val haptics = LocalCaptureHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val press = rememberLiquidPress(interaction)
     val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(1f)
-    var hlAnchorX by remember { mutableFloatStateOf(0.20f) }
+    var hlAnchorX by remember { mutableFloatStateOf(0.28f) }
     var lastNonHighProtection by remember { mutableStateOf(HighlightProtection.Normal) }
     if (!quick.rawrAeEnabled && quick.deviceAe.highlightProtection != HighlightProtection.High) {
         lastNonHighProtection = quick.deviceAe.highlightProtection
@@ -500,16 +512,18 @@ internal fun ObsidianHighlightChip(
     val chipLabel = if (ettrActive) "ETTR" else "HL"
     Box(
         modifier = Modifier
-            .height(if (compact) PrismSize.ChipSm else PrismSize.ControlSm)
-            .widthIn(min = if (compact) (if (ettrActive) PrismSize.ControlMd else PrismSize.ControlSm) else PrismSize.ControlLg)
+            .height(34.dp)
+            .widthIn(min = if (ettrActive) 44.dp else 34.dp)
             .liquidPressScale({ press.value })
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(
-                width = PrismBorder.Width,
-                brush = if (active) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Subtle,
-                shape = PrismRadius.Full
+            .glass(
+                CircleShape,
+                style = GlassStyle.Chrome,
+                selected = active,
+                pressProgress = { press.value },
+                dock = true,
+                elevation = 3.dp
             )
-            .clip(PrismRadius.Full)
+            .clip(CircleShape)
             .onGloballyPositioned { coords ->
                 hlAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
             }
@@ -539,330 +553,27 @@ internal fun ObsidianHighlightChip(
                     onQuickEvent(CaptureQuickEvent.SetHighlightProtection(target))
                 }
             }
-            .padding(horizontal = PrismSpace.Xs),
+            .padding(horizontal = if (ettrActive) 7.dp else 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = chipLabel,
-            color = if (active) LocalPalette.current.accent else PrismSurface.InkSecondary,
-            style = if (compact) PrismType.Micro else PrismType.Caption,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.86f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
             maxLines = 1
         )
     }
 }
 
-private enum class PrecisionTab { Exposure, WhiteBalance, Focus }
-
-@Composable
-internal fun PrecisionPanel(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    onMfScrubbingChanged: (Boolean) -> Unit = {},
-    proLookButton: (@Composable () -> Unit)? = null
-) {
-    var param by rememberSaveable { mutableStateOf(state.exposureOwners().first()) }
-    var tab by rememberSaveable { mutableStateOf(PrecisionTab.Exposure) }
-    val liveState = rememberLiveState(state)
-    val owners = state.exposureOwners()
-    val haptics = LocalCaptureHaptics.current
-    // The lens follows the user's choice while the camera confirms the new mode.
-    val active = param
-    val accent = CaptureColors.Accent
-
-    fun choose(p: ExposureParameter, mode: ExposureMode) {
-        tab = PrecisionTab.Exposure
-        if (state.exposureControl.mode != mode && (p !in owners || p == ExposureParameter.Ev)) {
-            dispatch(SetExposureMode(mode))
-        }
-        param = p
-    }
-
-    val selectedIndex = when {
-        tab == PrecisionTab.WhiteBalance -> 3
-        tab == PrecisionTab.Focus -> 4
-        active == ExposureParameter.Iso -> 0
-        active == ExposureParameter.Shutter -> 1
-        else -> 2
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = PrismSpace.Xs),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(PrismSize.ControlMd),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
-        ) {
-        LivePrecisionHeader(
-            state = state,
-            liveState = liveState,
-            selectedIndex = selectedIndex,
-            tab = tab,
-            onChoose = ::choose,
-            onAuto = { slot ->
-                when (slot) {
-                    3 -> {
-                        if (state.whiteBalancePanelOpen) dispatch(ToggleWhiteBalancePanel)
-                        dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
-                        tab = PrecisionTab.WhiteBalance
-                    }
-                    4 -> {
-                        dispatch(SetFocusMode(FocusMode.Af))
-                        tab = PrecisionTab.Focus
-                    }
-                    else -> {
-                        val axis = listOf(ExposureParameter.Iso, ExposureParameter.Shutter, ExposureParameter.Ev)[slot]
-                        dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, axis)))
-                        if (axis == ExposureParameter.Ev) {
-                            val ev = state.capabilities.capabilityFor(axis)
-                            if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(axis, ev.zeroEvCandidateId()))
-                        }
-                        param = ExposureParameter.Ev
-                        tab = PrecisionTab.Exposure
-                    }
-                }
-            },
-            onToggleWb = {
-                if (tab == PrecisionTab.WhiteBalance || !state.capabilities.manualWhiteBalanceSupported) {
-                    dispatch(ToggleWhiteBalancePanel)
-                } else {
-                    tab = PrecisionTab.WhiteBalance
-                }
-            },
-            onOpenFocus = { tab = PrecisionTab.Focus },
-            modifier = Modifier.weight(1f)
-        )
-        proLookButton?.invoke()
-        Box(
-            modifier = Modifier
-                .size(PrismSize.ControlSm)
-                .clip(PrismRadius.Full)
-                .background(PrismSurface.Plate, PrismRadius.Full)
-                .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                .testTag("precision_reset")
-                .semantics { contentDescription = "Reset Pro" }
-                .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance.")
-                .clickable(role = Role.Button) {
-                    haptics.selection()
-                    dispatch(SetExposureMode(ExposureMode.Auto))
-                    val ev = state.capabilities.capabilityFor(ExposureParameter.Ev)
-                    if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(ExposureParameter.Ev, ev.zeroEvCandidateId()))
-                    dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
-                    dispatch(SetFocusMode(FocusMode.Af))
-                    param = ExposureParameter.Ev
-                    tab = PrecisionTab.Exposure
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Rounded.Refresh,
-                contentDescription = null,
-                tint = PrismSurface.InkPrimary,
-                modifier = Modifier.size(PrismSize.IconSm)
-            )
-        }
-        }
-        when (tab) {
-            PrecisionTab.WhiteBalance -> {
-                val awbInteraction = remember { MutableInteractionSource() }
-                val awbPress = rememberLiquidPress(awbInteraction)
-                Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .height(PrismSize.ControlSm)
-                            .liquidPressScale({ awbPress.value })
-                            .glass(
-                                CircleShape,
-                                source = null,
-                                style = GlassStyle.Chrome,
-                                selected = state.whiteBalanceMode == WhiteBalanceMode.Auto,
-                                pressProgress = { awbPress.value },
-                                elevation = 0.dp
-                            )
-                            .clip(CircleShape)
-                            .holdDetail("Auto White Balance", "Reset white balance temperature and tint back to Automatic.")
-                            .testTag("precision_auto_wb")
-                            .clickable(
-                                interactionSource = awbInteraction,
-                                indication = null,
-                                role = Role.Button
-                            ) { dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto)) }
-                            .padding(horizontal = PrismSpace.Sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (state.whiteBalanceMode == WhiteBalanceMode.Auto) "AWB" else "Auto",
-                            color = accent,
-                            style = PrismType.Label
-                        )
-                    }
-                    Spacer(Modifier.width(PrismSpace.Xxs))
-                    WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f).testTag("precision_kelvin"))
-                    WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f).testTag("precision_tint"))
-                }
-            }
-            PrecisionTab.Focus -> {
-                val afInteraction = remember { MutableInteractionSource() }
-                val afPress = rememberLiquidPress(afInteraction)
-                val latestFocusMode by rememberUpdatedState(state.focus.mode)
-                val latestDispatch by rememberUpdatedState(dispatch)
-                val focusDispatch: CaptureDispatch = remember {
-                    { action ->
-                        if (action is SetManualFocus && latestFocusMode != FocusMode.Mf) {
-                            latestDispatch(SetFocusMode(FocusMode.Mf))
-                        }
-                        latestDispatch(action)
-                    }
-                }
-                val afLabel = when (state.focus.mode) {
-                    FocusMode.Af -> "AF"
-                    FocusMode.AfLock -> "AFL"
-                    FocusMode.Mf -> "Auto"
-                }
-                Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .height(PrismSize.ControlSm)
-                            .liquidPressScale({ afPress.value })
-                            .glass(
-                                CircleShape,
-                                source = null,
-                                style = GlassStyle.Chrome,
-                                selected = state.focus.mode != FocusMode.Mf,
-                                pressProgress = { afPress.value },
-                                elevation = 0.dp
-                            )
-                            .clip(CircleShape)
-                            .holdDetail("Autofocus (AF)", "Return to continuous autofocus, or toggle AF Lock while in autofocus.")
-                            .testTag("precision_auto_focus")
-                            .clickable(
-                                interactionSource = afInteraction,
-                                indication = null,
-                                role = Role.Button
-                            ) {
-                                haptics.selection()
-                                val next = if (state.focus.mode == FocusMode.Af) FocusMode.AfLock else FocusMode.Af
-                                dispatch(SetFocusMode(next))
-                            }
-                            .padding(horizontal = PrismSpace.Sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = afLabel,
-                            color = if (state.focus.mode == FocusMode.Mf) PrismSurface.InkPrimary else accent,
-                            style = PrismType.Label
-                        )
-                    }
-                    Spacer(Modifier.width(PrismSpace.Xxs))
-                    Box(Modifier.weight(1f).testTag("precision_mf_rail")) {
-                        MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth(), onScrubbingChanged = onMfScrubbingChanged)
-                    }
-                }
-            }
-            PrecisionTab.Exposure -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.TextButton(
-                        modifier = Modifier.height(CaptureDimens.ExposureControlHeight).testTag("precision_auto")
-                            .holdDetail("Auto", "Release this exposure lock or return compensation to zero."),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PrismSpace.Xs),
-                        onClick = {
-                            haptics.selection()
-                            val mode = state.exposureControl.mode
-                            val next = autoModeFor(mode, active)
-                            if (mode != next) dispatch(SetExposureMode(next))
-                            if (active == ExposureParameter.Ev) {
-                                val ev = state.capabilities.capabilityFor(active)
-                                if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(active, ev.zeroEvCandidateId()))
-                            }
-                            param = ExposureParameter.Ev
-                        }
-                    ) { Text(tr("Auto"), color = accent, style = PrismType.Label, maxLines = 1) }
-                    key(active) {
-                        ExposureScrub(active, state, dispatch, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LivePrecisionHeader(
-    state: CaptureUiState,
-    liveState: () -> CaptureUiState,
-    selectedIndex: Int,
-    tab: PrecisionTab,
-    onChoose: (ExposureParameter, ExposureMode) -> Unit,
-    onAuto: (Int) -> Unit,
-    onToggleWb: () -> Unit,
-    onOpenFocus: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Only this compact header reads 10 Hz live AE/AF/WB readouts so the outer frosted glass and rails never recompose.
-    val live = liveState()
-    val applied = live.exposureApplied
-    val focusLabel = when (live.focus.mode) {
-        FocusMode.Mf -> live.focusDistanceLabel()
-        FocusMode.AfLock -> "AFL"
-        FocusMode.Af -> "AF"
-    }
-    val items = listOf(
-        LiquidSegmentItem(
-            applied.iso?.displayLabel ?: "Auto",
-            "precision_iso",
-            "ISO",
-            hintTitle = "ISO Sensitivity",
-            hintDetail = "Set ISO manually. Use Auto beside the scale to release the ISO lock. Double-tap to restore Auto."
-        ) {
-            onChoose(ExposureParameter.Iso, ExposureMode.IsoPriority)
-        },
-        LiquidSegmentItem(
-            applied.shutter?.displayLabel ?: "Auto",
-            "precision_shutter",
-            tr("Shutter"),
-            hintTitle = "Shutter Speed",
-            hintDetail = "Set exposure time in Shutter Priority mode to freeze motion or capture light trails. Double-tap to restore Auto."
-        ) {
-            onChoose(ExposureParameter.Shutter, ExposureMode.ShutterPriority)
-        },
-        LiquidSegmentItem(
-            state.evReadout() ?: live.exposureApplied.evOrMeter?.displayLabel ?: "0",
-            "precision_ev",
-            "EV",
-            hintTitle = "Exposure Compensation (EV)",
-            hintDetail = "Bias auto exposure brighter or darker across -3.0 to +3.0 stops. Double-tap to restore Auto."
-        ) {
-            onChoose(ExposureParameter.Ev, ExposureMode.Auto)
-        },
-        LiquidSegmentItem(
-            live.whiteBalanceTemperatureK.toString() + "K",
-            "precision_wb",
-            "WB",
-            hintTitle = "White Balance",
-            hintDetail = "Adjust Kelvin temperature & green/magenta tint manually, or open preset palettes. Double-tap to restore Auto."
-        ) { onToggleWb() },
-        LiquidSegmentItem(
-            focusLabel,
-            "precision_mf",
-            tr("Focus"),
-            hintTitle = "Manual Focus (MF)",
-            hintDetail = "Drag the focus ruler from near to infinity (∞) for manual focus, or tap AF to return to autofocus. Double-tap to restore Auto."
-        ) { onOpenFocus() }
-    )
-    LiquidSegmentedPill(
-        items = items,
-        selectedIndex = selectedIndex,
-        onDoubleTap = onAuto,
-        modifier = modifier,
-        height = PrismSize.ControlMd,
-        fontSize = 11.sp,
-        activeTextColor = PrismSurface.InkPrimary,
-        inactiveTextColor = PrismSurface.InkSecondary,
-        role = Role.Button
-    )
+/** Manual adjustment tabs exposed by the floating viewfinder Pro Glass Island. */
+internal enum class ProControl(val shortLabel: String, val fullLabel: String) {
+    Iso("ISO", "ISO"),
+    Shutter("SS", "Shutter"),
+    Ev("EV", "Exposure"),
+    Wb("WB", "White Balance"),
+    Focus("MF", "Focus")
 }
 
 internal fun autoModeFor(mode: ExposureMode, parameter: ExposureParameter): ExposureMode = when (parameter) {
@@ -871,6 +582,345 @@ internal fun autoModeFor(mode: ExposureMode, parameter: ExposureParameter): Expo
     ExposureParameter.Shutter -> if (mode == ExposureMode.Manual || mode == ExposureMode.IsoPriority)
         ExposureMode.IsoPriority else ExposureMode.Auto
     ExposureParameter.Ev -> if (mode == ExposureMode.Manual) ExposureMode.Auto else mode
+}
+
+/**
+ * Cohesive floating [GlassStyle.Frosted] Pro bar that rises smoothly from the bottom of the viewfinder.
+ * Combines the live `LiquidSegmentedPill` (`ISO · SS · EV · WB · MF` with moving droplet) + compact
+ * Auto/Reset actions + active glowing dial with zero duplicate readouts.
+ */
+@Composable
+internal fun ProViewfinderGlassBar(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    selectedControl: ProControl,
+    onSelectControl: (ProControl) -> Unit,
+    modifier: Modifier = Modifier,
+    onMfScrubbingChanged: (Boolean) -> Unit = {}
+) {
+    val live = rememberLiveState(state)()
+    val applied = live.exposureApplied
+    val haptics = LocalCaptureHaptics.current
+    val owners = state.exposureOwners()
+    val evCap = state.capabilities.capabilityFor(ExposureParameter.Ev)
+    val zeroEv = evCap.zeroEvCandidateId()
+
+    val isoManual = state.exposureControl.mode == ExposureMode.IsoPriority || state.exposureControl.mode == ExposureMode.Manual
+    val shutterManual = state.exposureControl.mode == ExposureMode.ShutterPriority || state.exposureControl.mode == ExposureMode.Manual
+    val evModified = state.requestedCandidateIdFor(ExposureParameter.Ev) != zeroEv
+    val wbManual = state.whiteBalanceMode != WhiteBalanceMode.Auto
+    val mfManual = state.focus.mode == FocusMode.Mf
+    val anyManual = isoManual || shutterManual || evModified || wbManual || mfManual
+
+    val isAuto = when (selectedControl) {
+        ProControl.Iso -> !isoManual
+        ProControl.Shutter -> !shutterManual
+        ProControl.Ev -> !evModified
+        ProControl.Wb -> !wbManual
+        ProControl.Focus -> !mfManual
+    }
+
+    val focusShort = when (live.focus.mode) {
+        FocusMode.Mf -> live.focusDistanceLabel()
+        FocusMode.AfLock -> "AFL"
+        FocusMode.Af -> "AF"
+    }
+    val items = listOf(
+        LiquidSegmentItem(applied.iso?.displayLabel ?: "Auto", "precision_iso", "ISO", hintTitle = "ISO", hintDetail = "Manual ISO sensitivity.") {
+            if (ExposureParameter.Iso !in owners) dispatch(SetExposureMode(ExposureMode.IsoPriority))
+            onSelectControl(ProControl.Iso)
+        },
+        LiquidSegmentItem(applied.shutter?.displayLabel ?: "Auto", "precision_shutter", "SS", hintTitle = "Shutter", hintDetail = "Manual shutter speed.") {
+            if (ExposureParameter.Shutter !in owners) dispatch(SetExposureMode(ExposureMode.ShutterPriority))
+            onSelectControl(ProControl.Shutter)
+        },
+        LiquidSegmentItem(applied.evOrMeter?.displayLabel ?: "0", "precision_ev", "EV", hintTitle = "EV", hintDetail = "Exposure compensation.") {
+            onSelectControl(ProControl.Ev)
+        },
+        LiquidSegmentItem("${live.whiteBalanceTemperatureK}K", "precision_wb", "WB", hintTitle = "White Balance", hintDetail = "Kelvin temperature & tint.") {
+            if (!state.capabilities.manualWhiteBalanceSupported) dispatch(ToggleWhiteBalancePanel)
+            onSelectControl(ProControl.Wb)
+        },
+        LiquidSegmentItem(focusShort, "precision_mf", "MF", hintTitle = "Manual Focus", hintDetail = "Logarithmic focus ruler with peaking & loupe.") {
+            onSelectControl(ProControl.Focus)
+        }
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("pro_glass_island"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            LiquidSegmentedPill(
+                items = items,
+                selectedIndex = selectedControl.ordinal,
+                modifier = Modifier.weight(1f),
+                glassStyle = GlassStyle.Chrome,
+                height = 42.dp,
+                fontSize = 10.5.sp,
+                activeTextColor = Color.White,
+                inactiveTextColor = Color.White.copy(alpha = 0.76f),
+                role = Role.Tab,
+                onDoubleTap = { index ->
+                    haptics.selection()
+                    when (index) {
+                        0 -> dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Iso)))
+                        1 -> dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Shutter)))
+                        2 -> {
+                            dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Ev)))
+                            dispatch(SetExposureCandidate(ExposureParameter.Ev, zeroEv))
+                        }
+                        3 -> {
+                            if (state.whiteBalancePanelOpen) dispatch(ToggleWhiteBalancePanel)
+                            dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
+                        }
+                        4 -> dispatch(SetFocusMode(FocusMode.Af))
+                    }
+                }
+            )
+            val autoLabel = when (selectedControl) {
+                ProControl.Wb -> if (isAuto) "AWB" else "Auto"
+                ProControl.Focus -> when (state.focus.mode) {
+                    FocusMode.Af -> "AF"
+                    FocusMode.AfLock -> "AFL"
+                    FocusMode.Mf -> "Auto"
+                }
+                else -> "Auto"
+            }
+            GlassPillAction(
+                label = autoLabel,
+                selected = isAuto,
+                testTag = when (selectedControl) {
+                    ProControl.Wb -> "precision_auto_wb"
+                    ProControl.Focus -> "precision_auto_focus"
+                    else -> "precision_auto"
+                },
+                onClick = {
+                    haptics.selection()
+                    when (selectedControl) {
+                        ProControl.Iso -> {
+                            dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Iso)))
+                            onSelectControl(ProControl.Ev)
+                        }
+                        ProControl.Shutter -> {
+                            dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Shutter)))
+                            onSelectControl(ProControl.Ev)
+                        }
+                        ProControl.Ev -> {
+                            dispatch(SetExposureMode(autoModeFor(state.exposureControl.mode, ExposureParameter.Ev)))
+                            dispatch(SetExposureCandidate(ExposureParameter.Ev, zeroEv))
+                            onSelectControl(ProControl.Ev)
+                        }
+                        ProControl.Wb -> {
+                            if (state.whiteBalancePanelOpen) dispatch(ToggleWhiteBalancePanel)
+                            dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
+                        }
+                        ProControl.Focus -> {
+                            val next = if (state.focus.mode == FocusMode.Af) FocusMode.AfLock else FocusMode.Af
+                            dispatch(SetFocusMode(next))
+                        }
+                    }
+                }
+            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                    .testTag("precision_reset")
+                    .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance.")
+                    .clickable(role = Role.Button) {
+                        haptics.selection()
+                        dispatch(SetExposureMode(ExposureMode.Auto))
+                        dispatch(SetExposureCandidate(ExposureParameter.Ev, zeroEv))
+                        dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
+                        dispatch(SetFocusMode(FocusMode.Af))
+                        onSelectControl(ProControl.Ev)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Refresh,
+                    contentDescription = "Reset Pro",
+                    tint = Color.White.copy(alpha = if (anyManual) 1f else 0.45f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+
+        AnimatedContent(
+            targetState = selectedControl,
+            transitionSpec = {
+                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                (slideInHorizontally(tween(150)) { dir * it / 8 } + fadeIn(tween(140))) togetherWith
+                    (slideOutHorizontally(tween(120)) { -dir * it / 10 } + fadeOut(tween(110)))
+            },
+            label = "proIslandParamMorph"
+        ) { param ->
+            when (param) {
+                ProControl.Wb -> Row(
+                    modifier = Modifier.fillMaxWidth().height(CaptureDimens.ExposureControlHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f).testTag("precision_kelvin"))
+                    WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f).testTag("precision_tint"))
+                }
+                ProControl.Focus -> {
+                    val latestFocusMode by rememberUpdatedState(state.focus.mode)
+                    val latestDispatch by rememberUpdatedState(dispatch)
+                    val focusDispatch: CaptureDispatch = remember {
+                        { action ->
+                            if (action is SetManualFocus && latestFocusMode != FocusMode.Mf) {
+                                latestDispatch(SetFocusMode(FocusMode.Mf))
+                            }
+                            latestDispatch(action)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().testTag("precision_mf_rail")) {
+                        MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth(), onScrubbingChanged = onMfScrubbingChanged)
+                    }
+                }
+                ProControl.Iso -> key(ExposureParameter.Iso) {
+                    ExposureScrub(ExposureParameter.Iso, state, dispatch, Modifier.fillMaxWidth())
+                }
+                ProControl.Shutter -> key(ExposureParameter.Shutter) {
+                    ExposureScrub(ExposureParameter.Shutter, state, dispatch, Modifier.fillMaxWidth())
+                }
+                ProControl.Ev -> key(ExposureParameter.Ev) {
+                    ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Floating refractive Liquid Glass island that pops into the lower viewfinder in Photo / Night mode
+ * when the user taps the EV quick pill.
+ */
+@Composable
+internal fun PhotoEvGlassIsland(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalCaptureHaptics.current
+    val evCap = state.capabilities.capabilityFor(ExposureParameter.Ev)
+    val zeroEv = evCap.zeroEvCandidateId()
+    val evModified = state.requestedCandidateIdFor(ExposureParameter.Ev) != zeroEv
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("photo_ev_island"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = tr("EXPOSURE"),
+                color = Color.White.copy(alpha = 0.72f),
+                style = PrismType.Micro.copy(letterSpacing = 1.2.sp)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (evModified) {
+                    GlassPillAction(
+                        label = tr("Reset"),
+                        selected = false,
+                        testTag = "photo_ev_reset",
+                        onClick = {
+                            haptics.selection()
+                            dispatch(SetExposureCandidate(ExposureParameter.Ev, zeroEv))
+                        }
+                    )
+                }
+                GlassCircleCloseButton(testTag = "photo_ev_close", onClick = { haptics.selection(); onClose() })
+            }
+        }
+        ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun GlassPillAction(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val accent = CaptureColors.Accent
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress(interaction)
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .widthIn(min = 52.dp)
+            .liquidPressScale({ press.value })
+            .glass(
+                CircleShape,
+                source = null,
+                style = GlassStyle.Chrome,
+                selected = selected,
+                pressProgress = { press.value },
+                elevation = 0.dp
+            )
+            .clip(CircleShape)
+            .testTag(testTag)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) accent else Color.White.copy(alpha = 0.90f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GlassCircleCloseButton(testTag: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberLiquidPress(interaction)
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .liquidPressScale({ press.value })
+            .glass(CircleShape, source = null, style = GlassStyle.Chrome, pressProgress = { press.value }, elevation = 0.dp)
+            .clip(CircleShape)
+            .testTag(testTag)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
+            contentDescription = "Close",
+            tint = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.size(15.dp)
+        )
+    }
 }
 
 internal enum class InlineStrip { Resolution, Hdr, Format, Highlight }
@@ -931,37 +981,36 @@ internal fun HudOptionStrip(
     val accent = CaptureColors.Accent
     Column(
         modifier = Modifier
-            .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .background(PrismSurface.Sheet, continuousShape(PrismRadius.Xl))
-            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = continuousShape(PrismRadius.Xl))
-            .padding(PrismSpace.Sm)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("hud_strip"),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = PrismSpace.Xxs),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = heading,
-                color = PrismSurface.InkSecondary,
-                style = PrismType.Micro
+                color = Color.White.copy(alpha = 0.72f),
+                style = PrismType.Micro.copy(letterSpacing = 1.0.sp)
             )
             Text(
-                text = "DONE",
+                text = tr("Done"),
                 color = accent,
                 style = PrismType.Label,
                 modifier = Modifier
-                    .clip(PrismRadius.Full)
+                    .clip(CircleShape)
                     .clickable(role = Role.Button) { haptics.selection(); close() }
-                    .padding(horizontal = PrismSpace.Xs, vertical = PrismSpace.Xxs)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             labels.forEachIndexed { i, label ->
                 val selected = active == i
@@ -973,16 +1022,15 @@ internal fun HudOptionStrip(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(PrismSize.ControlMd)
-                        .clip(PrismRadius.Full)
-                        .background(
-                            if (selected) PrismSurface.InkPrimary else Color.White.copy(alpha = 0.08f),
-                            PrismRadius.Full
-                        )
-                        .border(
-                            width = PrismBorder.Width,
-                            color = if (selected) accent else PrismBorder.Divider,
-                            shape = PrismRadius.Full
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (selected) Modifier
+                                .background(GlassSelectedFill, CircleShape)
+                                .border(0.95.dp, GlassSelectedBorder, CircleShape)
+                            else Modifier
+                                .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         )
                         .testTag("hud_${strip.name}_$i")
                         .clickable(enabled = enabled) {
@@ -1003,8 +1051,8 @@ internal fun HudOptionStrip(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) PrismSurface.InkOnLight else PrismSurface.InkPrimary,
-                        style = PrismType.Label,
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
+                        style = PrismType.Label.copy(fontSize = 11.5.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

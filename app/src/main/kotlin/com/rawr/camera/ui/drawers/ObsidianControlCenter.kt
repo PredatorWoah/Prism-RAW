@@ -55,15 +55,14 @@ internal fun ObsidianControlCenter(
         warmed = true
     }
     val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val shape = RoundedCornerShape(PrismRadius.Xl)
+    val shape = RoundedCornerShape(26.dp)
     Column(
-        Modifier.padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs).widthIn(max = 540.dp).fillMaxWidth()
+        Modifier.padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = 540.dp).fillMaxWidth()
             .height(maxSheetHeight)
             .testTag("obsidian_control_center")
-            .background(PrismSurface.Sheet, shape)
-            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = shape)
-            .clip(shape).padding(PrismSpace.Md),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Sm)
+            .glass(shape, style = GlassStyle.Frosted, dock = true, elevation = 12.dp)
+            .clip(shape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().verticalSwipe(down = false, onSwipe = c.onClose),
@@ -82,10 +81,9 @@ internal fun ObsidianControlCenter(
             }
             Box(
                 modifier = Modifier
-                    .size(PrismSize.ControlSm)
-                    .background(PrismSurface.Plate, PrismRadius.Full)
-                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-                    .clip(PrismRadius.Full)
+                    .size(34.dp)
+                    .glass(CircleShape, source = null, style = GlassStyle.Chrome, elevation = 0.dp)
+                    .clip(CircleShape)
                     .testTag(CaptureTestTags.panelItem("close_drawer"))
                     .holdDetail("Close", "Return to the camera without changing your settings.")
                     .clickable(onClick = c.onClose),

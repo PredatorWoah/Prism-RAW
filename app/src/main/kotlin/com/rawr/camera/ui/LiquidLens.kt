@@ -121,12 +121,12 @@ half4 main(float2 coord) {
         half3 sharp = sampleClamped(p);
         liveRgb = mix(sharp, blurred, 0.88);
 
-        // Edge & corner-weighted spectral dispersion across clear & frosted glass rims.
-        if (edgeT > 0.05 && materialMode < 1.5) {
+        // Edge & corner-weighted spectral dispersion across clear, frosted & chrome glass rims.
+        if (edgeT > 0.05 && materialMode < 2.5) {
             float cornerFactor = (centeredCoord.x * centeredCoord.y) / max(1.0, halfSize.x * halfSize.y);
             float edgeDisp = 0.14 + 0.24 * abs(cornerFactor);
             float2 disp = d * grad * edgeDisp;
-            float w = 0.34 * edgeT * liveMask;
+            float w = (materialMode < 1.5 ? 0.34 : 0.22) * edgeT * liveMask;
             liveRgb.r += (sampleClamped(p + disp).r - liveRgb.r) * w;
             liveRgb.b += (sampleClamped(p - disp).b - liveRgb.b) * w;
         }
@@ -142,12 +142,12 @@ half4 main(float2 coord) {
         rgb = rgb * 0.78 + half3(0.038, 0.041, 0.048) + half3(topLift);
     } else if (materialMode < 1.5) {
         // Creamy translucent smoked drawer/sheet glass with vivid background bleed.
-        rgb = mix(half3(luma), rgb, 1.32);
-        rgb = rgb * (0.54 - 0.19 * smoothstep(0.32, 0.88, luma)) + half3(0.046, 0.050, 0.060) + half3(topLift * 0.8);
+        rgb = mix(half3(luma), rgb, 1.38);
+        rgb = rgb * (0.58 - 0.18 * smoothstep(0.32, 0.88, luma)) + half3(0.044, 0.048, 0.058) + half3(topLift * 0.9);
     } else if (materialMode < 2.5) {
         // Smoked chrome dock / top bar glass.
-        rgb = mix(half3(luma), rgb, 1.18);
-        rgb = rgb * 0.58 + half3(0.074, 0.078, 0.088) + half3(topLift * 1.0);
+        rgb = mix(half3(luma), rgb, 1.24);
+        rgb = rgb * 0.62 + half3(0.070, 0.074, 0.086) + half3(topLift * 1.1);
     } else {
         // Tinted active glass (e.g. active Control Center tile).
         rgb = mix(rgb * 0.35, half3(tintColor.rgb), tintColor.a);

@@ -389,7 +389,7 @@ class CaptureLayoutTest {
         showCapture()
         val view = compose.onNodeWithTag(CaptureTestTags.VIEWFINDER)
         val before = view.fetchSemanticsNode().boundsInRoot
-        view.performTouchInput { swipeDown() }
+        view.performTouchInput { swipeDown(startY = height * 0.2f) }
         compose.onNodeWithTag("obsidian_control_center").assertIsDisplayed()
         for (tab in listOf("exposure", "image", "mem", "customize", "tools")) {
             openPage(tab)
@@ -492,6 +492,8 @@ class CaptureLayoutTest {
 
     @Test fun tappingBesideTheEvValueStepsItAndTheValueItselfDoesNot() {
         showCapture()
+        compose.onNodeWithTag("obsidian_ev_toggle").performClick()
+        compose.waitForIdle()
         fun index() = controller.state.value.requestedCandidateIndexFor(com.rawr.camera.model.ExposureParameter.Ev)
         val rail = compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV)
         fun tap(fraction: Float) {
@@ -503,7 +505,9 @@ class CaptureLayoutTest {
         tap(.85f)
         assertEquals(start + 1, index())
         val ev = controller.state.value.capabilities.capabilityFor(com.rawr.camera.model.ExposureParameter.Ev)
-        compose.onNodeWithTag("photo_ev_value").assertTextEquals(ev.candidates[index()].displayLabel)
+        compose.onNode(
+            hasText(ev.candidates[index()].displayLabel) and hasAnyAncestor(hasTestTag("photo_ev_island"))
+        ).assertIsDisplayed()
         tap(.15f)
         assertEquals(start, index())
         tap(.5f)
@@ -1449,7 +1453,7 @@ class CaptureLayoutTest {
         quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(
             topDrawer = emptyList(), bottomDrawer = emptyList()))
         showCapture()
-        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeDown() }
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeDown(startY = height * 0.2f) }
         tile("level").assertIsDisplayed()
         tile("page_image").performClick()
         tile("dcp").performScrollTo().assertIsDisplayed()
@@ -1484,16 +1488,15 @@ class CaptureLayoutTest {
     @Test fun photoDialModeCyclesEvZoomOffAndSettingsButtonVisible() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOPBAR_SETTINGS).assertIsDisplayed()
-        compose.onNodeWithTag("photo_dial_mode").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("obsidian_ev_toggle").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        assertEquals(com.rawr.camera.model.PhotoDialMode.Zoom, quickState.arrangement.photoDialMode)
-        compose.onNodeWithTag("photo_zoom_scrub").assertIsDisplayed()
-        compose.onNodeWithTag("photo_dial_mode").performClick()
+        compose.onNodeWithTag("photo_ev_island").assertIsDisplayed()
+        compose.onNodeWithTag("obsidian_ev_toggle").performClick()
         compose.waitForIdle()
-        assertEquals(com.rawr.camera.model.PhotoDialMode.Off, quickState.arrangement.photoDialMode)
-        compose.onNodeWithTag("photo_zoom_scrub").assertDoesNotExist()
-        compose.onNodeWithTag("photo_dial_mode").performClick()
+        compose.onNodeWithTag("photo_ev_island").assertDoesNotExist()
+        compose.onNodeWithTag("obsidian_pro").performClick()
         compose.waitForIdle()
-        assertEquals(com.rawr.camera.model.PhotoDialMode.Ev, quickState.arrangement.photoDialMode)
+        compose.onNodeWithTag("pro_glass_island").assertIsDisplayed()
+        compose.onNodeWithTag("obsidian_ev_toggle").assertDoesNotExist()
     }
 }

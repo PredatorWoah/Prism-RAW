@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "encoding/dng/DngWriteParams.h"
 #include "geometry/LensDistortion.h"
@@ -26,5 +27,10 @@ bool appendLensShadingGainMaps(TinyDngWriteParams& params, const rawrcam::metada
 // false with *error when the calibration doesn't fit the area.
 bool appendLensDistortionWarp(TinyDngWriteParams& params, const rawrcam::geometry::LensDistortionModel& model,
                               uint32_t width, uint32_t height, std::string* error);
+
+// Appends a standard optional DNG 1.3 FixBadPixelsList opcode (OpcodeList1,
+// id 5) built from Camera2 hotPixelMap [x0,y0,...] pairs strictly inside `area`.
+bool appendHotPixelFixOpcode(TinyDngWriteParams& params, const std::vector<int32_t>& hotPixelMap,
+                             const DngGainMapArea& area, uint32_t activePattern);
 
 }  // namespace rawrcam::encoding::dng

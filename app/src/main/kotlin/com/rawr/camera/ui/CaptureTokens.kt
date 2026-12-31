@@ -61,21 +61,25 @@ internal object PrismSize {
     val SettingsCardMinHeight = 96.dp
 }
 
+internal val PrismSpringPop = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.80f, stiffness = 500f)
+internal val PrismSpringSheet = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
+internal val PrismSpringTap = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.76f, stiffness = 560f)
+
 /** Single Obsidian dark elevation ramp and unified ink palette. */
 internal object PrismSurface {
-    val Void = Color(0xFF08090B)
-    val Well = Color(0xFF0E1015)
-    val Plate = Color(0xFF14171F)
-    val Sheet = Color(0xF50C0E13)
+    val Void = Color(0xFF000000)
+    val Well = Color(0xFF141519)
+    val Plate = Color(0xCC18191D)
+    val Sheet = Color(0xD915161B)
     val CardTop = Color(0xFF1A1E27)
     val CardBottom = Color(0xFF111319)
-    val High = Color(0xFF181C25)
-    val Raised = Color(0xFF202530)
+    val High = Color(0xFF1B1C22)
+    val Raised = Color(0xFF23252C)
 
-    val InkPrimary = Color(0xFFF4F4F6)
-    val InkSecondary = Color(0xB8F4F4F6)
-    val InkMuted = Color(0x7AF4F4F6)
-    val InkDisabled = Color(0x52F4F4F6)
+    val InkPrimary = Color(0xFFF4F4F4)
+    val InkSecondary = Color(0xB8F4F4F4)
+    val InkMuted = Color(0x7AF4F4F4)
+    val InkDisabled = Color(0x52F4F4F4)
     val InkOnLight = Color(0xFF08090B)
 
     val CardGradient: Brush = Brush.verticalGradient(listOf(CardTop, CardBottom))

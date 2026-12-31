@@ -1040,16 +1040,13 @@ private fun InteractivePhotoViewport(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val zoomAnim = remember { Animatable(1f) }
-    val panX = remember { Animatable(0f) }
-    val panY = remember { Animatable(0f) }
+    var zoom by remember(file.uri) { mutableFloatStateOf(1f) }
+    var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
+    var settleJob by remember(file.uri) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val latestOnZoomChanged by rememberUpdatedState(onZoomChanged)
     val latestOnSingleTap by rememberUpdatedState(onSingleTap)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-
-    val zoom = zoomAnim.value
-    val offset = Offset(panX.value, panY.value)
 
     LaunchedEffect(zoom > 1.02f) {
         latestOnZoomChanged(zoom > 1.02f)
@@ -1093,25 +1090,35 @@ private fun InteractivePhotoViewport(
                 detectTapGestures(
                     onTap = { latestOnSingleTap() },
                     onDoubleTap = { point ->
-                        scope.launch {
-                            panX.updateBounds(null, null)
-                            panY.updateBounds(null, null)
-                            if (zoomAnim.value > 1.05f) {
-                                launch { zoomAnim.animateTo(1f, spring(0.84f, 520f)) }
-                                launch { panX.animateTo(0f, spring(0.84f, 520f)) }
-                                launch { panY.animateTo(0f, spring(0.84f, 520f)) }
+                        settleJob?.cancel()
+                        settleJob = scope.launch {
+                            val startZ = zoom
+                            val startOff = offset
+                            val targetZ: Float
+                            val targetOff: Offset
+                            if (startZ > 1.05f) {
+                                targetZ = 1f
+                                targetOff = Offset.Zero
                             } else {
                                 val fit = min(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
                                 val sourceLong = regionSource?.let { max(it.rawWidth, it.rawHeight) } ?: max(file.width, file.height)
                                 val ratio = if (file.raw) 2f else sourceLong.toFloat() / max(bitmap.width, bitmap.height)
-                                val targetZ = (ratio.coerceAtLeast(1.8f) / fit).coerceIn(2f, 8f)
+                                targetZ = (ratio.coerceAtLeast(1.8f) / fit).coerceIn(2f, 8f)
                                 val focus = point - Offset(size.width * 0.5f, size.height * 0.5f)
                                 val (mx, my) = maxBounds(targetZ)
-                                val tx = (focus.x * (1f - targetZ)).coerceIn(-mx, mx)
-                                val ty = (focus.y * (1f - targetZ)).coerceIn(-my, my)
-                                launch { zoomAnim.animateTo(targetZ, spring(0.84f, 480f)) }
-                                launch { panX.animateTo(tx, spring(0.84f, 480f)) }
-                                launch { panY.animateTo(ty, spring(0.84f, 480f)) }
+                                targetOff = Offset(
+                                    (focus.x * (1f - targetZ)).coerceIn(-mx, mx),
+                                    (focus.y * (1f - targetZ)).coerceIn(-my, my)
+                                )
+                            }
+                            val anim = Animatable(0f)
+                            anim.animateTo(1f, spring(0.84f, 500f)) {
+                                val t = value
+                                zoom = startZ + (targetZ - startZ) * t
+                                offset = Offset(
+                                    startOff.x + (targetOff.x - startOff.x) * t,
+                                    startOff.y + (targetOff.y - startOff.y) * t
+                                )
                             }
                         }
                     }
@@ -1120,50 +1127,64 @@ private fun InteractivePhotoViewport(
             .pointerInput(bitmap, file.uri) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    settleJob?.cancel()
                     val vt = VelocityTracker()
                     var mode = 0 // 0=undecided, 1=zoom/pan, 2=vertical-info, 3=vertical-dismiss
+                    var hadMultiTouch = false
+                    var prevPressedCount = 1
                     val startInfo = infoProgress.value
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val primary = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull() ?: break
-                        vt.addPosition(primary.uptimeMillis, primary.position)
+                        val pressedChanges = event.changes.filter { it.pressed }
+                        val pressedCount = pressedChanges.size
+                        if (pressedCount == 0) break
+                        val primary = event.changes.firstOrNull { it.id == down.id } ?: pressedChanges.first()
                         val delta = primary.position - down.position
+
+                        if (pressedCount >= 2) hadMultiTouch = true
 
                         if (mode == 0) {
                             when {
-                                event.changes.size >= 2 || (zoomAnim.value > 1.02f && delta.getDistance() > viewConfiguration.touchSlop) -> mode = 1
+                                pressedCount >= 2 || (zoom > 1.02f && delta.getDistance() > viewConfiguration.touchSlop) -> mode = 1
                                 abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) > abs(delta.x) * 1.25f -> {
                                     mode = if (startInfo > 0.05f || delta.y < 0f) 2 else 3
                                 }
-                                abs(delta.x) > viewConfiguration.touchSlop && zoomAnim.value <= 1.02f -> break
+                                abs(delta.x) > viewConfiguration.touchSlop && zoom <= 1.02f -> break
                             }
                         }
 
                         when (mode) {
                             1 -> {
-                                val oldZ = zoomAnim.value
-                                val nextZ = (oldZ * event.calculateZoom()).coerceIn(1f, 8f)
-                                val centroid = event.calculateCentroid(useCurrent = false)
-                                val pan = event.calculatePan()
-                                val (mx, my) = maxBounds(nextZ)
-                                val focus = if (centroid != Offset.Unspecified) centroid - Offset(size.width * 0.5f, size.height * 0.5f) else Offset.Zero
-                                val nx = (focus.x + (panX.value - focus.x) * (nextZ / oldZ) + pan.x).coerceIn(-mx, mx)
-                                val ny = (focus.y + (panY.value - focus.y) * (nextZ / oldZ) + pan.y).coerceIn(-my, my)
-                                scope.launch {
-                                    panX.updateBounds(-mx, mx)
-                                    panY.updateBounds(-my, my)
-                                    zoomAnim.snapTo(nextZ)
-                                    panX.snapTo(nx)
-                                    panY.snapTo(ny)
+                                // Skip frame whenever pointer count changes (finger added/lifted) so centroid never teleports.
+                                if (pressedCount == prevPressedCount) {
+                                    val oldZ = zoom
+                                    val zChange = event.calculateZoom()
+                                    val nextZ = (oldZ * zChange).coerceIn(1f, 8f)
+                                    val pan = event.calculatePan()
+                                    val (mx, my) = maxBounds(nextZ)
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val focus = if (pressedCount >= 2 && centroid != Offset.Unspecified) {
+                                        centroid - Offset(size.width * 0.5f, size.height * 0.5f)
+                                    } else Offset.Zero
+                                    val scaleRatio = if (oldZ > 0f) nextZ / oldZ else 1f
+                                    val nx = (focus.x + (offset.x - focus.x) * scaleRatio + pan.x).coerceIn(-mx, mx)
+                                    val ny = (focus.y + (offset.y - focus.y) * scaleRatio + pan.y).coerceIn(-my, my)
+                                    zoom = nextZ
+                                    offset = Offset(nx, ny)
+                                    if (pressedCount == 1 && !hadMultiTouch) {
+                                        vt.addPosition(primary.uptimeMillis, primary.position)
+                                    }
                                 }
                                 event.changes.forEach { it.consume() }
                             }
                             2 -> {
+                                vt.addPosition(primary.uptimeMillis, primary.position)
                                 val next = (startInfo - delta.y / (size.height * 0.48f)).coerceIn(0f, 1f)
                                 scope.launch { infoProgress.snapTo(next) }
                                 primary.consume()
                             }
                             3 -> {
+                                vt.addPosition(primary.uptimeMillis, primary.position)
                                 scope.launch {
                                     dismissY.snapTo(delta.y.coerceAtLeast(0f))
                                     dismissX.snapTo(delta.x * 0.45f)
@@ -1171,17 +1192,30 @@ private fun InteractivePhotoViewport(
                                 primary.consume()
                             }
                         }
-                    } while (event.changes.any { it.pressed })
+                        prevPressedCount = pressedCount
+                    } while (true)
 
                     val vel = vt.calculateVelocity()
                     when (mode) {
                         1 -> {
-                            val (mx, my) = maxBounds(zoomAnim.value)
-                            scope.launch {
-                                panX.updateBounds(-mx, mx)
-                                panY.updateBounds(-my, my)
-                                launch { panX.animateDecay(vel.x, decay) }
-                                launch { panY.animateDecay(vel.y, decay) }
+                            // Never run inertial pan decay after a 2-finger pinch (causes random jumps on release).
+                            if (!hadMultiTouch && zoom > 1.02f) {
+                                val (mx, my) = maxBounds(zoom)
+                                val ax = Animatable(offset.x).apply { updateBounds(-mx, mx) }
+                                val ay = Animatable(offset.y).apply { updateBounds(-my, my) }
+                                settleJob = scope.launch {
+                                    val jx = launch {
+                                        ax.animateDecay(vel.x, decay) { offset = Offset(value, offset.y) }
+                                    }
+                                    val jy = launch {
+                                        ay.animateDecay(vel.y, decay) { offset = Offset(offset.x, value) }
+                                    }
+                                    jx.join()
+                                    jy.join()
+                                }
+                            } else if (zoom <= 1.02f) {
+                                zoom = 1f
+                                offset = Offset.Zero
                             }
                         }
                         2 -> {

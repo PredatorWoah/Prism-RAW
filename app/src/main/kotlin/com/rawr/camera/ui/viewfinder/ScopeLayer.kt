@@ -31,12 +31,18 @@ import com.rawr.camera.ui.captureControlSurface
 import com.rawr.camera.ui.uprightInLandscape
 
 @Composable
-internal fun ScopeLayer(state: CaptureUiState, dispatch: CaptureDispatch, preview: CapturePreview) {
+internal fun ScopeLayer(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    preview: CapturePreview,
+    topInset: androidx.compose.ui.unit.Dp = 0.dp
+) {
     val haptics = LocalCaptureHaptics.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         fun geometry(index: Int, expanded: Boolean): ScopeGeometry = calculateScopeGeometry(
             maxWidth, maxHeight, state.orientation == Orientation.Landscape,
-            state.activeScopes.size, index, expanded, preview.deviceRotationDegrees
+            state.activeScopes.size, index, expanded, preview.deviceRotationDegrees,
+            topInset = topInset
         )
         val geometries = state.activeScopes.mapIndexed { index, scope -> geometry(index, state.expandedScope == scope) }
         val presentation = state.activeScopes.take(3).mapIndexed { index, scope ->

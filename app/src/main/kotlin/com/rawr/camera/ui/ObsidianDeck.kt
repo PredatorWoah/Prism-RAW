@@ -1,56 +1,37 @@
 package com.rawr.camera.ui
 
-import com.rawr.camera.model.evReadout
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,64 +44,221 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.SelectLens
-import com.rawr.camera.architecture.SetExposureCandidate
-import com.rawr.camera.architecture.SetExposureMode
+import com.rawr.camera.architecture.SetDigitalZoom
+import com.rawr.camera.architecture.SetFocusMode
+import com.rawr.camera.architecture.SetNightMode
+import com.rawr.camera.architecture.SetPortrait
+import com.rawr.camera.architecture.TriggerCapture
 import com.rawr.camera.i18n.tr
 import com.rawr.camera.model.CaptureUiState
-import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.ExposureParameter
-import com.rawr.camera.model.PhotoDialMode
+import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.PhysicalLensGroup
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.ZoomAnchor
 import com.rawr.camera.model.ZoomTopology
 import com.rawr.camera.model.capabilityFor
+import com.rawr.camera.model.evReadout
 import com.rawr.camera.model.exposureOwners
 import com.rawr.camera.model.requestedCandidateIdFor
 import com.rawr.camera.model.zeroEvCandidateId
-import com.rawr.camera.ui.controls.ExposureScrub
 import com.rawr.camera.ui.controls.LensRail
-import com.rawr.camera.ui.controls.ReferenceExposureRail
 import com.rawr.camera.ui.controls.Shutter
 import com.rawr.camera.ui.controls.Thumbnail
-import java.util.Locale
+import com.rawr.camera.ui.icons.Icons
+import com.rawr.camera.ui.icons.outlined.AspectRatio
+import com.rawr.camera.ui.icons.rounded.Tune
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-private enum class DeckMode { Photo, Pro, Night, Portrait, Stack }
+/**
+ * Right-edge floating Titanium Liquid Glass quick stack (`EV`, `Monitor`, `Looks`, `Aspect`).
+ * Placed directly ABOVE the floating viewfinder island slot in [PhysicalCaptureLayout] so it
+ * glides smoothly upward whenever any island opens and can never overlap a button or dial.
+ */
+@Composable
+internal fun ObsidianQuickStack(
+    state: CaptureUiState,
+    profiles: RenderProfileQuickState,
+    showEvButton: Boolean,
+    evIslandOpen: Boolean,
+    onToggleEv: () -> Unit,
+    onMonitor: () -> Unit,
+    onLooks: () -> Unit,
+    onAspect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalCaptureHaptics.current
+    val monitorInteraction = remember { MutableInteractionSource() }
+    val monitorPress = rememberLiquidPress(monitorInteraction)
+    val looksInteraction = remember { MutableInteractionSource() }
+    val looksPress = rememberLiquidPress(looksInteraction)
+    val aspectInteraction = remember { MutableInteractionSource() }
+    val aspectPress = rememberLiquidPress(aspectInteraction)
+    val evInteraction = remember { MutableInteractionSource() }
+    val evPress = rememberLiquidPress(evInteraction)
+
+    val activeLook = profiles.looks.firstOrNull { it.id == profiles.activeLookId }?.name
+        ?: profiles.options.firstOrNull { it.id == profiles.selectedId }?.label
+    val lookActive = !activeLook.isNullOrBlank() && activeLook != "PRISM NTRL"
+
+    val evCap = state.capabilities.capabilityFor(ExposureParameter.Ev)
+    val zeroEv = evCap.zeroEvCandidateId()
+    val evModified = state.requestedCandidateIdFor(ExposureParameter.Ev) != zeroEv
+    val evShort = if (evModified) state.evReadout() ?: "EV" else "EV"
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (showEvButton && ExposureParameter.Ev in state.exposureOwners()) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .liquidPressScale({ evPress.value })
+                    .glass(
+                        CircleShape,
+                        style = GlassStyle.Chrome,
+                        selected = evIslandOpen || evModified,
+                        pressProgress = { evPress.value },
+                        dock = true,
+                        elevation = 4.dp
+                    )
+                    .clip(CircleShape)
+                    .holdDetail("Exposure (EV)", "Pop up the floating Liquid Glass exposure dial.")
+                    .testTag("obsidian_ev_toggle")
+                    .semantics { contentDescription = "Exposure compensation $evShort" }
+                    .clickable(interactionSource = evInteraction, indication = null, role = Role.Button) {
+                        haptics.selection(); onToggleEv()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = evShort,
+                    color = if (evIslandOpen || evModified) Color.White else Color.White.copy(alpha = 0.90f),
+                    style = PrismType.Micro.copy(fontSize = if (evModified) 9.5.sp else 10.5.sp, letterSpacing = 0.2.sp),
+                    maxLines = 1
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .liquidPressScale({ monitorPress.value })
+                .glass(
+                    CircleShape,
+                    style = GlassStyle.Chrome,
+                    selected = state.monitorPanelOpen || state.activeScopes.isNotEmpty() || state.armedOverlays.isNotEmpty(),
+                    pressProgress = { monitorPress.value },
+                    dock = true,
+                    elevation = 4.dp
+                )
+                .clip(CircleShape)
+                .holdDetail("Monitoring Tools", "Toggle Waveform, Vectorscope, Focus Peaking, False Color & Zebra clipping aids.")
+                .testTag("obsidian_monitor")
+                .semantics { contentDescription = "Monitoring and overlays" }
+                .clickable(interactionSource = monitorInteraction, indication = null, role = Role.Button) {
+                    haptics.selection(); onMonitor()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(18.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .liquidPressScale({ looksPress.value })
+                .glass(
+                    CircleShape,
+                    style = GlassStyle.Chrome,
+                    selected = lookActive,
+                    pressProgress = { looksPress.value },
+                    dock = true,
+                    elevation = 4.dp
+                )
+                .clip(CircleShape)
+                .holdDetail("Looks & LUTs", "Browse built-in profiles, 3D film stocks, and imported .cube LUTs.")
+                .testTag("obsidian_looks")
+                .semantics { contentDescription = "Looks and LUTs" }
+                .clickable(interactionSource = looksInteraction, indication = null, role = Role.Button) {
+                    haptics.selection(); onLooks()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(20.dp)) {
+                val r = size.width * .30f
+                drawCircle(Color(0xFFEF8199), r, Offset(size.width * .50f, size.height * .32f))
+                drawCircle(Color(0xCC71DAF6), r, Offset(size.width * .31f, size.height * .66f))
+                drawCircle(Color(0xCCFFCD68), r, Offset(size.width * .69f, size.height * .66f))
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .liquidPressScale({ aspectPress.value })
+                .glass(
+                    CircleShape,
+                    style = GlassStyle.Chrome,
+                    selected = state.aspectPanelOpen,
+                    pressProgress = { aspectPress.value },
+                    dock = true,
+                    elevation = 4.dp
+                )
+                .clip(CircleShape)
+                .holdDetail("Aspect Ratio", "Choose framing crop for JPEG exports (4:3, 3:2, 5:4, 1:1, 16:9, Full, Scope, XPan).")
+                .testTag("obsidian_aspect")
+                .semantics { contentDescription = "Aspect ratio" }
+                .clickable(interactionSource = aspectInteraction, indication = null, role = Role.Button) {
+                    haptics.selection(); onAspect()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.AspectRatio, contentDescription = null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(18.dp))
+        }
+    }
+}
 
 /**
- * Machined Leica multi-stop zoom pill (`0.6 · 1× · 2 · 3.5 · 5 · 10`).
- * Uses [LiquidSegmentedPill] with a subtle velocity-stretched droplet over a
- * chamfered `#0E1015` plate so switching lenses feels physical and effortless.
+ * Refractive Liquid Glass multi-stop zoom pill (`0.6 · 1× · 2 · 3.5 · 5 · 10`).
+ * Backed by [LiquidSegmentedPill] so horizontal swipes smoothly slide the liquid-glass droplet
+ * with haptic detents across optical stops instead of hijacking into the continuous ruler.
+ * Double-tap opens [ObsidianZoomDial] for continuous 0.6×–20× precision zoom.
  */
 @Composable
 internal fun ObsidianZoomPill(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    groups: List<PhysicalLensGroup>,
+    preferred: Map<String, String>,
+    picker: Boolean,
+    showPicker: (Boolean) -> Unit,
+    pick: (String) -> Unit,
+    editLens: (String) -> Unit,
     zoomAnchors: List<ZoomAnchor>,
     totalZoom: Float,
     onSelectZoom: (Float) -> Unit,
     onOpenDial: () -> Unit,
     onZoomInteract: () -> Unit,
     modifier: Modifier = Modifier,
-    focalLengthLabels: Boolean = false,
-    onToggleResolution: (() -> Unit)? = null
+    onToggleResolution: (() -> Unit)? = null,
+    focalLengthLabels: Boolean = false
 ) {
+    val source = LocalGlass.current
     val haptics = LocalCaptureHaptics.current
     val context = LocalContext.current
     val stops = remember(zoomAnchors) { ZoomTopology.barStops(zoomAnchors) }
@@ -150,79 +288,116 @@ internal fun ObsidianZoomPill(
     val latestOnInteract by rememberUpdatedState(onZoomInteract)
     val latestOnToggleResolution by rememberUpdatedState(onToggleResolution)
 
-    val items = stops.mapIndexed { idx, stop ->
-        val isSelected = idx == activeIndex
-        val isOffStop = isSelected && abs(totalZoom - activeStop) / activeStop.coerceAtLeast(0.5f) > 0.04f
-        val opticalAnchor = zoomAnchors.firstOrNull { abs(it.baseZoom - stop) < 0.08f }
-        val shownZoom = if (isOffStop) totalZoom else stop
-        val shownMm = if (isOffStop) (mainMm * totalZoom).roundToInt() else stopMmMap[stop]
-        val label = ZoomTopology.formatStopLabel(
-            stop = shownZoom,
-            active = isSelected,
-            focalMm = shownMm,
-            useFocalMm = focalLengthLabels
-        )
-        val stopTag = "zoom_stop_" + if (abs(stop - stop.roundToInt()) < 0.05f) {
-            stop.roundToInt().toString()
-        } else {
-            String.format(Locale.US, "%.1f", stop).replace('.', '_')
-        }
-        val canToggleRes = isSelected && !isOffStop && opticalAnchor != null &&
-            opticalAnchor.group.lenses.size > 1 && onToggleResolution != null
-        val hintDesc = when {
-            opticalAnchor?.isHardwareIsz == true -> "Hardware in-sensor zoom stop (${ZoomTopology.formatZoom(stop)}). Slide to switch stops, or double-tap for the zoom ruler."
-            opticalAnchor != null && opticalAnchor.group.lenses.size > 1 ->
-                "Optical ${ZoomTopology.formatZoom(stop)} lens. Tap when active for resolution options, slide to switch stops, or double-tap for the zoom ruler."
-            opticalAnchor != null -> "Optical ${ZoomTopology.formatZoom(stop)} lens. Slide across the pill to switch stops, or double-tap for the zoom ruler."
-            else -> "Honest ${ZoomTopology.formatZoom(stop)} crop from the nearest optical lens (full-frame RAW kept). Double-tap for the zoom ruler."
-        }
-        LiquidSegmentItem(
-            label = label,
-            testTag = stopTag,
-            contentDescription = if (opticalAnchor != null) "Zoom $label lens" else "Zoom $label",
-            hintTitle = label,
-            hintDetail = hintDesc,
-            onClick = {
-                haptics.selection()
-                if (canToggleRes) {
-                    latestOnToggleResolution?.invoke()
-                } else {
-                    latestOnSelect(stop)
-                }
+    AnimatedContent(
+        targetState = picker,
+        transitionSpec = {
+            ((scaleIn(spring(0.82f, 560f), initialScale = 0.88f, transformOrigin = TransformOrigin(0.5f, 0.5f)) +
+                fadeIn(tween(140))) togetherWith
+                (scaleOut(tween(110), targetScale = 0.90f, transformOrigin = TransformOrigin(0.5f, 0.5f)) +
+                    fadeOut(tween(110)))).using(SizeTransform(clip = false))
+        },
+        modifier = modifier,
+        label = "lensVariantMorph"
+    ) { variantOpen ->
+        if (variantOpen && groups.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 380.dp)
+                    .glass(CircleShape, source, style = GlassStyle.Clear, dock = true, elevation = 5.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                LensRail(
+                    state = state,
+                    groups = groups,
+                    preferredVariants = preferred,
+                    enabled = true,
+                    overPreview = true,
+                    pickerOpen = true,
+                    onOpenPicker = { showPicker(true) },
+                    onClosePicker = { showPicker(false) },
+                    onPickVariant = pick,
+                    onSelectLens = {
+                        dispatch(SetDigitalZoom(1f))
+                        dispatch(SelectLens(it))
+                    },
+                    onOpenLensSettings = editLens,
+                    modifier = Modifier.widthIn(max = 372.dp).clip(CircleShape),
+                    obsidian = true,
+                    focalLengthLabels = focalLengthLabels
+                )
             }
-        )
-    }
+        } else {
+            val items = stops.mapIndexed { idx, stop ->
+                val isSelected = idx == activeIndex
+                val isOffStop = isSelected && abs(totalZoom - activeStop) / activeStop.coerceAtLeast(0.5f) > 0.04f
+                val opticalAnchor = zoomAnchors.firstOrNull { abs(it.baseZoom - stop) < 0.08f }
+                val shownZoom = if (isOffStop) totalZoom else stop
+                val shownMm = if (isOffStop) (mainMm * totalZoom).roundToInt() else stopMmMap[stop]
+                val label = ZoomTopology.formatStopLabel(
+                    stop = shownZoom,
+                    active = isSelected,
+                    focalMm = shownMm,
+                    useFocalMm = focalLengthLabels
+                )
+                val stopTag = "zoom_stop_" + if (abs(stop - stop.roundToInt()) < 0.05f) {
+                    stop.roundToInt().toString()
+                } else {
+                    String.format(java.util.Locale.US, "%.1f", stop).replace('.', '_')
+                }
+                val canToggleRes = isSelected && !isOffStop && opticalAnchor != null &&
+                    opticalAnchor.group.lenses.size > 1 && onToggleResolution != null
+                val hintDesc = when {
+                    opticalAnchor?.isHardwareIsz == true -> "Hardware in-sensor zoom (${ZoomTopology.formatZoom(stop)}). Slide to switch stops, or double-tap for the zoom ruler."
+                    opticalAnchor != null && opticalAnchor.group.lenses.size > 1 ->
+                        "Optical ${ZoomTopology.formatZoom(stop)} lens. Tap when active for resolution options, slide across to switch stops, or double-tap for the zoom ruler."
+                    opticalAnchor != null -> "Optical ${ZoomTopology.formatZoom(stop)} lens. Slide across to switch stops, or double-tap for the zoom ruler."
+                    else -> "Honest ${ZoomTopology.formatZoom(stop)} crop from the nearest optical lens (full-frame RAW kept). Double-tap for the zoom ruler."
+                }
+                LiquidSegmentItem(
+                    label = label,
+                    testTag = stopTag,
+                    contentDescription = if (opticalAnchor != null) "Zoom $label lens" else "Zoom $label",
+                    hintTitle = label,
+                    hintDetail = hintDesc,
+                    onClick = {
+                        haptics.selection()
+                        if (canToggleRes) {
+                            latestOnToggleResolution?.invoke()
+                        } else {
+                            latestOnSelect(stop)
+                        }
+                    }
+                )
+            }
 
-    LiquidSegmentedPill(
-        items = items,
-        selectedIndex = activeIndex,
-        modifier = modifier
-            .widthIn(max = 368.dp)
-            .fillMaxWidth()
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-            .testTag(CaptureTestTags.LENS_RAIL),
-        glassStyle = null,
-        height = PrismSize.ControlMd,
-        fontSize = 12.sp,
-        activeTextColor = PrismSurface.InkPrimary,
-        inactiveTextColor = PrismSurface.InkSecondary,
-        role = Role.Button,
-        pulseOnTap = true,
-        showDotDividers = true,
-        onDoubleTap = {
-            haptics.detent()
-            latestOnOpenDial()
-            latestOnInteract()
+            LiquidSegmentedPill(
+                items = items,
+                selectedIndex = activeIndex,
+                modifier = Modifier
+                    .widthIn(max = 372.dp)
+                    .fillMaxWidth()
+                    .testTag(CaptureTestTags.LENS_RAIL),
+                glassStyle = GlassStyle.Clear,
+                height = 38.dp,
+                fontSize = 12.sp,
+                activeTextColor = Color.White,
+                inactiveTextColor = Color.White.copy(alpha = 0.80f),
+                role = Role.Button,
+                pulseOnTap = true,
+                showDotDividers = true,
+                onDoubleTap = {
+                    haptics.detent()
+                    latestOnOpenDial()
+                    latestOnInteract()
+                }
+            )
         }
-    )
+    }
 }
 
 /**
- * Unified Machined Leica Lower Rangefinder Bay (Concept 2):
- * Separated from the unobstructed viewfinder by a crisp `1 dp` specular hairline,
- * housing the contextual micrometer dial + inline LUT chip, zoom pill, tracked
- * uppercase mode underline rail, and mechanical Leica shutter row.
+ * Compact Titanium bottom deck: ONLY Zoom Pill + 5-mode pill + Leica metallic shutter row.
+ * Pro, Portrait, Stack, and Photo EV controls float smoothly ON the bottom of the viewfinder above.
  */
 @Composable
 internal fun ObsidianDeck(
@@ -238,830 +413,280 @@ internal fun ObsidianDeck(
     setPro: (Boolean) -> Unit,
     nightMeter: NightMeter,
     looks: Boolean,
-    setLooks: (Boolean) -> Unit,
     panel: Boolean,
-    profiles: RenderProfileQuickState,
     uri: Uri?,
     gallery: () -> Unit,
     renderer: () -> Unit,
     more: () -> Unit,
-    roomForExposure: Boolean,
-    modifier: Modifier = Modifier,
-    wideCrop: Boolean = false,
-    focalLengthLabels: Boolean = false,
-    groupLenses: Boolean = true,
-    onThumbnailBounds: (Rect) -> Unit = {},
-    zoomDialVisible: Boolean = false,
-    totalZoom: Float = 1f,
-    isHardwareIsz: Boolean = false,
-    zoomAnchors: List<ZoomAnchor> = emptyList(),
-    onSelectZoom: (Float) -> Unit = {},
-    onOpenZoomDial: () -> Unit = {},
-    onZoomInteract: () -> Unit = {},
-    onMfScrubbingChanged: (Boolean) -> Unit = {},
-    photoDialMode: PhotoDialMode = PhotoDialMode.Ev,
-    onCyclePhotoDialMode: () -> Unit = {},
-    stackMode: Boolean = false,
-    onSetStackMode: (Boolean) -> Unit = {},
-    stackPlan: com.rawr.camera.macrostack.FocusStackPlan = com.rawr.camera.macrostack.FocusStackPlan(),
-    onStackPlanChange: (com.rawr.camera.macrostack.FocusStackPlan) -> Unit = {},
-    onTriggerStack: (() -> Unit)? = null,
-    onToggleResolution: (() -> Unit)? = null
+    stackMode: Boolean,
+    onSetStackMode: (Boolean) -> Unit,
+    onTriggerStack: (() -> Unit)?,
+    onToggleResolution: (() -> Unit)?,
+    zoomDialVisible: Boolean,
+    totalZoom: Float,
+    isHardwareIsz: Boolean,
+    zoomAnchors: List<ZoomAnchor>,
+    onSelectZoom: (Float) -> Unit,
+    onOpenZoomDial: () -> Unit,
+    onZoomInteract: () -> Unit,
+    focalLengthLabels: Boolean,
+    groupLenses: Boolean,
+    onThumbnailBounds: (Rect) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptics = LocalCaptureHaptics.current
     val density = LocalDensity.current.density
     val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val deckVisibility by animateFloatAsState(
         targetValue = if (panel) 0f else 1f,
-        animationSpec = if (panel) tween(140, easing = smoothOut) else tween(200, delayMillis = 100, easing = smoothOut),
+        animationSpec = if (panel) tween(140, easing = smoothOut) else tween(200, delayMillis = 80, easing = smoothOut),
         label = "deckVisibility"
     )
     val deckScale by animateFloatAsState(
-        targetValue = if (panel) 0.96f else 1f,
-        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 100, easing = smoothOut),
+        targetValue = if (panel) 0.94f else 1f,
+        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 80, easing = smoothOut),
         label = "deckScale"
     )
     val deckOffsetY by animateFloatAsState(
-        targetValue = if (panel) 8f else 0f,
-        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 100, easing = smoothOut),
+        targetValue = if (panel) 10f else 0f,
+        animationSpec = if (panel) tween(150, easing = smoothOut) else tween(210, delayMillis = 80, easing = smoothOut),
         label = "deckOffsetY"
     )
     val toolsInteraction = remember { MutableInteractionSource() }
     val toolsPress = rememberLiquidPress(toolsInteraction)
-    val accent = CaptureColors.Accent
 
-    val bayModifier = modifier
-        .fillMaxWidth()
-        .cameraBodySurface(alpha = if (wideCrop) 0.86f else 1f, darkTint = if (wideCrop) Color(0x88080A0F) else Color.Transparent)
+    val modeIndex = when {
+        stackMode -> 4
+        state.portraitAperture != null -> 3
+        state.night != null -> 2
+        pro -> 1
+        else -> 0
+    }
 
     Column(
-        modifier = bayModifier.graphicsLayer {
-            alpha = deckVisibility
-            scaleX = deckScale
-            scaleY = deckScale
-            translationY = deckOffsetY * density
-        }
-    ) {
-        // Crisp 1 dp Leica chassis top hairline separator.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.10f))
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = PrismSpace.Sm, end = PrismSpace.Sm, top = PrismSpace.Xs, bottom = PrismSpace.Xxs)
-                .then(
-                    if (panel) Modifier.pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
-                    } else Modifier
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
-        ) {
-            val activeLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
-                ?: state.capabilities.lenses.firstOrNull()
-            val ctx = LocalContext.current
-            val optics = remember(activeLens) { activeLens?.let { LensOpticsResolver.resolve(ctx, it) } }
-
-            val activeLookName = remember(profiles) {
-                val activeLutId = profiles.look?.lookLutId
-                    ?: profiles.look?.technicalLutId?.takeIf {
-                        profiles.look.tonemap == com.rawr.camera.settings.model.LookTonemap.TechnicalLut
-                    }
-                val activeLutOption = activeLutId?.let { id ->
-                    profiles.options.firstOrNull {
-                        it.id is com.rawr.camera.model.RenderProfileSelection.Imported && it.id.profileId == id
-                    }
-                }
-                activeLutOption?.label
-                    ?: profiles.looks.firstOrNull { it.id == profiles.activeLookId }?.name
-                    ?: profiles.options.firstOrNull { it.id == profiles.selectedId }?.label
-                    ?: "PRISM NTRL"
-            }
-
-            val inlineLookChip: @Composable () -> Unit = {
-                InlineLutChip(
-                    label = activeLookName,
-                    active = looks,
-                    onClick = { setLooks(!looks) }
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.45f to Color.Black.copy(alpha = 0.44f),
+                    1f to Color.Black.copy(alpha = 0.78f)
                 )
-            }
-
-            // Bay Rows 1 + 2: Animated contextual control area for Photo / Pro / Night / Portrait.
-            val deckMode = when {
-                stackMode -> DeckMode.Stack
-                state.portraitAperture != null -> DeckMode.Portrait
-                state.night != null -> DeckMode.Night
-                pro -> DeckMode.Pro
-                else -> DeckMode.Photo
-            }
-            AnimatedContent(
-                targetState = deckMode,
-                transitionSpec = {
-                    (scaleIn(
-                        spring(0.86f, 440f),
-                        initialScale = 0.95f,
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    ) + fadeIn(tween(170, easing = smoothOut))) togetherWith
-                        (scaleOut(
-                            tween(130, easing = smoothOut),
-                            targetScale = 0.96f,
-                            transformOrigin = TransformOrigin(0.5f, 1f)
-                        ) + fadeOut(tween(110, easing = smoothOut))) using
-                        SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.86f, stiffness = 440f) }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = "leicaDeckMode"
-            ) { mode ->
-                when (mode) {
-                    DeckMode.Pro -> {
-                        PrecisionPanel(
-                            state,
-                            dispatch,
-                            onMfScrubbingChanged = onMfScrubbingChanged,
-                            proLookButton = {
-                                val dotColor = remember(activeLookName) { lookAccentColor(activeLookName) }
-                                Row(
-                                    modifier = Modifier
-                                        .height(PrismSize.ControlSm)
-                                        .clip(PrismRadius.Full)
-                                        .background(if (looks) accent.copy(alpha = 0.18f) else PrismSurface.Plate, PrismRadius.Full)
-                                        .border(
-                                            width = PrismBorder.Width,
-                                            brush = if (looks) PrismBorder.active(accent) else PrismBorder.Subtle,
-                                            shape = PrismRadius.Full
-                                        )
-                                        .holdDetail("Film Looks", "Open the film-stock drum to preview and apply looks or custom LUTs.")
-                                        .testTag("obsidian_looks")
-                                        .semantics { contentDescription = "Looks and LUTs" }
-                                        .clickable(role = Role.Button) {
-                                            haptics.selection()
-                                            setLooks(!looks)
-                                        }
-                                        .padding(horizontal = PrismSpace.Xs),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(PrismSpace.Xs)
-                                            .background(dotColor, PrismRadius.Full)
-                                    )
-                                    Text(
-                                        text = "LUT",
-                                        color = if (looks) accent else PrismSurface.InkPrimary,
-                                        style = PrismType.Micro,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        )
-                    }
-                    DeckMode.Stack -> {
-                        MacroStackControls(
-                            state = state,
-                            dispatch = dispatch,
-                            plan = stackPlan,
-                            onPlanChange = onStackPlanChange,
-                            onMfScrubbingChanged = onMfScrubbingChanged
-                        )
-                    }
-                    DeckMode.Portrait -> {
-                        state.portraitAperture?.let { aperture ->
-                            PortraitControls(
-                                anchors = zoomAnchors,
-                                zoom = totalZoom,
-                                select = onSelectZoom,
-                                aperture = aperture,
-                                change = { dispatch(com.rawr.camera.architecture.SetPortrait(it)) },
-                                inlineLookChip = inlineLookChip
-                            )
-                        }
-                    }
-                    DeckMode.Night -> {
-                        val braced = state.night?.braced == true
-                        val canEv = roomForExposure && ExposureParameter.Ev in state.exposureOwners()
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)) {
-                            Row(
-                                Modifier.fillMaxWidth().height(PrismSize.ChipSm).padding(horizontal = PrismSpace.Xxs),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(PrismSpace.Xs)
-                                            .background(if (braced) accent else PrismSurface.InkSecondary, PrismRadius.Full)
-                                    )
-                                    Text(
-                                        text = if (braced) "BRACED" else "HANDHELD",
-                                        color = if (braced) accent else PrismSurface.InkPrimary,
-                                        style = PrismType.Micro
-                                    )
-                                }
-                                inlineLookChip()
-                            }
-                            if (canEv) {
-                                ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth())
-                            }
-                        }
-                    }
-                    DeckMode.Photo -> {
-                        val canEv = roomForExposure && ExposureParameter.Ev in state.exposureOwners()
-                        val effectiveDial = if (photoDialMode == PhotoDialMode.Ev && !canEv) {
-                            if (zoomAnchors.size >= 2) PhotoDialMode.Zoom else PhotoDialMode.Off
-                        } else photoDialMode
-                        val zoomReadout = if (focalLengthLabels && optics?.equivalentFocalMm != null) {
-                            "${(optics.equivalentFocalMm * state.digitalZoomFactor).roundToInt()}mm"
-                        } else {
-                            "${String.format(Locale.US, "%.1f", totalZoom)}×"
-                        }
-                        val evCap = state.capabilities.capabilityFor(ExposureParameter.Ev)
-                        val evLive = state.evReadout() ?: "+0.0"
-                        val zeroEvId = if (canEv) evCap.zeroEvCandidateId() else ""
-                        val evNonZero = canEv && evCap.candidates.isNotEmpty() &&
-                            state.requestedCandidateIdFor(ExposureParameter.Ev) != zeroEvId
-                        val zoomNonUnit = abs(totalZoom - 1.0f) > 0.04f
-
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)) {
-                            // Row 1: Parameter selector chip + live mono readout + AUTO/1× reset + Inline LUT chip.
-                            Row(
-                                Modifier.fillMaxWidth().height(PrismSize.ChipSm).padding(horizontal = PrismSpace.Xxs),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
-                                ) {
-                                    PhotoDialChip(effectiveDial, onCyclePhotoDialMode)
-                                    if (effectiveDial == PhotoDialMode.Ev) {
-                                        Text(
-                                            text = evLive,
-                                            modifier = Modifier.testTag("photo_ev_value"),
-                                            color = PrismSurface.InkPrimary,
-                                            style = PrismType.Label,
-                                            maxLines = 1
-                                        )
-                                        if (evNonZero) {
-                                            ResetChip("AUTO") {
-                                                dispatch(SetExposureMode(ExposureMode.Auto))
-                                                dispatch(SetExposureCandidate(ExposureParameter.Ev, zeroEvId))
-                                            }
-                                        }
-                                    } else if (effectiveDial == PhotoDialMode.Zoom) {
-                                        Text(
-                                            text = zoomReadout,
-                                            color = PrismSurface.InkPrimary,
-                                            style = PrismType.Label,
-                                            maxLines = 1
-                                        )
-                                        if (zoomNonUnit) {
-                                            ResetChip("1×") { onSelectZoom(1.0f) }
-                                        }
-                                    }
-                                }
-                                inlineLookChip()
-                            }
-                            // Row 2: Full-width Leica Micrometer Well (smoothly collapses in Off mode).
-                            AnimatedVisibility(
-                                visible = effectiveDial != PhotoDialMode.Off,
-                                enter = expandVertically(spring(0.84f, 460f)) + fadeIn(tween(150)),
-                                exit = shrinkVertically(spring(0.90f, 520f)) + fadeOut(tween(120))
-                            ) {
-                                if (effectiveDial == PhotoDialMode.Zoom && zoomAnchors.size >= 2) {
-                                    PhotoZoomScrub(
-                                        totalZoom = totalZoom,
-                                        anchors = zoomAnchors,
-                                        equivalentMm = optics?.equivalentFocalMm,
-                                        focalLengthLabels = focalLengthLabels,
-                                        onSelectZoom = onSelectZoom,
-                                        onInteract = onZoomInteract
-                                    )
-                                } else if (canEv) {
-                                    ExposureScrub(ExposureParameter.Ev, state, dispatch, Modifier.fillMaxWidth())
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Bay Row 3: Machined Leica Zoom Capsule (or precision zoom ruler when pinch/double-tap active).
-            if (zoomAnchors.isNotEmpty()) {
-                ObsidianZoomDial(
-                    visible = zoomDialVisible,
-                    totalZoom = totalZoom,
-                    digitalFactor = state.digitalZoomFactor,
-                    equivalentMm = optics?.equivalentFocalMm,
-                    anchors = zoomAnchors,
-                    onSelectZoom = onSelectZoom,
-                    onInteract = onZoomInteract,
-                    isHardwareIsz = isHardwareIsz,
-                    focalLengthLabels = focalLengthLabels
-                )
-                val useNativeZoomPill = groupLenses &&
-                    zoomAnchors.size >= 2 &&
-                    zoomAnchors.map { it.baseZoom }.distinct().size == zoomAnchors.size
-                if (useNativeZoomPill) {
-                    ObsidianZoomPill(
-                        zoomAnchors = zoomAnchors,
-                        totalZoom = totalZoom,
-                        onSelectZoom = onSelectZoom,
-                        onOpenDial = onOpenZoomDial,
-                        onZoomInteract = onZoomInteract,
-                        focalLengthLabels = focalLengthLabels,
-                        onToggleResolution = onToggleResolution
-                    )
-                } else if (groups.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 380.dp)
-                            .background(Color(0xFF0E1015), CircleShape)
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))),
-                                CircleShape
-                            )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        LensRail(
-                            state = state,
-                            groups = groups,
-                            preferredVariants = preferred,
-                            enabled = true,
-                            overPreview = true,
-                            pickerOpen = picker,
-                            onOpenPicker = { showPicker(true) },
-                            onClosePicker = { showPicker(false) },
-                            onPickVariant = pick,
-                            onSelectLens = {
-                                dispatch(com.rawr.camera.architecture.SetDigitalZoom(1f))
-                                dispatch(SelectLens(it))
-                            },
-                            onOpenLensSettings = editLens,
-                            modifier = if (picker) Modifier.widthIn(max = 372.dp).clip(CircleShape)
-                            else Modifier.widthIn(max = 300.dp),
-                            obsidian = true,
-                            focalLengthLabels = focalLengthLabels
-                        )
-                    }
-                }
-            }
-
-            // Bay Row 4: Signature Leica Uppercase Tracked Mode Underline Rail.
-            LeicaModeRail(
-                selectedIndex = when {
-                    stackMode -> 4
-                    state.portraitAperture != null -> 3
-                    state.night != null -> 2
-                    pro -> 1
-                    else -> 0
-                },
-                onSelect = { idx ->
-                    haptics.selection()
-                    when (idx) {
-                        0 -> {
-                            val leavingStack = stackMode
-                            onSetStackMode(false)
-                            setPro(false)
-                            if (leavingStack) dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Af))
-                            showPicker(false)
-                        }
-                        1 -> {
-                            val leavingStack = stackMode
-                            onSetStackMode(false)
-                            setPro(true)
-                            if (leavingStack) dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Af))
-                            showPicker(false)
-                        }
-                        2 -> {
-                            val leavingStack = stackMode
-                            onSetStackMode(false)
-                            dispatch(com.rawr.camera.architecture.SetNightMode(true))
-                            if (leavingStack) dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Af))
-                            showPicker(false)
-                        }
-                        3 -> {
-                            onSetStackMode(false)
-                            if (state.portraitAperture == null) {
-                                setPro(false)
-                                dispatch(com.rawr.camera.architecture.SetPortrait(2f))
-                                dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Af))
-                                showPicker(false)
-                            }
-                        }
-                        4 -> {
-                            setPro(false)
-                            onSetStackMode(true)
-                            dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Mf))
-                            showPicker(false)
-                        }
-                    }
-                }
             )
-
-            // Bay Row 5: Mechanical Leica Shutter Row.
-            Row(
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (!looks) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(PrismSize.ShutterRow)
-                    .padding(horizontal = PrismSpace.Md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .graphicsLayer {
+                        alpha = deckVisibility
+                        scaleX = deckScale
+                        scaleY = deckScale
+                        translationY = deckOffsetY * density
+                    }
+                    .then(
+                        if (panel) Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
+                        } else Modifier
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    Modifier
-                        .size(PrismSpace.Xxl)
-                        .onGloballyPositioned { onThumbnailBounds(it.boundsInWindow()) }
-                        .holdDetail("Gallery & Look Lab", "Tap to open the latest photo. Long-press briefly to jump to Rextone Look Studio."),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Thumbnail(state, uri, gallery, Modifier.size(PrismSpace.Xxl), onLongClick = renderer)
-                }
-                val shutterDispatch: CaptureDispatch = if (stackMode && onTriggerStack != null) {
-                    { action ->
-                        if (action == com.rawr.camera.architecture.TriggerCapture) onTriggerStack()
-                        else dispatch(action)
-                    }
-                } else dispatch
-                Box(contentAlignment = Alignment.Center) {
-                    Shutter(shutterDispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
-                    if (state.nightHolding) NightProgressRing(nightMeter)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(PrismSpace.Xxl)
-                        .liquidPressScale({ toolsPress.value })
-                        .background(PrismSurface.Plate, PrismRadius.Full)
-                        .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
-                        .clip(PrismRadius.Full)
-                        .holdDetail(
-                            "All Camera Tools",
-                            "Open the Control Center for quick tools, exposure, image, memory and appearance."
-                        )
-                        .testTag("obsidian_tools")
-                        .clickable(
-                            interactionSource = toolsInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClickLabel = "All camera controls",
-                            onClick = { haptics.selection(); more() }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(Modifier.size(PrismSize.IconMd)) {
-                        val r = 2.dp.toPx()
-                        val cy = size.height * 0.5f
-                        val cx = size.width * 0.5f
-                        val step = 6.dp.toPx()
-                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx - step, cy))
-                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx, cy))
-                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx + step, cy))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LeicaModeRail(
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit
-) {
-    val accent = CaptureColors.Accent
-    val haptics = LocalCaptureHaptics.current
-    val tabs = listOf(
-        Triple(tr("Photo").uppercase(), CaptureTestTags.captureMode("Photo"), "Balanced computational & RAW capture."),
-        Triple(tr("Pro").uppercase(), "obsidian_pro", "Manual ISO, Shutter, EV, WB & MF dials."),
-        Triple(tr("Night").uppercase(), "obsidian_night", "Merge RAW frames in low light."),
-        Triple(tr("Portrait").uppercase(), "obsidian_portrait", "Virtual aperture bokeh with RAW refocus."),
-        Triple(tr("Stack").uppercase(), "obsidian_stack", "MacroStack focus bracketing & on-device stacking.")
-    )
-    val latestOnSelect by rememberUpdatedState(onSelect)
-    val count = tabs.size
-    var finger by remember { mutableStateOf<Float?>(null) }
-    var moving by remember { mutableStateOf(false) }
-    val tracking = finger != null && moving
-    val target = if (tracking) finger ?: selectedIndex.toFloat() else selectedIndex.toFloat()
-    val highlighted = target.roundToInt().coerceIn(0, count - 1)
-    val indicatorPos by animateFloatAsState(
-        targetValue = target,
-        animationSpec = spring(
-            dampingRatio = if (tracking) 1f else 0.78f,
-            stiffness = if (tracking) 1800f else 560f
-        ),
-        label = "leicaModeUnderline"
-    )
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(PrismSize.ControlSm)
-            .testTag(CaptureTestTags.MODE_SELECTOR)
-            .pointerInput(count) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                    down.consume()
-                    val step = size.width.toFloat() / count
-                    fun slot(x: Float) = (x / step - 0.5f).coerceIn(-0.14f, count - 0.86f)
-                    var active = slot(down.position.x).roundToInt().coerceIn(0, count - 1)
-                    finger = active.toFloat()
-                    moving = false
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val point = change.position
-                            if (change.isConsumed || event.changes.size > 1) break
-                            change.consume()
-                            val dx = abs(point.x - down.position.x)
-                            if (dx > viewConfiguration.touchSlop) moving = true
-                            if (moving) {
-                                val next = slot(point.x)
-                                finger = next
-                                if (abs(next - active) > 0.56f) {
-                                    val nearest = next.roundToInt().coerceIn(0, count - 1)
-                                    if (nearest != active) haptics.detent()
-                                    active = nearest
-                                }
-                            }
-                            if (!change.pressed) {
-                                val locked = moving || change.uptimeMillis - down.uptimeMillis >= 125L
-                                val margin = if (locked) maxOf(size.height * 2.5f, 112.dp.toPx()) else size.height * 0.85f
-                                if (point.y in -margin..size.height + margin) {
-                                    latestOnSelect(active)
-                                }
-                                break
-                            }
-                        }
-                    } finally {
-                        moving = false
-                        finger = null
-                    }
-                }
-            }
-            .selectableGroup()
-    ) {
-        val cellW = maxWidth / tabs.size
-        val barW = PrismSpace.Lg
-        val density = LocalDensity.current.density
-        val startOffsetPx = ((cellW - barW).value * 0.5f + cellW.value * indicatorPos) * density
-
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-            tabs.forEachIndexed { i, (label, tag, detail) ->
-                val isSelected = i == selectedIndex
-                val isLit = i == highlighted
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .testTag(tag)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.Tab,
-                            onClick = { latestOnSelect(i) }
-                        )
-                        .holdDetail(label, detail),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isLit) PrismSurface.InkPrimary else PrismSurface.InkMuted,
-                        style = PrismType.Micro.copy(letterSpacing = 1.2.sp),
-                        maxLines = 1,
-                        softWrap = false
+                val activeLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+                    ?: state.capabilities.lenses.firstOrNull()
+                val ctx = LocalContext.current
+                val optics = remember(activeLens) { activeLens?.let { LensOpticsResolver.resolve(ctx, it) } }
+                if (zoomAnchors.isNotEmpty()) {
+                    ObsidianZoomDial(
+                        visible = zoomDialVisible,
+                        totalZoom = totalZoom,
+                        digitalFactor = state.digitalZoomFactor,
+                        equivalentMm = optics?.equivalentFocalMm,
+                        anchors = zoomAnchors,
+                        onSelectZoom = onSelectZoom,
+                        onInteract = onZoomInteract,
+                        isHardwareIsz = isHardwareIsz,
+                        focalLengthLabels = focalLengthLabels
                     )
+                    val useNativeZoomPill = groupLenses &&
+                        zoomAnchors.size >= 2 &&
+                        zoomAnchors.map { it.baseZoom }.distinct().size == zoomAnchors.size
+                    if (useNativeZoomPill) {
+                        ObsidianZoomPill(
+                            state = state,
+                            dispatch = dispatch,
+                            groups = groups,
+                            preferred = preferred,
+                            picker = picker,
+                            showPicker = showPicker,
+                            pick = pick,
+                            editLens = editLens,
+                            zoomAnchors = zoomAnchors,
+                            totalZoom = totalZoom,
+                            onSelectZoom = onSelectZoom,
+                            onOpenDial = onOpenZoomDial,
+                            onZoomInteract = onZoomInteract,
+                            onToggleResolution = onToggleResolution,
+                            focalLengthLabels = focalLengthLabels
+                        )
+                    } else if (groups.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 380.dp)
+                                .glass(CircleShape, LocalGlass.current, style = GlassStyle.Clear, dock = true, elevation = 4.dp)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            LensRail(
+                                state = state,
+                                groups = groups,
+                                preferredVariants = preferred,
+                                enabled = true,
+                                overPreview = true,
+                                pickerOpen = picker,
+                                onOpenPicker = { showPicker(true) },
+                                onClosePicker = { showPicker(false) },
+                                onPickVariant = pick,
+                                onSelectLens = {
+                                    dispatch(SetDigitalZoom(1f))
+                                    dispatch(SelectLens(it))
+                                },
+                                onOpenLensSettings = editLens,
+                                modifier = if (picker) Modifier.widthIn(max = 372.dp).clip(CircleShape)
+                                else Modifier.widthIn(max = 300.dp),
+                                obsidian = true,
+                                focalLengthLabels = focalLengthLabels
+                            )
+                        }
+                    }
                 }
             }
         }
-        // Spring-sliding Leica underline bar.
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .graphicsLayer { translationX = startOffsetPx }
-                .size(width = barW, height = 2.dp)
-                .background(accent, CircleShape)
-        )
-    }
-}
 
-@Composable
-private fun InlineLutChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    val haptics = LocalCaptureHaptics.current
-    val accent = CaptureColors.Accent
-    val dotColor = remember(label) { lookAccentColor(label) }
-    val shortLabel = remember(label) {
-        label.removePrefix("AgX ").removePrefix("PRISM ").uppercase()
-    }
-    Row(
-        modifier = Modifier
-            .height(PrismSize.ChipSm)
-            .widthIn(max = 208.dp)
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(
-                width = PrismBorder.Width,
-                brush = if (active) PrismBorder.active(accent) else PrismBorder.Subtle,
-                shape = PrismRadius.Full
-            )
-            .clip(PrismRadius.Full)
-            .holdDetail("Film Looks", "Open the film-stock drum to preview and apply looks or custom LUTs.")
-            .testTag("obsidian_looks")
-            .semantics { contentDescription = "Looks and LUTs" }
-            .clickable(role = Role.Button) {
-                haptics.selection()
-                onClick()
-            }
-            .padding(horizontal = PrismSpace.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
-    ) {
-        Box(
-            Modifier
-                .size(PrismSpace.Xs)
-                .background(dotColor, PrismRadius.Full)
-        )
-        Text(
-            text = shortLabel,
-            color = PrismSurface.InkPrimary,
-            style = PrismType.Micro,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = if (active) "▴" else "▾",
-            color = if (active) accent else PrismSurface.InkMuted,
-            style = PrismType.Micro
-        )
-    }
-}
-
-@Composable
-private fun ResetChip(label: String, onClick: () -> Unit) {
-    val haptics = LocalCaptureHaptics.current
-    Box(
-        modifier = Modifier
-            .testTag("photo_dial_reset")
-            .height(PrismSize.ChipSm)
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
-            .clip(PrismRadius.Full)
-            .clickable(role = Role.Button) {
-                haptics.selection()
-                onClick()
-            }
-            .padding(horizontal = PrismSpace.Xs),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = PrismSurface.InkSecondary,
-            style = PrismType.Micro,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun PhotoDialChip(mode: PhotoDialMode, onClick: () -> Unit) {
-    val haptics = LocalCaptureHaptics.current
-    val label = when (mode) {
-        PhotoDialMode.Ev -> "EV ▾"
-        PhotoDialMode.Zoom -> "ZOOM ▾"
-        PhotoDialMode.Off -> "DIAL ▸"
-    }
-    Box(
-        modifier = Modifier
-            .height(PrismSize.ChipSm)
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(
-                width = PrismBorder.Width,
-                brush = if (mode == PhotoDialMode.Off) PrismBorder.Subtle else PrismBorder.active(LocalPalette.current.accent),
-                shape = PrismRadius.Full
-            )
-            .clip(PrismRadius.Full)
-            .holdDetail("Photo Dial", "Tap to switch the micrometer dial between EV Bias, Precision Zoom, or Hidden.")
-            .testTag("photo_dial_mode")
-            .clickable(role = Role.Button) {
-                haptics.selection()
-                onClick()
-            }
-            .padding(horizontal = PrismSpace.Xs),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (mode == PhotoDialMode.Off) PrismSurface.InkSecondary else LocalPalette.current.accent,
-            style = PrismType.Micro,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
-@Composable
-private fun PhotoZoomScrub(
-    totalZoom: Float,
-    anchors: List<ZoomAnchor>,
-    equivalentMm: Int?,
-    focalLengthLabels: Boolean,
-    onSelectZoom: (Float) -> Unit,
-    onInteract: () -> Unit
-) {
-    val haptics = LocalCaptureHaptics.current
-    val minZoom = remember(anchors) { ZoomTopology.minZoom(anchors).coerceAtLeast(0.4f) }
-    val maxZoom = remember(anchors) { ZoomTopology.maxZoom(anchors).coerceAtLeast(minZoom + 0.1f) }
-    val latestZoom by rememberUpdatedState(totalZoom.coerceIn(minZoom, maxZoom))
-    val latestOnSelect by rememberUpdatedState(onSelectZoom)
-    val latestOnInteract by rememberUpdatedState(onInteract)
-
-    var widthPx by remember { mutableIntStateOf(1) }
-    var rawOffsetPx by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    val animatedOffsetPx by animateFloatAsState(
-        targetValue = if (dragging) rawOffsetPx else 0f,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 680f),
-        label = "photoZoomTrack"
-    )
-    val readout = if (focalLengthLabels && equivalentMm != null) {
-        "${equivalentMm}mm"
-    } else {
-        "${String.format(Locale.US, "%.1f", totalZoom.coerceIn(minZoom, maxZoom))}×"
-    }
-
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(CaptureDimens.ExposureControlHeight)
-            .testTag("photo_zoom_scrub")
-            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
+        if (!looks || panel) {
+            val modeItems = listOf(
+                LiquidSegmentItem(tr("Photo"), CaptureTestTags.captureMode("Photo"), hintTitle = "Photo Mode", hintDetail = "Unobstructed viewfinder with quick EV glass island.") {
+                    val leavingStack = stackMode
                     haptics.selection()
-                    latestOnSelect(1.0f)
-                    latestOnInteract()
-                })
-            }
-            .pointerInput(minZoom, maxZoom, widthPx) {
-                val spanLn = ln(maxZoom / minZoom).coerceAtLeast(0.1f)
-                val linePx = CaptureDimens.ExposureDetentSpacing.toPx() / 3f
-                var startZoom = latestZoom
-                var accumulated = 0f
-                var ticks = RulerTicks(linePx)
-                detectDragGestures(
-                    onDragStart = {
-                        dragging = true
-                        startZoom = latestZoom
-                        accumulated = 0f
-                        rawOffsetPx = 0f
-                        ticks = RulerTicks(linePx)
-                        latestOnInteract()
-                    },
-                    onDrag = { change, drag ->
-                        change.consume()
-                        accumulated += drag.x
-                        val fraction = accumulated / widthPx.coerceAtLeast(1).toFloat()
-                        val target = (startZoom * exp(fraction * spanLn * 0.85f)).coerceIn(minZoom, maxZoom)
-                        rawOffsetPx = accumulated
-                        if (ticks.crossed(accumulated)) haptics.sliderTick()
-                        latestOnSelect(target)
-                        latestOnInteract()
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        rawOffsetPx = 0f
-                    },
-                    onDragCancel = {
-                        dragging = false
-                        rawOffsetPx = 0f
-                    }
+                    onSetStackMode(false)
+                    if (state.portraitAperture != null) dispatch(SetPortrait(null))
+                    if (leavingStack) dispatch(SetFocusMode(FocusMode.Af))
+                    setPro(false)
+                    showPicker(false)
+                },
+                LiquidSegmentItem(tr("Pro"), "obsidian_pro", hintTitle = "Pro Mode", hintDetail = "Floating viewfinder glass bar for ISO, Shutter, EV, WB & MF.") {
+                    val leavingStack = stackMode
+                    haptics.selection()
+                    onSetStackMode(false)
+                    if (state.portraitAperture != null) dispatch(SetPortrait(null))
+                    if (leavingStack) dispatch(SetFocusMode(FocusMode.Af))
+                    setPro(true)
+                    showPicker(false)
+                },
+                LiquidSegmentItem(tr("Night"), "obsidian_night", hintTitle = "Night Mode", hintDetail = "Merge RAW frames in low light for cleaner shadows.") {
+                    val leavingStack = stackMode
+                    haptics.selection()
+                    onSetStackMode(false)
+                    if (state.portraitAperture != null) dispatch(SetPortrait(null))
+                    if (leavingStack) dispatch(SetFocusMode(FocusMode.Af))
+                    setPro(false)
+                    dispatch(SetNightMode(true))
+                    showPicker(false)
+                },
+                LiquidSegmentItem(tr("Portrait"), "obsidian_portrait", hintTitle = "Portrait Mode", hintDetail = "Virtual aperture bokeh with classic 35/50/85mm framing.") {
+                    val leavingStack = stackMode
+                    haptics.selection()
+                    onSetStackMode(false)
+                    if (state.night != null) dispatch(SetNightMode(false))
+                    if (leavingStack) dispatch(SetFocusMode(FocusMode.Af))
+                    setPro(false)
+                    if (state.portraitAperture == null) dispatch(SetPortrait(2f))
+                    showPicker(false)
+                },
+                LiquidSegmentItem(tr("Stack"), "obsidian_stack", hintTitle = "MacroStack", hintDetail = "Focus bracketing & on-device focus stacking.") {
+                    haptics.selection()
+                    if (state.night != null) dispatch(SetNightMode(false))
+                    if (state.portraitAperture != null) dispatch(SetPortrait(null))
+                    setPro(false)
+                    onSetStackMode(true)
+                    showPicker(false)
+                }
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(42.dp).testTag(CaptureTestTags.MODE_SELECTOR),
+                contentAlignment = Alignment.Center
+            ) {
+                LiquidSegmentedPill(
+                    items = modeItems,
+                    selectedIndex = modeIndex,
+                    modifier = Modifier.widthIn(max = 376.dp).fillMaxWidth(),
+                    glassStyle = GlassStyle.Chrome,
+                    height = 40.dp,
+                    fontSize = 11.sp,
+                    activeTextColor = Color.White,
+                    inactiveTextColor = Color.White.copy(alpha = 0.74f),
+                    role = Role.Tab
                 )
             }
-    ) {
-        ReferenceExposureRail(
-            title = "ZOOM",
-            current = readout,
-            previous = "${String.format(Locale.US, "%.1f", minZoom)}×",
-            next = "${maxZoom.roundToInt()}×",
-            atMinimum = totalZoom <= minZoom + 0.02f,
-            atMaximum = totalZoom >= maxZoom - 0.02f,
-            trackOffsetPx = -(if (dragging) rawOffsetPx else animatedOffsetPx),
-            active = dragging,
-            modifier = Modifier.matchParentSize()
-        )
+        }
+
+        val shutterDispatch: CaptureDispatch = if (stackMode && onTriggerStack != null) {
+            { action ->
+                if (action == TriggerCapture) onTriggerStack()
+                else dispatch(action)
+            }
+        } else dispatch
+
+        Row(
+            modifier = Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                Modifier.size(50.dp)
+                    .onGloballyPositioned { onThumbnailBounds(it.boundsInWindow()) }
+                    .holdDetail("Gallery & Look Lab", "Tap to open the latest photo. Long-press briefly to jump to Rextone Look Studio."),
+                contentAlignment = Alignment.Center
+            ) {
+                Thumbnail(state, uri, gallery, Modifier.size(48.dp), onLongClick = renderer)
+            }
+            Box(contentAlignment = Alignment.Center) {
+                Shutter(shutterDispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
+                if (state.nightHolding) NightProgressRing(nightMeter)
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .liquidPressScale({ toolsPress.value })
+                    .glass(CircleShape, style = GlassStyle.Chrome, pressProgress = { toolsPress.value }, dock = true, elevation = 5.dp)
+                    .clip(CircleShape)
+                    .holdDetail("All Camera Tools", "Open the Control Center for quick tools, exposure, image, memory and appearance.")
+                    .testTag("obsidian_tools")
+                    .clickable(
+                        interactionSource = toolsInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = "All camera controls",
+                        onClick = { haptics.selection(); more() }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(22.dp)) {
+                    val r = 2.dp.toPx()
+                    val cy = size.height * 0.5f
+                    val cx = size.width * 0.5f
+                    val step = 6.5.dp.toPx()
+                    drawCircle(Color.White, r, Offset(cx - step, cy))
+                    drawCircle(Color.White, r, Offset(cx, cy))
+                    drawCircle(Color.White, r, Offset(cx + step, cy))
+                }
+            }
+        }
     }
 }

@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.5**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — built around the **Titanium Liquid Glass** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.8**). Highlights include **live AGSL Liquid Glass refraction** across `Chrome`, `Frosted`, and `Clear` surfaces (with minimize/resume glass persistence), **floating viewfinder Glass Islands** (`Pro`, `Portrait`, `Stack`, `Photo EV`), a **brushed metallic red-dot Leica shutter with tactile press darkening**, a **3D cylindrical Frosted Glass film-stock drum with 18 built-in sharp GPU looks**, **all-8-ratio viewfinder fixes with true full-bleed `Full` (`20:9`)**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with fixed pinch-zoom**, **parallel LJPEG92 DNG encoding & quality upgrades**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -40,6 +40,19 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.8.8
+
+- **Titanium Liquid Glass UI & Live AGSL Refraction:** Restored genuine live AGSL refraction across `Chrome`, `Frosted`, and `Clear` surfaces (with enriched edge dispersion and vibrancy in `LiquidLens.kt`), fixed the minimize/resume glass-loss bug (`GlassSource` `HandlerThread` lifecycle fix), refined origin-anchored spring pop-outs across all top-bar strips, palettes, and sheets, restored Titanium Liquid Glass Settings with a solid `#08090B` subpage header, and added luminous center-glowing dial ticks with smooth motion fade.
+- **Full-Space Viewfinder, Floating Glass Islands & Leica Shutter:** Maximized live viewfinder space with floating bottom Glass Islands (`Pro`, `Portrait`, `Stack`, `Photo EV`) that vanish in Photo mode and never overlap the right-edge quick stack; restored the brushed metallic concentric red-dot Leica shutter with tactile press darkening and haptics; fixed zoom pill horizontal stop-swiping; restored the fixed 3D cylindrical scrollable film-stock drum over `Frosted` Liquid Glass with live preview.
+- **All-8-Ratio Viewfinder Overhaul (`4:3`, `3:2`, `5:4`, `1:1`, `16:9`, `Full`, `2.39`, `XPan`):** Eliminated per-ratio `SurfaceView` jumping and swapchain churn; locked `ScopeLayer` (`RGB`/`Luma`/`Parade`/`Vectorscope`) 1:1 to `SurfaceView`'s exact `swapExtent`; enabled true full-bleed `Full`/`2.39`/`XPan` behind floating Liquid Glass top and bottom bars with a top-bar touch guard and unobstructed palette headers.
+- **In-App Gallery Zoom Fix:** Replaced the async `Animatable.snapTo` race inside the gesture loop with synchronous gesture state, transition-frame skip on finger lift, and single-finger-only inertial fling to eliminate random jumps when pinching and panning.
+- **Native DNG Speed & Quality Upgrades:**
+  - Bounded-batch parallel LJPEG92 tile encoding (up to 4 threads, bit-identical output — ~2.05 s full 50 MP DNG save on `V2514`).
+  - Parallel 4-phase CFA noise measurement (`≥ 2 MP`, deterministic merge).
+  - 4-thread Gallery DNG preview decoding (`DngProbe.cpp`).
+  - DNG 1.3 optional `OpcodeList1` `FixBadPixelsList` from Camera2 `hotPixelMap`.
+  - Single-frame measured `NoiseProfile` fallback when vendor HAL omits or zeros `sensorNoiseProfile`.
 
 ## What's New in Prism RAW 0.8.5
 

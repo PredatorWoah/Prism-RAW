@@ -145,7 +145,7 @@ internal fun Modifier.recordSettingsBackdrop(backdrop: SettingsBackdrop?): Modif
 internal fun Modifier.lightweightGlass(
     shape: Shape,
     palette: com.rawr.camera.ui.AccentPalette = com.rawr.camera.ui.LocalPalette.current,
-    fillColor: Color = Color(0xFF0E1015),
+    fillColor: Color = Color(0xD417181E),
     accentRim: Color? = null,
     prismSelected: Boolean = false,
     pressProgress: () -> Float = { 0f },
@@ -200,14 +200,19 @@ internal fun Modifier.lightweightGlass(
             style = Stroke(width = 1.05.dp.toPx())
         )
     } else {
+        // Directional diagonal specular rim (stronger top-left & bottom-right highlights).
         val rimPeak = accentRim?.copy(alpha = (0.62f + press * 0.20f) * alphaScale)
-            ?: Color.White.copy(alpha = (0.22f + press * 0.14f) * alphaScale)
-        val rimTail = accentRim?.copy(alpha = (0.26f + press * 0.10f) * alphaScale)
-            ?: Color.White.copy(alpha = (0.06f + press * 0.06f) * alphaScale)
+            ?: Color.White.copy(alpha = (0.36f + press * 0.18f) * alphaScale)
+        val rimTail = accentRim?.copy(alpha = (0.28f + press * 0.10f) * alphaScale)
+            ?: Color.White.copy(alpha = (0.18f + press * 0.10f) * alphaScale)
         drawOutline(
             outline,
-            brush = Brush.verticalGradient(colors = listOf(rimPeak, rimTail)),
-            style = Stroke(width = 1.dp.toPx())
+            brush = Brush.linearGradient(
+                colors = listOf(rimPeak, Color.White.copy(alpha = 0.06f * alphaScale), rimTail),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            ),
+            style = Stroke(width = 0.85.dp.toPx())
         )
     }
 }

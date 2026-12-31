@@ -70,8 +70,8 @@ private fun stockMeta(label: String): FilmStockMeta {
 internal fun lookAccentColor(label: String): Color = stockMeta(label).accent
 
 /**
- * Tactile 35mm film-cartridge / stock card (`80×88 dp`) for the 3D cylindrical drum.
- * Keeps strictly 1 card badge (top category + color dot); full name renders once below the card.
+ * Sleek rounded Liquid Glass look preview tile (`76×84 dp`) for the frosted Looks sheet.
+ * Keeps a subtle top-right color dot; full look name renders cleanly below the tile.
  */
 @Composable
 internal fun LookPreview(
@@ -80,7 +80,7 @@ internal fun LookPreview(
     option: RenderProfileQuickOption,
     active: Boolean
 ) {
-    val shape = RoundedCornerShape(PrismRadius.Md)
+    val shape = RoundedCornerShape(16.dp)
     val accent = CaptureColors.Accent
     val meta = remember(option.label) { stockMeta(option.label) }
     val swatchBrush = remember(meta.topColor, meta.bottomColor) {
@@ -89,91 +89,33 @@ internal fun LookPreview(
     val sample = if (active) (liveFallback ?: cached) else (cached ?: liveFallback)
     val isGraded = active || cached != null
 
-    Column(
+    Box(
         modifier = Modifier
-            .size(width = 80.dp, height = 88.dp)
+            .size(width = 76.dp, height = 84.dp)
             .clip(shape)
+            .background(swatchBrush)
             .border(
-                width = if (active) 2.dp else PrismBorder.Width,
+                width = if (active) 2.dp else 0.85.dp,
                 color = if (active) accent else Color.White.copy(alpha = 0.22f),
                 shape = shape
             )
     ) {
-        // Metallic film-canister top lip band with speed/category badge.
+        if (sample != null) {
+            Image(
+                sample,
+                null,
+                Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alpha = if (isGraded) 1f else 0.85f
+            )
+        }
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(PrismSpace.Md)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF23262E), Color(0xFF3E434E), Color(0xFF1F2229))
-                    )
-                )
-                .padding(horizontal = PrismSpace.Xs),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = meta.speedBadge,
-                    color = if (active) accent else PrismSurface.InkSecondary,
-                    style = PrismType.Micro,
-                    maxLines = 1
-                )
-                Box(
-                    Modifier
-                        .size(PrismSpace.Xxs)
-                        .background(meta.accent, PrismRadius.Full)
-                )
-            }
-        }
-        // Graded preview window with subtle film-strip sprocket notches along the left/right edges.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(swatchBrush)
-        ) {
-            if (sample != null) {
-                Image(
-                    sample,
-                    null,
-                    Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alpha = if (isGraded) 1f else 0.85f
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = PrismSpace.Xxs),
-                verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
-            ) {
-                repeat(4) {
-                    Box(
-                        Modifier
-                            .size(width = 3.dp, height = PrismSpace.Xxs)
-                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = PrismSpace.Xxs),
-                verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
-            ) {
-                repeat(4) {
-                    Box(
-                        Modifier
-                            .size(width = 3.dp, height = PrismSpace.Xxs)
-                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
-                    )
-                }
-            }
-        }
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(6.dp)
+                .background(meta.accent, PrismRadius.Full)
+                .border(0.5.dp, Color.Black.copy(alpha = 0.35f), PrismRadius.Full)
+        )
     }
 }

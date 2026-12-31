@@ -90,104 +90,128 @@ internal fun CaptureViewfinder(
     onPinchZoom: ((Float) -> Unit)? = null,
     onPinchEnd: (() -> Unit)? = null,
     bayTop: () -> Float = { Float.POSITIVE_INFINITY },
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
+    topLimit: () -> Float = { 0f },
+    scopeTopInset: androidx.compose.ui.unit.Dp = 0.dp,
+    overlayTopInset: androidx.compose.ui.unit.Dp = 0.dp,
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
+    previewModifier: Modifier? = null,
+    previewAlignment: Alignment = Alignment.Center
 ) {
     val haptics = LocalCaptureHaptics.current
+    val outerBg = if (previewModifier != null) Color.Black else Color(0xFF263039)
+    val popupOpen =
+        ((showControls || controlsInTray) && state.focus.selectorOpen && !state.monitorPanelOpen &&
+            !state.whiteBalancePanelOpen && !state.aspectPanelOpen) ||
+            state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen
+    val focusOnly =
+        (showControls || controlsInTray) && state.focus.selectorOpen && !state.monitorPanelOpen &&
+            !state.whiteBalancePanelOpen && !state.aspectPanelOpen
+    val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen
     Box(
         modifier
-            .background(Color(0xFF263039))
+            .background(outerBg)
             .testTag(CaptureTestTags.VIEWFINDER)
-            .semantics { contentDescription = "Camera viewfinder" },
+            .semantics { contentDescription = "Camera viewfinder" }
+            .then(
+                if (!popupOpen && (onPullDown != null || onSwipeUp != null)) {
+                    Modifier.verticalSwipes(onPullProgress, onPullDown, onSwipeUp)
+                } else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
-        preview.content(Modifier.matchParentSize())
-        if (!preview.nativeContent) {
-            MonitoringOverlay(state.armedOverlays, state.falseColorManual, Modifier.matchParentSize())
-        }
-        GridOverlay(state.grid, Modifier.matchParentSize(), clearCenter = quick.levelMeterEnabled, aspect = state.photoAspect)
-        if (quick.levelMeterEnabled) LevelMeterOverlay(Modifier.matchParentSize())
-
         val frameTop = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val limit by rememberUpdatedState(bayTop)
-    var viewfinderSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        // Focus selector swaps the bottom slot to focus controls instead of
-        // overlaying them. Monitor/render/white-balance palettes remain modal.
-        val focusOnly =
-            (showControls || controlsInTray) && state.focus.selectorOpen && !state.monitorPanelOpen &&
-                !state.whiteBalancePanelOpen && !state.aspectPanelOpen
-        val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen
-        val popupOpen = focusOnly || modalOpen
+        val limit by rememberUpdatedState(bayTop)
+        val topBound by rememberUpdatedState(topLimit)
+        var viewfinderSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        // Inner preview box scales/crops with photoAspect while keeping the outer Box full viewport
+        // so AspectPalette, MonitoringPalette, WhiteBalancePalette never crop, and ScopeLayer
+        // stays locked 1:1 to SurfaceView's exact swapExtent.
         Box(
-            Modifier
-                .matchParentSize()
-                .onGloballyPositioned { frameTop.floatValue = it.positionInRoot().y }
-            .onSizeChanged { viewfinderSize = it }
-                .then(
-                    if (!popupOpen) {
-                        Modifier.pointerInput(state.orientation, state.exposureControl.mode, state.whiteBalancePickArmed, state.photoAspect) {
-                            fun active(offset: androidx.compose.ui.geometry.Offset) =
-                                activePhotoRect(viewfinderSize.width.toFloat(), viewfinderSize.height.toFloat(), state.photoAspect)
-                                    .contains(offset) && frameTop.floatValue + offset.y < limit()
-                            detectTapGestures(
-                                onTap = { offset ->
-                                    if (active(offset)) {
-                                        haptics.selection()
-                                        val point = offset.toNormalized(viewfinderSize)
-                                        dispatch(if (state.whiteBalancePickArmed) PickWhiteBalanceAt(point) else FocusAt(point))
-                                    }
-                                },
-                                onLongPress = { offset ->
-                                    if (state.exposureControl.mode == ExposureMode.Auto &&
-                                        active(offset)
-                                    ) {
-                                        haptics.longPress()
-                                        dispatch(ActivateSpotAe(offset.toNormalized(viewfinderSize)))
-                                    }
+            modifier = (previewModifier ?: Modifier.matchParentSize())
+                .align(previewAlignment)
+                .background(if (preview.nativeContent) Color.Black else Color(0xFF263039)),
+            contentAlignment = Alignment.Center
+        ) {
+            preview.content(Modifier.matchParentSize())
+            if (!preview.nativeContent) {
+                MonitoringOverlay(state.armedOverlays, state.falseColorManual, Modifier.matchParentSize())
+            }
+            GridOverlay(state.grid, Modifier.matchParentSize(), clearCenter = quick.levelMeterEnabled, aspect = state.photoAspect)
+            if (quick.levelMeterEnabled) LevelMeterOverlay(Modifier.matchParentSize())
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .onGloballyPositioned { frameTop.floatValue = it.positionInRoot().y }
+                    .onSizeChanged { viewfinderSize = it }
+                    .then(
+                        if (!popupOpen) {
+                            Modifier.pointerInput(state.orientation, state.exposureControl.mode, state.whiteBalancePickArmed, state.photoAspect) {
+                                fun active(offset: androidx.compose.ui.geometry.Offset): Boolean {
+                                    val rootY = frameTop.floatValue + offset.y
+                                    return activePhotoRect(viewfinderSize.width.toFloat(), viewfinderSize.height.toFloat(), state.photoAspect)
+                                        .contains(offset) && rootY > topBound() && rootY < limit()
                                 }
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .then(
-                    if (!popupOpen && (onPullDown != null || onSwipeUp != null)) {
-                        Modifier.verticalSwipes(onPullProgress, onPullDown, onSwipeUp)
-                    } else Modifier
-                )
-                .then(
-                    if (!popupOpen && onPinchZoom != null) {
-                        val latestPinch by rememberUpdatedState(onPinchZoom)
-                        val latestPinchEnd by rememberUpdatedState(onPinchEnd)
-                        Modifier.pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                var pinching = false
-                                do {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2) {
-                                        val zoomStep = event.calculateZoom()
-                                        if (zoomStep.isFinite() && kotlin.math.abs(zoomStep - 1f) > 0.004f) {
-                                            pinching = true
-                                            latestPinch(zoomStep)
+                                detectTapGestures(
+                                    onTap = { offset ->
+                                        if (active(offset)) {
+                                            haptics.selection()
+                                            val point = offset.toNormalized(viewfinderSize)
+                                            dispatch(if (state.whiteBalancePickArmed) PickWhiteBalanceAt(point) else FocusAt(point))
                                         }
-                                        event.changes.forEach { it.consume() }
-                                    } else if (pinching) {
-                                        event.changes.forEach { it.consume() }
+                                    },
+                                    onLongPress = { offset ->
+                                        if (state.exposureControl.mode == ExposureMode.Auto &&
+                                            active(offset)
+                                        ) {
+                                            haptics.longPress()
+                                            dispatch(ActivateSpotAe(offset.toNormalized(viewfinderSize)))
+                                        }
                                     }
-                                } while (event.changes.any { it.pressed })
-                                if (pinching) latestPinchEnd?.invoke()
+                                )
                             }
+                        } else {
+                            Modifier
                         }
-                    } else Modifier
-                )
-        )
+                    )
+                    .then(
+                        if (!popupOpen && onPinchZoom != null) {
+                            val latestPinch by rememberUpdatedState(onPinchZoom)
+                            val latestPinchEnd by rememberUpdatedState(onPinchEnd)
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    var pinching = false
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        if (pressedCount >= 2) {
+                                            val zoomStep = event.calculateZoom()
+                                            if (zoomStep.isFinite() && kotlin.math.abs(zoomStep - 1f) > 0.004f) {
+                                                pinching = true
+                                                latestPinch(zoomStep)
+                                            }
+                                            event.changes.forEach { it.consume() }
+                                        } else if (pinching) {
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                    if (pinching) latestPinchEnd?.invoke()
+                                }
+                            }
+                        } else Modifier
+                    )
+            )
+            Box(Modifier.matchParentSize().then(if (popupOpen) Modifier else Modifier.zIndex(2f))) {
+                if (preview.nativeContent) preview.faceOverlay() else FaceBoxes(state.faceDetections)
+                AfTarget(state, dispatch)
+                SpotAeTarget(state, dispatch)
+            }
+            ScopeLayer(state, dispatch, preview, topInset = scopeTopInset)
+        }
 
-        ScopeLayer(state, dispatch, preview)
         if (state.whiteBalancePickArmed) {
             Box(
-                Modifier.align(Alignment.TopCenter).padding(top = 56.dp)
+                Modifier.align(Alignment.TopCenter).padding(top = overlayTopInset + 56.dp)
                     .background(Color(0x99000000), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag(CaptureTestTags.WB_PICK_HINT)
@@ -195,16 +219,12 @@ internal fun CaptureViewfinder(
                 com.rawr.camera.ui.CaptureText("Tap something truly white or grey (not a cream wall)", size = 12, orientation = state.orientation)
             }
         }
-        Box(Modifier.matchParentSize().then(if (popupOpen) Modifier else Modifier.zIndex(2f))) {
-            if (preview.nativeContent) preview.faceOverlay() else FaceBoxes(state.faceDetections)
-            AfTarget(state, dispatch)
-            SpotAeTarget(state, dispatch)
-        }
 
         // Wrapper stays a direct child so the focus-only zIndex still lifts the
         // slot above the z20 dismiss scrim, and modal palettes still cover it.
         val controlFrameModifier = Modifier
             .align(Alignment.TopCenter)
+            .padding(top = overlayTopInset)
             .then(if (slotFrame != null) Modifier.size(slotFrame) else Modifier.matchParentSize())
         Box(
             controlFrameModifier
@@ -283,20 +303,20 @@ internal fun CaptureViewfinder(
             AnimatedVisibility(
                 visible = state.monitorPanelOpen,
                 modifier = topPaletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.92f, 0f)) +
-                    slideInVertically(enterSlide) { -(it * 0.35f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
-                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.92f, 0f)) +
-                    slideOutVertically(exitSlideSpec) { -(it * 0.38f).toInt() } + fadeOut(exitFade)
+                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.94f, 0.72f)) +
+                    slideInVertically(enterSlide) { (it * 0.28f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.94f, 0.72f)) +
+                    slideOutVertically(exitSlideSpec) { (it * 0.28f).toInt() } + fadeOut(exitFade)
             ) {
                 MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, Modifier.fillMaxWidth(), quick, onQuickEvent)
             }
             AnimatedVisibility(
                 visible = state.aspectPanelOpen,
                 modifier = topPaletteModifier,
-                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.08f, 0f)) +
-                    slideInVertically(enterSlide) { -(it * 0.35f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
-                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.08f, 0f)) +
-                    slideOutVertically(exitSlideSpec) { -(it * 0.38f).toInt() } + fadeOut(exitFade)
+                enter = scaleIn(enterSpec, initialScale = 0.22f, transformOrigin = TransformOrigin(0.94f, 0.90f)) +
+                    slideInVertically(enterSlide) { (it * 0.34f).toInt() } + fadeIn(tween(150, easing = smoothOut)),
+                exit = scaleOut(exitScaleSpec, targetScale = 0.22f, transformOrigin = TransformOrigin(0.94f, 0.90f)) +
+                    slideOutVertically(exitSlideSpec) { (it * 0.34f).toInt() } + fadeOut(exitFade)
             ) {
                 AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, Modifier.fillMaxWidth())
             }

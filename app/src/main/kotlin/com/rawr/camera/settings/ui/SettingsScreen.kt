@@ -240,7 +240,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(2f)
-                        .background(PrismSurface.Void.copy(alpha = 0.98f))
+                        .background(Color(0xFF08090B))
                 ) {
                     Row(
                         modifier = Modifier
@@ -440,7 +440,7 @@ private fun BankSelector(bank: Int, selectBank: (Int) -> Unit) {
 private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified: Boolean,
                           modifier: Modifier, open: () -> Unit) {
     val accent = com.rawr.camera.ui.LocalPalette.current.accent
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(PrismRadius.Lg)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     val caption = when (section) {
         SettingsSection.Capture -> if (v.dngEnabled) (if (v.jpegEnabled) "RAW + JPG" else "RAW") else "JPG"
         SettingsSection.Lens -> v.lastLensId ?: "Optics"
@@ -486,8 +486,18 @@ private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified:
         SettingsSection.DisplayControls, SettingsSection.Lens, SettingsSection.Exposure, SettingsSection.ImageTone -> Icons.Rounded.Tune
         else -> Icons.Rounded.Image
     }
-    Column(modifier.clip(shape).background(PrismSurface.CardGradient)
-        .border(PrismBorder.Width, PrismBorder.Subtle, shape)
+    Column(modifier.clip(shape).background(Color(0xCC16181F))
+        .border(
+            0.75.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.05f),
+                    Color.White.copy(alpha = 0.12f)
+                )
+            ),
+            shape
+        )
         .testTag(SettingsTestTags.homeEntry(section.name)).clickable(onClick = open)
         .heightIn(min = PrismSize.SettingsCardMinHeight).padding(PrismSpace.Md)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

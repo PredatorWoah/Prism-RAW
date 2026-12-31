@@ -145,7 +145,7 @@ std::vector<uint8_t> thumbnailDng(const std::string& path, uint32_t maxSide, uin
     const double cellW = double(W) / ow, cellH = double(H) / oh;
     const uint32_t stepX = std::max(2u, uint32_t(cellW / 4) & ~1u), stepY = std::max(2u, uint32_t(cellH / 4) & ~1u);
     tinydng_decode_options options{};
-    options.num_threads = 1;
+    options.num_threads = 4;
     // Untiled sources read just the sampled row pairs.
     const bool tiled = image->tile_length != 0;
     for (uint32_t y0 = 0; y0 < H; y0 += tiled ? band : stepY) {

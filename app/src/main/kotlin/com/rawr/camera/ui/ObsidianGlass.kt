@@ -101,6 +101,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 // Prism iridescent spectrum (cool-violet -> orchid-pink -> crystalline sky-blue).
@@ -241,74 +242,88 @@ internal fun GlassSource(view: SurfaceView, target: GlassCamera) {
         val copyThread = android.os.HandlerThread("PrismGlassCopy").apply { start() }
         val callback = Handler(copyThread.looper)
         val loc = IntArray(2)
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                while (isActive) {
-                    val surface = view.holder.surface
-                    if (target.paused) {
-                        delay(120)
-                        continue
-                    }
-                    val detail = target.needsFrame()
-                    val tintOnly = !detail && target.dockReaders > 0
-                    if (!detail && !tintOnly) {
-                        if (target.frame != null) {
-                            target.frame = null
-                            target.thumbnail = null
+        try {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                view.getLocationInWindow(loc)
+                target.origin = Offset(loc[0].toFloat(), loc[1].toFloat())
+                target.bounds = IntSize(view.width, view.height)
+                try {
+                    while (isActive) {
+                        val surface = view.holder.surface
+                        if (target.paused) {
+                            delay(120)
+                            continue
                         }
-                        delay(42)
-                        continue
-                    }
-                    if (surface.isValid && view.isShown) {
-                        view.getLocationInWindow(loc)
-                        val nextOrigin = Offset(loc[0].toFloat(), loc[1].toFloat())
-                        val nextBounds = IntSize(view.width, view.height)
-                        val nextIndex = 1 - activeIndex
-                        val back = if (tintOnly) swatches[nextIndex] else bitmaps[nextIndex]
-                        val needDockTint = detail && target.dockReaders > 0
-                        val ok = withContext(Dispatchers.Default) {
-                            val copied = suspendCancellableCoroutine<Boolean> { cont ->
-                                try {
-                                    PixelCopy.request(surface, back, { cont.resume(it == PixelCopy.SUCCESS) }, callback)
-                                } catch (_: IllegalArgumentException) {
-                                    cont.resume(false)
-                                }
-                            }
-                            if (copied && needDockTint) {
-                                canvases[nextIndex].drawBitmap(back, null, destination, paint)
-                            }
-                            copied
-                        }
-                        if (ok) {
-                            activeIndex = nextIndex
-                            if (target.origin != nextOrigin) target.origin = nextOrigin
-                            if (target.bounds != nextBounds) target.bounds = nextBounds
-                            if (detail) {
-                                target.frame = shaders[activeIndex]
-                                target.setActiveBitmap(bitmaps[activeIndex])
-                                target.thumbnail = imageBitmaps[activeIndex]
-                                target.frameVersion++
-                            } else {
+                        val detail = target.needsFrame()
+                        val tintOnly = !detail && target.dockReaders > 0
+                        if (!detail && !tintOnly) {
+                            if (target.frame != null) {
                                 target.frame = null
-                                target.setActiveBitmap(null)
                                 target.thumbnail = null
                             }
-                            if (target.dockReaders > 0) target.ambient = tints[activeIndex]
+                            delay(42)
+                            continue
                         }
-                    } else {
-                        target.frame = null
-                        target.setActiveBitmap(null)
-                        target.thumbnail = null
+                        if (surface.isValid && view.isShown) {
+                            view.getLocationInWindow(loc)
+                            val nextOrigin = Offset(loc[0].toFloat(), loc[1].toFloat())
+                            val nextBounds = IntSize(view.width, view.height)
+                            val nextIndex = 1 - activeIndex
+                            val back = if (tintOnly) swatches[nextIndex] else bitmaps[nextIndex]
+                            val needDockTint = detail && target.dockReaders > 0
+                            val ok = withContext(Dispatchers.Default) {
+                                val copied = withTimeoutOrNull(350L) {
+                                    suspendCancellableCoroutine<Boolean> { cont ->
+                                        try {
+                                            PixelCopy.request(
+                                                surface,
+                                                back,
+                                                { result -> if (cont.isActive) cont.resume(result == PixelCopy.SUCCESS) },
+                                                callback
+                                            )
+                                        } catch (_: Throwable) {
+                                            if (cont.isActive) cont.resume(false)
+                                        }
+                                    }
+                                } ?: false
+                                if (copied && needDockTint) {
+                                    canvases[nextIndex].drawBitmap(back, null, destination, paint)
+                                }
+                                copied
+                            }
+                            if (ok) {
+                                activeIndex = nextIndex
+                                if (target.origin != nextOrigin) target.origin = nextOrigin
+                                if (target.bounds != nextBounds) target.bounds = nextBounds
+                                if (detail) {
+                                    target.frame = shaders[activeIndex]
+                                    target.setActiveBitmap(bitmaps[activeIndex])
+                                    target.thumbnail = imageBitmaps[activeIndex]
+                                    target.frameVersion++
+                                } else {
+                                    target.frame = null
+                                    target.setActiveBitmap(null)
+                                    target.thumbnail = null
+                                }
+                                if (target.dockReaders > 0) target.ambient = tints[activeIndex]
+                            }
+                        } else {
+                            target.frame = null
+                            target.setActiveBitmap(null)
+                            target.thumbnail = null
+                        }
+                        delay(if (tintOnly) 140 else if (target.idlePowerSave) 240 else if (target.heavySheetOpen) 240 else 60)
                     }
-                    delay(if (tintOnly) 140 else if (target.idlePowerSave) 240 else if (target.heavySheetOpen) 240 else 60)
+                } finally {
+                    // Only clear transient frames on pause/stop; keep copyThread alive for resume!
+                    target.ambient = null
+                    target.frame = null
+                    target.setActiveBitmap(null)
+                    target.thumbnail = null
                 }
-            } finally {
-                target.ambient = null
-                target.frame = null
-                target.setActiveBitmap(null)
-                target.thumbnail = null
-                copyThread.quitSafely()
             }
+        } finally {
+            copyThread.quitSafely()
         }
     }
 }
@@ -332,9 +347,9 @@ internal fun lookSample(camera: GlassCamera?, key: String): State<ImageBitmap?> 
     return result
 }
 
-// Pure anodized Leica obsidian backdrop (true OLED dark, crisp separation, zero banding).
+// Apple iOS dark grouped background (clean neutral obsidian, zero brown/blue banding).
 private val obsidian = Brush.verticalGradient(
-    listOf(Color(0xFF0A0B0F), Color(0xFF08090B), Color(0xFF060709))
+    listOf(Color(0xFF0A0A0D), Color(0xFF000000), Color(0xFF000000))
 )
 
 internal fun Modifier.obsidianBackdrop() = background(obsidian)
@@ -378,7 +393,7 @@ internal fun Modifier.glass(
         if (reflection != null) reflection.dockReaders++
         onDispose { if (reflection != null) reflection.dockReaders-- }
     }
-    val provider = source.takeUnless { style == GlassStyle.Chrome }
+    val provider = source
     DisposableEffect(provider, position) {
         onDispose { provider?.surfaces?.remove(position) }
     }
@@ -413,16 +428,16 @@ internal fun Modifier.glass(
             )
         }
         val fallbackFill = when (style) {
-            GlassStyle.Frosted -> Color(0xF00B0D12)
-            GlassStyle.Tinted -> tint.copy(alpha = 0.92f)
-            GlassStyle.Chrome -> Color(0xEB0D0F15)
-            GlassStyle.Clear -> Color(0xA612141A)
+            GlassStyle.Frosted -> Color(0xCC18191D)
+            GlassStyle.Tinted -> tint.copy(alpha = 0.90f)
+            GlassStyle.Chrome -> Color(0xB818191E)
+            GlassStyle.Clear -> Color(0xA616171B)
         }
         val fallbackRim = Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = if (style == GlassStyle.Tinted) 0.24f else 0.22f),
+                Color.White.copy(alpha = if (style == GlassStyle.Tinted) 0.28f else 0.32f),
                 Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.14f)
+                Color.White.copy(alpha = 0.18f)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
@@ -437,7 +452,7 @@ internal fun Modifier.glass(
         val blurPx = when (style) {
             GlassStyle.Clear -> 4.5.dp.toPx()
             GlassStyle.Frosted -> 10.dp.toPx()
-            GlassStyle.Chrome -> 0f
+            GlassStyle.Chrome -> 2.dp.toPx()
             GlassStyle.Tinted -> 3.dp.toPx()
         }
         val refractionHeightPx = minOf(
@@ -451,7 +466,7 @@ internal fun Modifier.glass(
         val refractionAmountPx = when (style) {
             GlassStyle.Clear -> -14.dp.toPx()
             GlassStyle.Frosted -> -18.dp.toPx()
-            GlassStyle.Chrome -> -6.dp.toPx()
+            GlassStyle.Chrome -> -8.dp.toPx()
             GlassStyle.Tinted -> -8.dp.toPx()
         }
         val modeValue = when (style) {
@@ -476,9 +491,7 @@ internal fun Modifier.glass(
             if (shadowStroke != null) {
                 drawOutline(outline, Color.Black.copy(alpha = 0.24f), style = shadowStroke)
             }
-            if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated || size.minDimension < 1f ||
-                style == GlassStyle.Chrome || style == GlassStyle.Frosted
-            ) {
+            if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated || size.minDimension < 1f) {
                 drawOutline(outline, fallbackFill)
                 drawOutline(outline, fallbackRim, style = fallbackStroke)
             } else {
@@ -492,8 +505,7 @@ internal fun Modifier.glass(
                 val ambient = reflection?.ambient
                 val frame = camera?.frame
                 val bounds = camera?.bounds ?: IntSize.Zero
-                val live = version > 0 && frame != null && bounds.width > 0 && bounds.height > 0 &&
-                    style != GlassStyle.Chrome
+                val live = version > 0 && frame != null && bounds.width > 0 && bounds.height > 0
                 val useAmbient = !live && ambient != null
                 val anchor = camera?.origin ?: Offset.Zero
                 val origin = if (live) position.value - anchor else position.value

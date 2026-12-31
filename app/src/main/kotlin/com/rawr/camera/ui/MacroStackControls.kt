@@ -71,8 +71,13 @@ internal fun MacroStackControls(
     val frameChoices = listOf(5, 10, 15, 20)
 
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("macrostack_controls"),
-        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .glass(continuousShape(24.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("macrostack_controls"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm).padding(horizontal = PrismSpace.Xxs),
@@ -179,23 +184,25 @@ private fun StackChip(
     val accent = CaptureColors.Accent
     Box(
         modifier = Modifier
-            .height(PrismSize.ChipSm)
-            .background(PrismSurface.Well, PrismRadius.Full)
-            .border(
-                width = PrismBorder.Width,
-                brush = if (highlighted) PrismBorder.active(accent) else PrismBorder.Subtle,
-                shape = PrismRadius.Full
+            .height(28.dp)
+            .clip(CircleShape)
+            .then(
+                if (highlighted) Modifier
+                    .background(GlassSelectedFill, CircleShape)
+                    .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                else Modifier
+                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             )
-            .clip(PrismRadius.Full)
             .holdDetail(hintTitle, hintDetail)
             .testTag(testTag)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = PrismSpace.Xs),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (highlighted) accent else PrismSurface.InkPrimary,
+            color = if (highlighted) accent else Color.White.copy(alpha = 0.88f),
             style = PrismType.Micro,
             maxLines = 1
         )
@@ -230,11 +237,10 @@ internal fun MacroStackStatusBanner(
         }
         Column(
             modifier = Modifier
-                .background(PrismSurface.Sheet, continuousShape(PrismRadius.Lg))
-                .border(PrismBorder.Width, PrismBorder.Subtle, continuousShape(PrismRadius.Lg))
-                .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
+                .glass(continuousShape(18.dp), source = LocalGlass.current, style = GlassStyle.Frosted, dock = true, elevation = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
                 .testTag("macrostack_status"),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

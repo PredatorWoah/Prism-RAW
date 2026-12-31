@@ -406,9 +406,12 @@ std::optional<TinyDngWriteParams> makeTinyDngWriteParams(const rawrcam::imaging:
     // then express the profile in the stored units.
     const double storedScale =
         captureContext.shadowScale && *captureContext.shadowScale > 0.0f ? *captureContext.shadowScale : 1.0;
-    if (captureContext.measureNoiseProfile && gm->activeRight > gm->activeLeft &&
-        gm->activeBottom > gm->activeTop && frame.packedRowStrideBytes >= frame.width * 2u &&
-        frame.raw16.size() >= size_t(frame.packedRowStrideBytes) * frame.height) {
+    const auto tryMeasureNoise = [&]() -> bool {
+        if (gm->activeRight <= gm->activeLeft || gm->activeBottom <= gm->activeTop ||
+            frame.packedRowStrideBytes < frame.width * 2u ||
+            frame.raw16.size() < size_t(frame.packedRowStrideBytes) * frame.height) {
+            return false;
+        }
         CfaNoiseInput input;
         input.data = frame.raw16.data() + size_t(gm->activeTop) * frame.packedRowStrideBytes +
                      size_t(gm->activeLeft) * 2u;
@@ -422,8 +425,12 @@ std::optional<TinyDngWriteParams> makeTinyDngWriteParams(const rawrcam::imaging:
             for (size_t i = 0; i < 6; ++i)
                 raw.noise_profile[i] = (*measured)[i] * (i % 2 == 0 ? storedScale : storedScale * storedScale);
             raw.noise_profile_count = 6;
-            noiseMeasured = true;
+            return true;
         }
+        return false;
+    };
+    if (captureContext.measureNoiseProfile) {
+        noiseMeasured = tryMeasureNoise();
     }
     if (!noiseMeasured && captureContext.mergedNoiseModel) {
         for (size_t i = 0; i < 6; ++i)
@@ -434,6 +441,7 @@ std::optional<TinyDngWriteParams> makeTinyDngWriteParams(const rawrcam::imaging:
     if (!noiseMeasured && frame.metadata.sensorNoiseProfile.size() >= 8) {
         const auto& n = frame.metadata.sensorNoiseProfile;
         std::array<std::array<double, 2>, 4> physical{};
+        bool validCfa = true;
         const auto assign = [&](int p0, int p1, int p2, int p3) {
             physical[0] = {n[size_t(2 * p0)], n[size_t(2 * p0 + 1)]};
             physical[1] = {n[size_t(2 * p1)], n[size_t(2 * p1 + 1)]};
@@ -454,33 +462,58 @@ std::optional<TinyDngWriteParams> makeTinyDngWriteParams(const rawrcam::imaging:
                 assign(3, 2, 1, 0);
                 break;
             default:
+                validCfa = false;
                 break;
         }
-        if (captureContext.noiseVarianceScale) {
-            for (auto& site : physical) {
-                site[0] *= (*captureContext.noiseVarianceScale)[0];
-                site[1] *= (*captureContext.noiseVarianceScale)[1];
+        if (validCfa) {
+            if (captureContext.noiseVarianceScale) {
+                for (auto& site : physical) {
+                    site[0] *= (*captureContext.noiseVarianceScale)[0];
+                    site[1] *= (*captureContext.noiseVarianceScale)[1];
+                }
+            }
+            const std::array<double, 6> candidate{
+                physical[0][0],
+                physical[0][1],
+                (physical[1][0] + physical[2][0]) * 0.5,
+                (physical[1][1] + physical[2][1]) * 0.5,
+                physical[3][0],
+                physical[3][1],
+            };
+            bool validProfile = true;
+            for (int c = 0; c < 3; ++c) {
+                const double s = candidate[size_t(2 * c)];
+                const double o = candidate[size_t(2 * c + 1)];
+                if (!std::isfinite(s) || !(s > 0.0) || !std::isfinite(o) || o < 0.0) {
+                    validProfile = false;
+                    break;
+                }
+            }
+            if (validProfile) {
+                for (size_t i = 0; i < 6; ++i)
+                    raw.noise_profile[i] = candidate[i] * (i % 2 == 0 ? storedScale : storedScale * storedScale);
+                raw.noise_profile_count = 6;
+                noiseMeasured = true;
             }
         }
-        raw.noise_profile[0] = physical[0][0];
-        raw.noise_profile[1] = physical[0][1];
-        raw.noise_profile[2] = (physical[1][0] + physical[2][0]) * 0.5;
-        raw.noise_profile[3] = (physical[1][1] + physical[2][1]) * 0.5;
-        raw.noise_profile[4] = physical[3][0];
-        raw.noise_profile[5] = physical[3][1];
-        for (size_t i = 0; i < 6; ++i)
-            raw.noise_profile[i] *= i % 2 == 0 ? storedScale : storedScale * storedScale;
-        raw.noise_profile_count = 6;
+    }
+    // Single-frame DNG fallback: measure real sensor noise when vendor HAL omits or zeros sensorNoiseProfile.
+    if (!noiseMeasured) {
+        noiseMeasured = tryMeasureNoise();
     }
 
     // GainMap OpcodeList2 from the Camera2 lens-shading map, always written when
     // the frame has one, whatever the app's lens shading setting or the HAL's
     // shading-applied flag: the stored CFA never has shading baked in, so the
     // DNG always describes the correction. Both flags are recorded in provenance.
+    const DngGainMapArea activeArea{gm->activeTop, gm->activeLeft, gm->activeBottom - gm->activeTop,
+                                    gm->activeRight - gm->activeLeft, storedPattern};
     if (!frame.metadata.lensShadingMap.empty()) {
-        const DngGainMapArea area{gm->activeTop, gm->activeLeft, gm->activeBottom - gm->activeTop,
-                                  gm->activeRight - gm->activeLeft, storedPattern};
-        if (!appendLensShadingGainMaps(p, frame.metadata, area, error)) return std::nullopt;
+        if (!appendLensShadingGainMaps(p, frame.metadata, activeArea, error)) return std::nullopt;
+    }
+    // Standard optional DNG 1.3 FixBadPixelsList (OpcodeList1, id 5) from Camera2 hotPixelMap.
+    if (!frame.metadata.hotPixelMap.empty() && gm->activeRight > gm->activeLeft && gm->activeBottom > gm->activeTop) {
+        (void)appendHotPixelFixOpcode(p, frame.metadata.hotPixelMap, activeArea, activePattern);
     }
     // Lens profile distortion as WarpRectilinear (OpcodeList3), under the
     // same rule: written exactly when the app's render undistorts. A frame the

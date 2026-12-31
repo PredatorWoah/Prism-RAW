@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
+#include <thread>
 #include <vector>
 
 namespace rawrcam::encoding::dng {
@@ -132,17 +134,19 @@ std::optional<std::array<double, 6>> measureCfaNoiseProfile(const CfaNoiseInput&
     if (!in.data || in.width < 4u * kBlock || in.height < 4u * kBlock || in.rowStrideBytes < in.width * 2u ||
         (in.rowStrideBytes & 1u) != 0 || !(in.white > 0.0f))
         return std::nullopt;
-    static const Basis basis;
-    std::array<std::vector<BlockStat>, 3> blocks;
-    const std::uint32_t planeW = in.width / 2, planeH = in.height / 2;
     for (int phase = 0; phase < 4; ++phase) {
+        if (in.colors[size_t(phase)] > 2 || !(double(in.white) - double(in.black[size_t(phase)]) > 0.0))
+            return std::nullopt;
+    }
+    static const Basis basis;
+    const std::uint32_t planeW = in.width / 2, planeH = in.height / 2;
+    const std::size_t expectedBlocks = std::size_t(planeH / kBlock) * std::size_t(planeW / kBlock);
+    std::array<std::vector<BlockStat>, 4> phaseBlocks;
+    auto scanPhase = [&](int phase, std::vector<BlockStat>& out) {
+        out.reserve(expectedBlocks);
         const std::uint32_t dy = std::uint32_t(phase >> 1), dx = std::uint32_t(phase & 1);
-        const std::uint8_t colour = in.colors[size_t(phase)];
-        if (colour > 2) return std::nullopt;
         const double range = double(in.white) - double(in.black[size_t(phase)]);
-        if (!(range > 0.0)) return std::nullopt;
         const double scale = 1.0 / range, black = in.black[size_t(phase)];
-        auto& out = blocks[colour];
         for (std::uint32_t by = 0; by + kBlock <= planeH; by += kBlock) {
             for (std::uint32_t bx = 0; bx + kBlock <= planeW; bx += kBlock) {
                 double t[kBlockPixels];
@@ -169,6 +173,23 @@ std::optional<std::array<double, 6>> measureCfaNoiseProfile(const CfaNoiseInput&
                 out.push_back({float(sum / kBlockPixels), float(std::max(resid, 0.0) / kDof)});
             }
         }
+    };
+    if (std::uint64_t(in.width) * in.height >= 2000000ull) {
+        std::array<std::thread, 3> workers;
+        for (int phase = 1; phase < 4; ++phase) {
+            workers[size_t(phase - 1)] = std::thread(scanPhase, phase, std::ref(phaseBlocks[size_t(phase)]));
+        }
+        scanPhase(0, phaseBlocks[0]);
+        for (auto& w : workers) w.join();
+    } else {
+        for (int phase = 0; phase < 4; ++phase) scanPhase(phase, phaseBlocks[size_t(phase)]);
+    }
+    // Merge into color buckets in deterministic phase order 0..3 for bit-identical NoiseProfile tags.
+    std::array<std::vector<BlockStat>, 3> blocks;
+    for (int phase = 0; phase < 4; ++phase) {
+        auto& src = phaseBlocks[size_t(phase)];
+        auto& dst = blocks[in.colors[size_t(phase)]];
+        dst.insert(dst.end(), src.begin(), src.end());
     }
     double s[3] = {}, o[3] = {};
     bool ok[3];

@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.1**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — completely rebuilt around the **Prism Leica** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.5**). Highlights include a **vulcanite pebble-leatherette camera-body UI with machined micrometer dials**, a **brushed metallic red-dot shutter with mechanical press darkening**, a **3D cylindrical film-stock drum with 18 built-in sharp GPU looks**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **true `Full` (`20:9`) + `4:3` framing**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with EXIF frames & RGB histograms**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -40,6 +40,28 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.8.5
+
+### Ported from Upstream [Rawr](https://github.com/adityawarmanfw/rawr) (`2a5b6e9..60f5ed3`, PRs `#247–#270`)
+*(Includes upstream contributions from [`utalpt/rawr`](https://github.com/utalpt/rawr) and [`apos-fandango/rawr-xiaomi14u`](https://github.com/apos-fandango/rawr-xiaomi14u) merged into Rawr `main`.)*
+
+- **Rexolution — 24 MP GPU Super Resolution for Rexture** (`#269`, `#270`, `adityawarmanfw/rawr`): Opt-in under **`Settings → Multiframe → Rexture → Rexolution`**. Refines completed 12.5 MP Rexture merges onto a finer `5648×4252` (24 MP) grid on the GPU (`~525 ms` on X300 Pro) with live **`24 MP`** top-bar badge. Mutually exclusive with Prism's `2× SR`, skipped on 50 MP / Quad Merge, and includes the `#270` memory-plan fix so phones with sufficient RAM aren't skipped.
+- **Chroma Denoise Noise-Ceiling Cap & Merged Night DNG Noise** (`#259`, `#268`, `adityawarmanfw/rawr`): Prevents clean multiframe texture from being misread as noise (stopping desaturated fine detail), and improves noise measurement for merged low-light DNGs.
+- **Highlight Color Rendering & Photo Viewfinder Accuracy** (`#247` with `utalpt/rawr` & `apos-fandango/rawr-xiaomi14u`, `#248` with `utalpt/rawr`): Inpaint Opposed keeps clipped warm lamps neutral white; Color Propagation distance-weights nearby colors; Photo viewfinder now shows **Photo's** highlight settings instead of Video's.
+- **Lens-Switch Shutter Wait & Instant S/I Exposure** (`#250` with `apos-fandango/rawr-xiaomi14u` & `utalpt/rawr`): Presses right after a lens switch wait up to `2–3 s` for the new lens's exposure instead of silently dropping frames; changing shutter in `S` or ISO in `I` applies immediately without being swallowed by the total-exposure deadband.
+- **Rexture Hot/Warm Pixel Removal & Major GPU/Memory Speedups** (`#257` with `utalpt/rawr`, `#253` & `#265` with `apos-fandango/rawr-xiaomi14u` & `utalpt/rawr`, `#251` with `apos-fandango/rawr-xiaomi14u`, `#254`, `#255`, `#260`, `#263`):
+  - Automatic hot & faint warm pixel repair (`≥ 1/40 s`, non-quad Rexture), fp16 alignment pyramid, narrowed `3×3` half-res search, and overlapped GPU setup (`1354 → 1039 ms` on 30-frame 12 MP).
+  - Local Tone pyramid rewrite (level-0 own buffer fixes 50 MP `8192×6144` blowouts on Adreno 750, `fp32` stills pre-Adreno 800, 12 MP scratch `77 → 36 MB`).
+  - Parallel JPEG render engine build during merge (`~200 ms` faster after lens switch), per-look gainmap shaders (`23 → 9 ms`), GPU/RGBA16F 3D-texture DCP tables, every-other-frame viewfinder dehaze, and CPU-readable multiframe ring (`~270 ms` faster journal).
+  - On `V2514` 50 MP captures, GPU denoise dropped from `853–1055 ms → 488.5 ms` and post-demosaic from `404–564 ms → 154.6 ms`.
+- **Burst Reliability, CFA/Quad Fixes & `.craw` Burst Dumps** (`#256`, `#258` with `utalpt/rawr`, `#261`, `#262`, `#264`, `#266`, `#267`): Quick-tap burst metadata lifetime fix, journal `v21/v22` recovery preserving look/P3/crop, sensor CFA order fix when native RGB is off, quad flag preserved on saved burst reloads, `FrameRoute.h` centralization, and standard `_BURST.craw` dumps replacing `.rzsl`. *(Video backend fixes `#249/#251/#252` are included in C++ only; Prism stays photo-focused with zero video UI.)*
+
+### Prism RAW Fixes & Polish (Phase 12G & Phase 13)
+- **Full-Resolution MacroStack Focus Stacking & Steady MF:** Added `android:largeHeap="true"` and dynamic `180–420 MB` fusion memory budget so `STACK` outputs full **`~12.25 MP` (`3031×4043`)** instead of downscaling to `3.03 MP` (`1508×2012`); added lens-switch/diopter settle polling, per-frame MF re-assertion, auto-MF on mode entry, and tap-blocking during capture.
+- **LUT & 3D Film Drum Overhaul:** Recalibrated 13 built-in looks' 4-ways chroma from nuclear `8–24%` to photographic ranges (shadows-only slate tint on `Nordic Matte`, cleaner `Kodak Gold`); imported `.cube` LUTs now start from a clean neutral base instead of inheriting previous tonemaps/B&W/chroma (fixing cold-boot orange-red casts); live `60 ms` PixelCopy previews stay active while the drum is open with a `450 ms` settle delay.
+- **Default Image Quality, Telephoto Shutter & Logarithmic MF:** Default `Wavelet` denoise + `Medium` (3-iteration RL) sharpening with a one-time `v38 → v39` migration for existing installs; focal-length-aware handheld `shutterStartNs` (~`1/focal` with OIS) in `NativeCameraController.cpp`; logarithmic `FocusLadder.scrub()` with magnetic `NEAR`/`Hyperfocal`/`∞` detents and `3500 ms` loupe ceiling.
+- **Prism Design System & UI Polish:** Strict 4/8pt tokens (`PrismSpace` / `PrismRadius` / `PrismSize` / `PrismSurface` / `PrismBorder` / `PrismType`), unclipped Pro mode refractive glass bubble mid-drag, widened `208.dp` LUT chip, non-truncating compact HUD, solid `#08090B` Settings subpage header with hairline divider (zero scrolled-text bleed), and **`24 MP`** top-bar chip for active Rexolution.
 
 ## What's New in Prism RAW 0.8.1
 

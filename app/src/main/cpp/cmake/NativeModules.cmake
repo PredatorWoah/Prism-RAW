@@ -89,7 +89,6 @@ rawrcam_module(diagnostics_probes
     diagnostics/probes/RawIntegrityProbe.cpp
     diagnostics/probes/Raw16SourceParityProbe.cpp
     diagnostics/probes/PipelineDiagnostics.cpp
-    diagnostics/probes/ZeroCopyImportProbe.cpp
 )
 
 rawrcam_module(develop
@@ -121,7 +120,8 @@ rawrcam_module(encoding
     encoding/jpeg/JpegCaptureWriter.cpp
     encoding/jpeg/JpegExif.cpp
     encoding/jpeg/StripJpegEncoder.cpp
-    encoding/rzsl/RzslBundleSink.cpp
+    encoding/craw/CrawDumpWriter.cpp
+    encoding/craw/FrameMetadataTsv.cpp
 )
 
 rawrcam_module(camera
@@ -225,7 +225,7 @@ rawrcam_module(capture
     capture/multiframe/mfsr/MergeProcessor.cpp
     capture/multiframe/CpuFlowAligner.cpp
     capture/multiframe/CpuAlignPolicy.cpp
-    capture/multiframe/RzslCaptureWriter.cpp
+    capture/multiframe/CrawDumpExporter.cpp
     capture/multiframe/MultiframeFrameRing.cpp
     capture/multiframe/MultiframeCaptureCoordinator.cpp
 )

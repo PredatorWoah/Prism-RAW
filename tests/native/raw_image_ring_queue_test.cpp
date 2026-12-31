@@ -4,65 +4,8 @@
 #include <iostream>
 #include <stdexcept>
 
-// Fake Vulkan allocations let this test exercise production pin/capacity logic on
-// the host without a GPU. GPU execution/synchronization still needs device testing.
-namespace {
-uintptr_t nextHandle = 1;
-int images = 0, memories = 0, views = 0, allocations = 0;
-int failAllocation = -1;
-int imageCopies = 0, bufferCopies = 0;
-uint32_t lastBufferRowLength = 0, lastBufferExtentW = 0;
-template <class T>
-T handle() {
-    return reinterpret_cast<T>(nextHandle++);
-}
-}  // namespace
-extern "C" {
-VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* p) {
-    *p = {};
-    p->memoryTypeCount = 1;
-    p->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-}
-VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice, const VkImageCreateInfo*, const VkAllocationCallbacks*,
-                                             VkImage* p) {
-    *p = handle<VkImage>();
-    ++images;
-    return VK_SUCCESS;
-}
-VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice, VkImage, VkMemoryRequirements* p) {
-    *p = {};
-    p->size = 1024;
-    p->memoryTypeBits = 1;
-}
-VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo*, const VkAllocationCallbacks*,
-                                                VkDeviceMemory* p) {
-    if (++allocations == failAllocation) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-    *p = handle<VkDeviceMemory>();
-    ++memories;
-    return VK_SUCCESS;
-}
-VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory(VkDevice, VkImage, VkDeviceMemory, VkDeviceSize) { return VK_SUCCESS; }
-VKAPI_ATTR VkResult VKAPI_CALL vkCreateImageView(VkDevice, const VkImageViewCreateInfo*, const VkAllocationCallbacks*,
-                                                 VkImageView* p) {
-    *p = handle<VkImageView>();
-    ++views;
-    return VK_SUCCESS;
-}
-VKAPI_ATTR void VKAPI_CALL vkDestroyImage(VkDevice, VkImage, const VkAllocationCallbacks*) { --images; }
-VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice, VkDeviceMemory, const VkAllocationCallbacks*) { --memories; }
-VKAPI_ATTR void VKAPI_CALL vkDestroyImageView(VkDevice, VkImageView, const VkAllocationCallbacks*) { --views; }
-VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(VkCommandBuffer, VkPipelineStageFlags, VkPipelineStageFlags,
-                                                VkDependencyFlags, uint32_t, const VkMemoryBarrier*, uint32_t,
-                                                const VkBufferMemoryBarrier*, uint32_t, const VkImageMemoryBarrier*) {}
-VKAPI_ATTR void VKAPI_CALL vkCmdCopyImage(VkCommandBuffer, VkImage, VkImageLayout, VkImage, VkImageLayout, uint32_t,
-                                          const VkImageCopy*) { ++imageCopies; }
-VKAPI_ATTR void VKAPI_CALL vkCmdCopyBufferToImage(VkCommandBuffer, VkBuffer, VkImage, VkImageLayout, uint32_t,
-                                                  const VkBufferImageCopy* regions) {
-    ++bufferCopies;
-    lastBufferRowLength = regions->bufferRowLength;
-    lastBufferExtentW = regions->imageExtent.width;
-}
-}
+#include "fake_ring_vulkan.h"
+
 int main() {
     using rawr::zsl_ring::RawImageRing;
     auto physical = handle<VkPhysicalDevice>();
@@ -162,6 +105,40 @@ int main() {
         auto latest = ring.snapshot(2);
         const auto refs = latest->refs();
         assert(refs.size() == 2 && refs[0].frameId == 4 && refs[1].frameId == 5);
+    }
+    {
+        // CPU-readable slots: buffer frames go through the store shader, the CPU sees the slot's memory, and frames
+        // arriving as images before anything else move the ring back to device-only slots.
+        fakeLinear = true;
+        const uint32_t code[1] = {};
+        const rawr::zsl_ring::StoreShader store{code, sizeof(code)};
+        {
+            RawImageRing ring(physical, device, 8, 4, 2, store);
+            assert(ring.cpuReadable());
+            const int copiesBefore = bufferCopies;
+            assert(ring.recordPushFromBuffer(command, 1, 1000, handle<VkBuffer>(), 10));
+            assert(dispatches == 1 && bufferCopies == copiesBefore);
+            assert(lastPush[0] == 4 && lastPush[1] == 5);
+            ring.markReady(1);
+            const auto shot = ring.snapshot();
+            assert(shot->gpuImage(1)->cpu == fakeMapped && shot->gpuImage(1)->cpuRowBytes == 64);
+            assert(ring.recordPushFromBuffer(command, 2, 2000, handle<VkBuffer>(), 9));  // odd stride: plain copy
+            assert(dispatches == 1 && bufferCopies == copiesBefore + 1);
+            assert(ring.recordPush(command, 3, 3000, source, VK_IMAGE_LAYOUT_GENERAL) == std::nullopt);  // both held
+            assert(ring.cpuReadable());  // already in use: it stays as it is
+        }
+        assert(images == 0 && memories == 0);
+        {
+            RawImageRing ring(physical, device, 8, 4, 2, store);
+            assert(ring.recordPush(command, 1, 1000, source, VK_IMAGE_LAYOUT_GENERAL));
+            assert(!ring.cpuReadable() && images == 2);
+            ring.markReady(1);
+            assert(!ring.snapshot()->gpuImage(1)->cpu);
+        }
+        assert(images == 0 && memories == 0 && views == 0);
+        fakeLinear = false;
+        RawImageRing plain(physical, device, 8, 4, 2, store);  // no linear support: device-only
+        assert(!plain.cpuReadable());
     }
     assert(images == 0 && memories == 0 && views == 0);
     failAllocation = allocations + 2;

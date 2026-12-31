@@ -131,7 +131,7 @@ std::string buildSharpnessSection(MultiframeBaseFrameMode mode, const std::vecto
     for (float score : scores) {
         if (std::isfinite(score) && score > maxScore) maxScore = score;
     }
-    // Per-frame scores stay in RZSL; the description keeps their mean,
+    // Per-frame scores stay in the burst dump; the description keeps their mean,
     // relative to the sharpest frame (the base).
     double sum = 0.0;
     for (float score : scores)
@@ -176,12 +176,14 @@ std::string formatMultiframeTimings(const MultiframeStageTimings& stages, Multif
     else
         out << "  - CPU alignment: off\n";
     out << "- Merge: " << ms1(stages.mergeTotalMs()) << " ms\n"
-        << "  - Noise estimate: " << ms1(stages.noiseMs) << " ms\n"
-        << "  - Reference stats: " << ms1(stages.refStatsMs) << " ms\n"
+        << "  - Noise estimate: " << ms1(stages.noiseMs) << " ms\n";
+    if (stages.hotPixelMs > 0.0) out << "  - Hot pixel detect: " << ms1(stages.hotPixelMs) << " ms (wall time)\n";
+    out << "  - Reference stats: " << ms1(stages.refStatsMs) << " ms\n"
         << "  - Kernel stats: " << ms1(stages.kernelMs) << " ms\n"
         << "  - Robustness: " << ms1(stages.robustnessMs) << " ms\n"
         << "  - Accumulation: " << ms1(stages.accumMs) << " ms\n"
         << "  - Finalize: " << ms1(stages.finalizeMs) << " ms\n";
+    if (stages.superResMs > 0.0) out << "  - Rexolution: " << ms1(stages.superResMs) << " ms (wall time)\n";
     return out.str();
 }
 

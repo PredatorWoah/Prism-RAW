@@ -198,58 +198,53 @@ internal fun ObsidianBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(PrismSize.TopBar)
                 .cameraBodySurface()
-                .padding(horizontal = if (compactBar) 8.dp else 12.dp),
+                .padding(horizontal = if (compactBar) PrismSpace.Xs else PrismSpace.Sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
         // Left cluster: signature Leica registration dot + tracked PRISM wordmark.
         Row(
             modifier = Modifier
-                .height(32.dp)
-                .padding(end = 4.dp)
+                .height(PrismSize.ControlSm)
+                .padding(end = PrismSpace.Xxs)
                 .testTag("obsidian_brand"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
         ) {
             Box(
                 Modifier
-                    .size(9.dp)
-                    .background(LocalPalette.current.accent, CircleShape)
+                    .size(PrismSpace.Xs)
+                    .background(LocalPalette.current.accent, PrismRadius.Full)
             )
             Text(
                 text = brand,
-                color = Color(0xFFF5F5F7),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 2.sp,
+                color = PrismSurface.InkPrimary,
+                style = PrismType.Label.copy(letterSpacing = 1.6.sp),
                 maxLines = 1
             )
         }
 
-        // Right cluster: Flash · HDR+ · Unified 50MP/RAW plate · Settings Gear.
+        // Right cluster: Flash · HDR+ · Unified 50MP/RAW plate · Settings Gear (all 32.dp).
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactBar) 4.dp else 6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compactBar) PrismSpace.Xxs else PrismSpace.Xs)
         ) {
             ObsidianFlashButton(state, dispatch, enabled && state.night == null)
             val hdr = HdrChoice.current(quick.ultraHdr, state.experimentalMultiframeEnabled)
             val hdrHighlighted = !portraitActive && hdr != HdrChoice.Off
             Box(
                 Modifier
-                    .height(28.dp)
-                    .widthIn(min = if (compactBar) 36.dp else 42.dp)
-                    .background(Color(0xFF0E1015), CircleShape)
+                    .height(PrismSize.ControlSm)
+                    .widthIn(min = if (compactBar) PrismSize.ControlMd else PrismSize.ControlLg)
+                    .background(PrismSurface.Well, PrismRadius.Full)
                     .border(
-                        width = 1.dp,
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            if (hdrHighlighted) listOf(LocalPalette.current.accent.copy(alpha = 0.72f), LocalPalette.current.accent.copy(alpha = 0.28f))
-                            else listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
-                        ),
-                        shape = CircleShape
+                        width = PrismBorder.Width,
+                        brush = if (hdrHighlighted) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Plate,
+                        shape = PrismRadius.Full
                     )
-                    .clip(CircleShape)
+                    .clip(PrismRadius.Full)
                     .onGloballyPositioned { coords ->
                         hdrAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
                     }
@@ -262,42 +257,34 @@ internal fun ObsidianBar(
                     .clickable(enabled = enabled && !quick.locked && state.night == null && !portraitActive) {
                         haptics.selection(); onStrip(InlineStrip.Hdr, hdrAnchorX)
                     }
-                    .padding(horizontal = if (compactBar) 6.dp else 8.dp),
+                    .padding(horizontal = if (compactBar) PrismSpace.Xs else PrismSpace.Sm),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (portraitActive) "HDR" else hdr.short,
-                    color = if (!hdrHighlighted) Color.White.copy(alpha = 0.72f) else Color(0xFFF5F5F7),
-                    fontSize = 10.sp,
-                    fontFamily = CaptureMono,
-                    fontWeight = FontWeight.Bold,
+                    color = if (!hdrHighlighted) PrismSurface.InkSecondary else PrismSurface.InkPrimary,
+                    style = PrismType.Micro,
                     maxLines = 1
                 )
             }
             Row(
                 modifier = Modifier
-                    .height(30.dp)
-                    .background(Color(0xFF0E1015), CircleShape)
-                    .border(
-                        width = 1.dp,
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))
-                        ),
-                        shape = CircleShape
-                    )
-                    .clip(CircleShape),
+                    .height(PrismSize.ControlSm)
+                    .background(PrismSurface.Well, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .height(30.dp)
-                        .widthIn(min = if (compactBar) 36.dp else 42.dp)
+                        .height(PrismSize.ControlSm)
+                        .widthIn(min = if (compactBar) PrismSize.ControlMd else PrismSize.ControlLg)
                         .then(
                             if (toggle.highlighted && !portraitActive) {
                                 Modifier
                                     .padding(2.dp)
-                                    .background(GlassSelectedFill, CircleShape)
-                                    .border(0.85.dp, GlassSelectedBorder, CircleShape)
+                                    .background(GlassSelectedFill, PrismRadius.Full)
+                                    .border(PrismBorder.Width, GlassSelectedBorder, PrismRadius.Full)
                             } else Modifier
                         )
                         .onGloballyPositioned { coords ->
@@ -319,36 +306,39 @@ internal fun ObsidianBar(
                             haptics.selection()
                             onStrip(InlineStrip.Resolution, resAnchorX)
                         }
-                        .padding(horizontal = if (compactBar) 6.dp else 8.dp),
+                        .padding(horizontal = PrismSpace.Xs),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (quick.superResolution2x && state.experimentalMultiframeEnabled &&
-                            !state.fullSizeCapture && !toggle.highlighted) "2× SR" else toggle.label,
-                        color = if (portraitActive) Color.White.copy(alpha = 0.45f) else Color(0xFFF5F5F7),
-                        fontSize = 10.sp,
-                        fontFamily = CaptureMono,
-                        fontWeight = FontWeight.SemiBold,
+                        text = when {
+                            !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
+                                quick.superResolution2x -> "2× SR"
+                            !portraitActive && state.experimentalMultiframeEnabled && !state.fullSizeCapture && !toggle.highlighted &&
+                                quick.multiframeRexolution -> "24 MP"
+                            else -> toggle.label
+                        },
+                        color = if (portraitActive) PrismSurface.InkMuted else PrismSurface.InkPrimary,
+                        style = PrismType.Micro,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Box(
                     Modifier
-                        .width(0.75.dp)
-                        .height(14.dp)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .width(1.dp)
+                        .height(PrismSpace.Md)
+                        .background(PrismBorder.Divider)
                 )
                 val rawActive = portraitActive || format != CaptureOutputFormat.Jpeg
                 Box(
                     modifier = Modifier
-                        .height(30.dp)
-                        .widthIn(min = if (compactBar) 34.dp else 40.dp)
+                        .height(PrismSize.ControlSm)
+                        .widthIn(min = PrismSize.ControlMd)
                         .then(
                             if (rawActive) {
                                 Modifier
-                                    .padding(2.5.dp)
-                                    .background(Color(0xFFF5F5F7), CircleShape)
+                                    .padding(2.dp)
+                                    .background(PrismSurface.InkPrimary, PrismRadius.Full)
                             } else Modifier
                         )
                         .onGloballyPositioned { coords ->
@@ -364,15 +354,13 @@ internal fun ObsidianBar(
                             haptics.selection()
                             onStrip(InlineStrip.Format, fmtAnchorX)
                         }
-                        .padding(horizontal = if (compactBar) 6.dp else if (rawActive) 8.dp else 7.dp),
+                        .padding(horizontal = PrismSpace.Xs),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = formatLabel,
-                        color = if (rawActive) Color(0xFF08090B) else Color(0xFFF5F5F7),
-                        fontSize = 10.sp,
-                        fontFamily = CaptureMono,
-                        fontWeight = FontWeight.Bold,
+                        color = if (rawActive) PrismSurface.InkOnLight else PrismSurface.InkPrimary,
+                        style = PrismType.Micro,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -381,17 +369,11 @@ internal fun ObsidianBar(
 
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(PrismSize.ControlSm)
                     .liquidPressScale({ settingsPress.value })
-                    .background(Color(0xFF13161E), CircleShape)
-                    .border(
-                        width = 1.dp,
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.12f))
-                        ),
-                        shape = CircleShape
-                    )
-                    .clip(CircleShape)
+                    .background(PrismSurface.Plate, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
                     .holdDetail("Settings", "Configure lenses, image pipeline, LUTs, DNG/JPEG, and storage.")
                     .testTag(CaptureTestTags.TOPBAR_SETTINGS)
                     .semantics { contentDescription = "Open Settings" }
@@ -407,8 +389,8 @@ internal fun ObsidianBar(
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = null,
-                    tint = Color(0xFFF5F5F7),
-                    modifier = Modifier.size(18.dp)
+                    tint = PrismSurface.InkPrimary,
+                    modifier = Modifier.size(PrismSize.IconSm)
                 )
             }
         }
@@ -432,18 +414,15 @@ private fun ObsidianFlashButton(
     val flashPress = rememberLiquidPress(flashInteraction)
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(PrismSize.ControlSm)
             .liquidPressScale({ flashPress.value })
-            .background(Color(0xFF0E1015), CircleShape)
+            .background(PrismSurface.Well, PrismRadius.Full)
             .border(
-                width = 1.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    if (lit) listOf(LocalPalette.current.accent.copy(alpha = 0.72f), LocalPalette.current.accent.copy(alpha = 0.30f))
-                    else listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
-                ),
-                shape = CircleShape
+                width = PrismBorder.Width,
+                brush = if (lit) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Plate,
+                shape = PrismRadius.Full
             )
-            .clip(CircleShape)
+            .clip(PrismRadius.Full)
             .holdDetail("Flash ($label)", "Cycle Off, Auto and On. Hold briefly for torch.")
             .testTag(CaptureTestTags.TOPBAR_FLASH)
             .semantics {
@@ -470,7 +449,7 @@ private fun ObsidianFlashButton(
             imageVector = Icons.Outlined.FlashOn,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size(PrismSize.IconSm)
         )
         if (flashMode == FlashMode.Auto) {
             Text(
@@ -521,19 +500,16 @@ internal fun ObsidianHighlightChip(
     val chipLabel = if (ettrActive) "ETTR" else "HL"
     Box(
         modifier = Modifier
-            .height(if (compact) 22.dp else 34.dp)
-            .widthIn(min = if (compact) (if (ettrActive) 38.dp else 28.dp) else (if (ettrActive) 44.dp else 34.dp))
+            .height(if (compact) PrismSize.ChipSm else PrismSize.ControlSm)
+            .widthIn(min = if (compact) (if (ettrActive) PrismSize.ControlMd else PrismSize.ControlSm) else PrismSize.ControlLg)
             .liquidPressScale({ press.value })
-            .background(Color(0xFF0E1015), CircleShape)
+            .background(PrismSurface.Well, PrismRadius.Full)
             .border(
-                width = 1.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    if (active) listOf(LocalPalette.current.accent.copy(alpha = 0.75f), LocalPalette.current.accent.copy(alpha = 0.32f))
-                    else listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = CircleShape
+                width = PrismBorder.Width,
+                brush = if (active) PrismBorder.active(LocalPalette.current.accent) else PrismBorder.Subtle,
+                shape = PrismRadius.Full
             )
-            .clip(CircleShape)
+            .clip(PrismRadius.Full)
             .onGloballyPositioned { coords ->
                 hlAnchorX = ((coords.positionInRoot().x + coords.size.width * 0.5f) / windowWidth).coerceIn(0.08f, 0.92f)
             }
@@ -563,16 +539,13 @@ internal fun ObsidianHighlightChip(
                     onQuickEvent(CaptureQuickEvent.SetHighlightProtection(target))
                 }
             }
-            .padding(horizontal = if (compact) 6.dp else if (ettrActive) 8.dp else 0.dp),
+            .padding(horizontal = PrismSpace.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = chipLabel,
-            color = if (active) LocalPalette.current.accent else Color.White.copy(alpha = 0.80f),
-            fontSize = if (compact) 9.sp else 11.sp,
-            fontFamily = CaptureMono,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.3.sp,
+            color = if (active) LocalPalette.current.accent else PrismSurface.InkSecondary,
+            style = if (compact) PrismType.Micro else PrismType.Caption,
             maxLines = 1
         )
     }
@@ -613,18 +586,15 @@ internal fun PrecisionPanel(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = PrismSpace.Xs),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF0E1015), CircleShape).border(
-                width = 1.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
-                ),
-                shape = CircleShape
-            ).padding(horizontal = 3.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier
+                .fillMaxWidth()
+                .height(PrismSize.ControlMd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
         ) {
         LivePrecisionHeader(
             state = state,
@@ -666,22 +636,33 @@ internal fun PrecisionPanel(
             modifier = Modifier.weight(1f)
         )
         proLookButton?.invoke()
-        androidx.compose.material3.IconButton(
-            modifier = Modifier.size(34.dp).testTag("precision_reset")
-                .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance."),
-            onClick = {
-                haptics.selection()
-                dispatch(SetExposureMode(ExposureMode.Auto))
-                val ev = state.capabilities.capabilityFor(ExposureParameter.Ev)
-                if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(ExposureParameter.Ev, ev.zeroEvCandidateId()))
-                dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
-                dispatch(SetFocusMode(FocusMode.Af))
-                param = ExposureParameter.Ev
-                tab = PrecisionTab.Exposure
-            }
+        Box(
+            modifier = Modifier
+                .size(PrismSize.ControlSm)
+                .clip(PrismRadius.Full)
+                .background(PrismSurface.Plate, PrismRadius.Full)
+                .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                .testTag("precision_reset")
+                .semantics { contentDescription = "Reset Pro" }
+                .holdDetail("Reset Pro", "Restore automatic exposure, zero EV, automatic focus and white balance.")
+                .clickable(role = Role.Button) {
+                    haptics.selection()
+                    dispatch(SetExposureMode(ExposureMode.Auto))
+                    val ev = state.capabilities.capabilityFor(ExposureParameter.Ev)
+                    if (ev.candidates.isNotEmpty()) dispatch(SetExposureCandidate(ExposureParameter.Ev, ev.zeroEvCandidateId()))
+                    dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
+                    dispatch(SetFocusMode(FocusMode.Af))
+                    param = ExposureParameter.Ev
+                    tab = PrecisionTab.Exposure
+                },
+            contentAlignment = Alignment.Center
         ) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Refresh,
-                "Reset Pro", tint = Color(0xFFF5F5F7), modifier = Modifier.size(17.dp))
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Refresh,
+                contentDescription = null,
+                tint = PrismSurface.InkPrimary,
+                modifier = Modifier.size(PrismSize.IconSm)
+            )
         }
         }
         when (tab) {
@@ -691,7 +672,7 @@ internal fun PrecisionPanel(
                 Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(PrismSize.ControlSm)
                             .liquidPressScale({ awbPress.value })
                             .glass(
                                 CircleShape,
@@ -709,17 +690,16 @@ internal fun PrecisionPanel(
                                 indication = null,
                                 role = Role.Button
                             ) { dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto)) }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = PrismSpace.Sm),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (state.whiteBalanceMode == WhiteBalanceMode.Auto) "AWB" else "Auto",
                             color = accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = PrismType.Label
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(PrismSpace.Xxs))
                     WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f).testTag("precision_kelvin"))
                     WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f).testTag("precision_tint"))
                 }
@@ -745,7 +725,7 @@ internal fun PrecisionPanel(
                 Row(Modifier.height(CaptureDimens.ExposureControlHeight), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(PrismSize.ControlSm)
                             .liquidPressScale({ afPress.value })
                             .glass(
                                 CircleShape,
@@ -767,17 +747,16 @@ internal fun PrecisionPanel(
                                 val next = if (state.focus.mode == FocusMode.Af) FocusMode.AfLock else FocusMode.Af
                                 dispatch(SetFocusMode(next))
                             }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = PrismSpace.Sm),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = afLabel,
-                            color = if (state.focus.mode == FocusMode.Mf) Color.White.copy(alpha = 0.90f) else accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            color = if (state.focus.mode == FocusMode.Mf) PrismSurface.InkPrimary else accent,
+                            style = PrismType.Label
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(PrismSpace.Xxs))
                     Box(Modifier.weight(1f).testTag("precision_mf_rail")) {
                         MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth(), onScrubbingChanged = onMfScrubbingChanged)
                     }
@@ -788,7 +767,7 @@ internal fun PrecisionPanel(
                     androidx.compose.material3.TextButton(
                         modifier = Modifier.height(CaptureDimens.ExposureControlHeight).testTag("precision_auto")
                             .holdDetail("Auto", "Release this exposure lock or return compensation to zero."),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PrismSpace.Xs),
                         onClick = {
                             haptics.selection()
                             val mode = state.exposureControl.mode
@@ -800,7 +779,7 @@ internal fun PrecisionPanel(
                             }
                             param = ExposureParameter.Ev
                         }
-                    ) { Text(tr("Auto"), color = accent, fontSize = 13.sp, maxLines = 1) }
+                    ) { Text(tr("Auto"), color = accent, style = PrismType.Label, maxLines = 1) }
                     key(active) {
                         ExposureScrub(active, state, dispatch, Modifier.weight(1f))
                     }
@@ -878,10 +857,10 @@ private fun LivePrecisionHeader(
         selectedIndex = selectedIndex,
         onDoubleTap = onAuto,
         modifier = modifier,
-        height = 42.dp,
+        height = PrismSize.ControlMd,
         fontSize = 11.sp,
-        activeTextColor = Color.White,
-        inactiveTextColor = Color.White.copy(alpha = 0.74f),
+        activeTextColor = PrismSurface.InkPrimary,
+        inactiveTextColor = PrismSurface.InkSecondary,
         role = Role.Button
     )
 }
@@ -952,49 +931,37 @@ internal fun HudOptionStrip(
     val accent = CaptureColors.Accent
     Column(
         modifier = Modifier
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
             .fillMaxWidth()
-            .background(Color(0xF60B0D12), continuousShape(20.dp))
-            .border(
-                width = 1.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
-                ),
-                shape = continuousShape(20.dp)
-            )
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .background(PrismSurface.Sheet, continuousShape(PrismRadius.Xl))
+            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = continuousShape(PrismRadius.Xl))
+            .padding(PrismSpace.Sm)
             .testTag("hud_strip"),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PrismSpace.Xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = heading,
-                color = Color.White.copy(alpha = 0.66f),
-                fontFamily = CaptureMono,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
+                color = PrismSurface.InkSecondary,
+                style = PrismType.Micro
             )
             Text(
                 text = "DONE",
                 color = accent,
-                fontFamily = CaptureMono,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+                style = PrismType.Label,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(PrismRadius.Full)
                     .clickable(role = Role.Button) { haptics.selection(); close() }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = PrismSpace.Xs, vertical = PrismSpace.Xxs)
             )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
         ) {
             labels.forEachIndexed { i, label ->
                 val selected = active == i
@@ -1006,16 +973,16 @@ internal fun HudOptionStrip(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
+                        .height(PrismSize.ControlMd)
+                        .clip(PrismRadius.Full)
                         .background(
-                            if (selected) Color(0xFFF5F5F7) else Color.White.copy(alpha = 0.08f),
-                            CircleShape
+                            if (selected) PrismSurface.InkPrimary else Color.White.copy(alpha = 0.08f),
+                            PrismRadius.Full
                         )
                         .border(
-                            width = 0.85.dp,
-                            color = if (selected) accent else Color.White.copy(alpha = 0.14f),
-                            shape = CircleShape
+                            width = PrismBorder.Width,
+                            color = if (selected) accent else PrismBorder.Divider,
+                            shape = PrismRadius.Full
                         )
                         .testTag("hud_${strip.name}_$i")
                         .clickable(enabled = enabled) {
@@ -1036,10 +1003,8 @@ internal fun HudOptionStrip(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color(0xFF08090B) else Color(0xFFF5F5F7),
-                        fontFamily = CaptureMono,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) PrismSurface.InkOnLight else PrismSurface.InkPrimary,
+                        style = PrismType.Label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

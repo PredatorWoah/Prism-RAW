@@ -15,12 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.RenderProfileQuickOption
 
 internal data class FilmStockMeta(
@@ -77,28 +70,31 @@ private fun stockMeta(label: String): FilmStockMeta {
 internal fun lookAccentColor(label: String): Color = stockMeta(label).accent
 
 /**
- * Tactile 35mm film-cartridge / stock card (`78×92 dp`) for the 3D cylindrical drum.
+ * Tactile 35mm film-cartridge / stock card (`80×88 dp`) for the 3D cylindrical drum.
+ * Keeps strictly 1 card badge (top category + color dot); full name renders once below the card.
  */
 @Composable
-internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuickOption, active: Boolean) {
-    val shape = RoundedCornerShape(12.dp)
+internal fun LookPreview(
+    cached: ImageBitmap?,
+    liveFallback: ImageBitmap?,
+    option: RenderProfileQuickOption,
+    active: Boolean
+) {
+    val shape = RoundedCornerShape(PrismRadius.Md)
     val accent = CaptureColors.Accent
     val meta = remember(option.label) { stockMeta(option.label) }
     val swatchBrush = remember(meta.topColor, meta.bottomColor) {
         Brush.linearGradient(listOf(meta.topColor, meta.bottomColor))
     }
-    val image = source?.value
-    // Keep a real sample when leaving a look. Never store a viewfinder frame on disk.
-    var last by remember(option.id) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(active, image) { if (active && image != null) last = image }
-    val sample = last ?: image
+    val sample = if (active) (liveFallback ?: cached) else (cached ?: liveFallback)
+    val isGraded = active || cached != null
 
     Column(
         modifier = Modifier
-            .size(width = 78.dp, height = 92.dp)
+            .size(width = 80.dp, height = 88.dp)
             .clip(shape)
             .border(
-                width = if (active) 1.75.dp else 1.dp,
+                width = if (active) 2.dp else PrismBorder.Width,
                 color = if (active) accent else Color.White.copy(alpha = 0.22f),
                 shape = shape
             )
@@ -107,13 +103,13 @@ internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuic
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(17.dp)
+                .height(PrismSpace.Md)
                 .background(
                     Brush.horizontalGradient(
                         listOf(Color(0xFF23262E), Color(0xFF3E434E), Color(0xFF1F2229))
                     )
                 )
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = PrismSpace.Xs),
             contentAlignment = Alignment.CenterStart
         ) {
             Row(
@@ -123,17 +119,14 @@ internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuic
             ) {
                 Text(
                     text = meta.speedBadge,
-                    color = if (active) accent else Color.White.copy(alpha = 0.80f),
-                    fontFamily = CaptureMono,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.4.sp,
+                    color = if (active) accent else PrismSurface.InkSecondary,
+                    style = PrismType.Micro,
                     maxLines = 1
                 )
                 Box(
                     Modifier
-                        .size(5.dp)
-                        .background(meta.accent, androidx.compose.foundation.shape.CircleShape)
+                        .size(PrismSpace.Xxs)
+                        .background(meta.accent, PrismRadius.Full)
                 )
             }
         }
@@ -150,19 +143,19 @@ internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuic
                     null,
                     Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    alpha = if (active || last != null) 1f else 0.72f
+                    alpha = if (isGraded) 1f else 0.85f
                 )
             }
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(start = PrismSpace.Xxs),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 repeat(4) {
                     Box(
                         Modifier
-                            .size(width = 3.dp, height = 5.dp)
+                            .size(width = 3.dp, height = PrismSpace.Xxs)
                             .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
                     )
                 }
@@ -170,35 +163,17 @@ internal fun LookPreview(source: State<ImageBitmap?>?, option: RenderProfileQuic
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(end = PrismSpace.Xxs),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 repeat(4) {
                     Box(
                         Modifier
-                            .size(width = 3.dp, height = 5.dp)
+                            .size(width = 3.dp, height = PrismSpace.Xxs)
                             .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
                     )
                 }
             }
-        }
-        // Dark film-code bottom plate.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(21.dp)
-                .background(Color(0xFF121110)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = meta.code,
-                color = if (active) accent else Color(0xFFF5EFE6),
-                fontFamily = CaptureMono,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 0.8.sp,
-                maxLines = 1
-            )
         }
     }
 }

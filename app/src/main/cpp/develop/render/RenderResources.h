@@ -32,7 +32,11 @@ class RenderResources final {
     void releasePixels() noexcept;
     void reset() noexcept;
     void bind(const RenderDeviceContext& context) noexcept;
+    // Builds the engines `rendered` needs, or keeps the ones that match. Returns the wall time.
     double prepareEngines(const RenderedStillContext& rendered);
+    // prepareEngines' tone engine alone (the look's tables and pipelines, a few MB whatever the frame size). True when
+    // it was already there.
+    bool prepareTone(const RenderedStillContext& rendered);
     void setAssetManager(AAssetManager* assets) noexcept { assetManager_.store(assets); }
     void setEnginePersistenceEnabled(bool value) noexcept { enginePersistenceEnabled_.store(value); }
     [[nodiscard]] bool enginePersistenceEnabled() const noexcept { return enginePersistenceEnabled_.load(); }
@@ -85,7 +89,7 @@ class RenderResources final {
     // After the transfer fence and before CPU reads.
     void invalidateReadback();
     // Called by executeStillRender after the final fence, for every StillImageRenderer user (single-frame stills and
-    // their recovery path, MFSR/HDR+ jobs, the RZSL writer), not only single-frame. Frees the tone, post-demosaic,
+    // their recovery path, MFSR/HDR+ jobs), not only single-frame. Frees the tone, post-demosaic,
     // local-tone, capture-sharpening and glow resources and, unlike releasePixels(), the DCP stage, so it is rebuilt
     // on the next render. No-op while engine persistence is on, which is the app default.
     void releaseCompletedProcessing();

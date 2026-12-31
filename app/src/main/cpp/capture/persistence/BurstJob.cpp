@@ -6,11 +6,14 @@
 #include <unistd.h>
 #include <rawr/raw_multiframe_output/MultiframeOutputAdapter.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 #include "capture/multiframe/RawBurstUpload.h"
@@ -93,6 +96,35 @@ multiframe::JournalTimings saveBurstFrames(const std::string& path, CaptureJob& 
             "BURST_SAVE requestId=%llu frames=%zu source=cpu totalMs=%.1f readMs=%.1f",
             static_cast<unsigned long long>(requestId), burst.frames.size(), totalMs, readMs);
         return {true, totalMs, readMs, false, false};
+    }
+    // A CPU-readable ring: the frames are read where they lie, with no copy off the GPU.
+    if (!burst.frames.empty() && burst.frames.front().raw.cpu) {
+        double readMs = 0.0;
+        const auto read = [&](size_t i, std::vector<uint8_t>& pixels) {
+            const auto begin = std::chrono::steady_clock::now();
+            const auto& raw = burst.frames[i].raw;
+            const size_t row = size_t(job.frame.width) * 2u;
+            pixels.resize(row * job.frame.height);
+            for (size_t y = 0; y < job.frame.height; ++y)
+                std::memcpy(pixels.data() + y * row, raw.cpu + y * raw.cpuRowBytes, row);
+            readMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        };
+        // CPU alignment (trial): the reference first, out of journal order, as below.
+        if (cpuFlow) {
+            std::vector<uint8_t> reference;
+            read(burst.referenceIndex, reference);
+            cpuFlow->offerReference(reference);
+        }
+        saveOverlapped(path, job, [&](size_t i, std::vector<uint8_t>& pixels) {
+            read(i, pixels);
+            if (cpuFlow) cpuFlow->offer(i, pixels);
+        });
+        const double totalMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
+            "BURST_SAVE requestId=%llu frames=%zu source=ring_mapped totalMs=%.1f readMs=%.1f",
+            static_cast<unsigned long long>(requestId), burst.frames.size(), totalMs, readMs);
+        return {true, totalMs, readMs, false, false, true};
     }
     rawr::raw_multiframe_output::MultiframeOutputAdapter adapter;
     adapter.setPreferCachedReadback(multiframe::multiframeCopyFixes());
@@ -191,6 +223,40 @@ struct JournalFrames {
     }
     uint64_t rowBytes = 0;  // one row of a frame
 };
+// The per-pixel sum of `frames` journaled frames' rows [y0, y0 + rows), in bands on several threads. `sum` is mapped GPU
+// memory: it is only written, a finished band at a time.
+bool sumJournalFrames(const std::string& path, uint64_t offset, size_t frameBytes, uint32_t width, uint32_t rows,
+                      uint32_t y0, uint32_t frames, uint32_t* sum) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    constexpr uint32_t kBandRows = 16;
+    const unsigned threads = std::clamp(std::thread::hardware_concurrency() / 2u, 1u, 6u);
+    std::atomic<uint32_t> nextRow{0};
+    std::atomic<bool> failed{false};
+    const auto worker = [&] {
+        std::vector<uint16_t> raw(size_t(width) * kBandRows);
+        std::vector<uint32_t> band(raw.size());
+        for (uint32_t row = nextRow.fetch_add(kBandRows); row < rows && !failed; row = nextRow.fetch_add(kBandRows)) {
+            const size_t pixels = size_t(width) * std::min(kBandRows, rows - row), bytes = pixels * sizeof(uint16_t);
+            std::fill(band.begin(), band.end(), 0u);
+            for (uint32_t k = 0; k < frames; ++k) {
+                const uint64_t at = offset + uint64_t(k) * frameBytes + uint64_t(y0 + row) * width * sizeof(uint16_t);
+                if (::pread(fd, raw.data(), bytes, off_t(at)) != ssize_t(bytes)) {
+                    failed = true;
+                    return;
+                }
+                for (size_t i = 0; i < pixels; ++i) band[i] += raw[i];
+            }
+            std::memcpy(sum + size_t(row) * width, band.data(), pixels * sizeof(uint32_t));
+        }
+    };
+    std::vector<std::thread> pool;
+    for (unsigned t = 1; t < threads; ++t) pool.emplace_back(worker);
+    worker();
+    for (auto& t : pool) t.join();
+    ::close(fd);
+    return !failed;
+}
 }  // namespace
 std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& path, const vulkan::VulkanContext& vk,
                                                           std::mutex& mutex, bool lazy) {
@@ -279,6 +345,10 @@ std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& pat
             source->buffer = {};  // whole-frame capacity no longer needed
         };
         burst->readJournalFrame = journalFrameReader(path);
+        burst->sumFrames = [source, path, width, height](uint32_t* sum, uint32_t frames) {
+            return sumJournalFrames(path, source->offset, source->bytes, width,
+                                    source->windowRows ? source->windowRows : height, source->windowY0, frames, sum);
+        };
         burst->loadSummary = [source, uploaded]() -> std::string {
             if (source->loads == 0) return {};
             double fillMs = 0.0, gpuMs = 0.0;
@@ -319,6 +389,8 @@ std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& pat
     });
     auto& b = *work->capture;
     b.recoveryImages = uploaded;
+    // Quad frames must not take the Bayer hot pixel step: two pixels away is another colour there.
+    b.quadMerge = job.tuning.quadMerge != 0;
     // A quad merge builds its Bayer base from the journal's reference, loaded whole or not.
     if (!lazy && (job.tuning.quadMerge || job.tuning.outputScale == 2.0f)) b.readJournalFrame = journalFrameReader(path);
     b.metadata = job.metadata;

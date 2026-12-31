@@ -745,6 +745,8 @@ data class SettingsValues(
     /** Rexturation (Rexture's detail fit, native rx_fit pass; on by default): merged image, so it is in the DNG and the JPEG. */
     val multiframeRextureDetailRestore: Boolean = true,
     val multiframeRextureGrain: MultiframeRextureGrain = MultiframeRextureGrain.Full,
+    /** Rexolution: Rexture's merge refined to 24 MP (JPEG and merged DNG) on 12.5 MP lenses; high-resolution lenses are unaffected. */
+    val multiframeRexolution: Boolean = false,
     val multiframeRextureBracket: Boolean = false,
     // Rexture on a quad Photo CFA lens: merge the quad frames as they are instead of remosaicing each to Bayer first.
     val multiframeQuadMerge: Boolean = false,
@@ -769,13 +771,13 @@ data class SettingsValues(
     val videoDefringeStrength: Float = 1f,
     // Photo capture sharpening (render only: JPEG and Renderer, never the DNG).
     val photoCaptureSharpeningEnabled: Boolean = true,
-    val photoCaptureSharpeningLevel: CaptureSharpeningLevel = CaptureSharpeningLevel.Low,
+    val photoCaptureSharpeningLevel: CaptureSharpeningLevel = CaptureSharpeningLevel.Medium,
     // Experimental: capture sharpening runs the fine-detail stage (noise-gated fine-band boost) instead of
     // Richardson-Lucy, at the strength of the level above (Low 0.5, Medium 0.75, Sharp 1.0, Sharpest 1.3).
     val photoCaptureSharpeningFineDetail: Boolean = false,
     // Photo-pipeline denoise, single source of truth (see DenoiseConfig).
     // Off by default; Wavelet is profiled (sensor noise model).
-    val photoDenoise: DenoiseConfig = DenoiseConfig.Off(),
+    val photoDenoise: DenoiseConfig = DenoiseConfig.Wavelet(),
     // Video denoise has its own wavelet primitives.
     val videoDenoiseEnabled: Boolean = false,
     val videoDenoiseStrength: Float = 1f,

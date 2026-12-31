@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -200,20 +199,14 @@ internal fun ObsidianZoomPill(
         modifier = modifier
             .widthIn(max = 368.dp)
             .fillMaxWidth()
-            .background(Color(0xFF0E1015), CircleShape)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
-                ),
-                shape = CircleShape
-            )
+            .background(PrismSurface.Well, PrismRadius.Full)
+            .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
             .testTag(CaptureTestTags.LENS_RAIL),
         glassStyle = null,
-        height = 36.dp,
-        fontSize = 11.sp,
-        activeTextColor = Color(0xFFF5F5F7),
-        inactiveTextColor = Color.White.copy(alpha = 0.72f),
+        height = PrismSize.ControlMd,
+        fontSize = 12.sp,
+        activeTextColor = PrismSurface.InkPrimary,
+        inactiveTextColor = PrismSurface.InkSecondary,
         role = Role.Button,
         pulseOnTap = true,
         showDotDividers = true,
@@ -319,7 +312,7 @@ internal fun ObsidianDeck(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(start = PrismSpace.Sm, end = PrismSpace.Sm, top = PrismSpace.Xs, bottom = PrismSpace.Xxs)
                 .then(
                     if (panel) Modifier.pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -330,7 +323,7 @@ internal fun ObsidianDeck(
                     } else Modifier
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
         ) {
             val activeLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
                 ?: state.capabilities.lenses.firstOrNull()
@@ -384,9 +377,7 @@ internal fun ObsidianDeck(
                         ) + fadeOut(tween(110, easing = smoothOut))) using
                         SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.86f, stiffness = 440f) }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(spring(0.86f, 440f), Alignment.BottomCenter),
+                modifier = Modifier.fillMaxWidth(),
                 label = "leicaDeckMode"
             ) { mode ->
                 when (mode) {
@@ -397,25 +388,37 @@ internal fun ObsidianDeck(
                             onMfScrubbingChanged = onMfScrubbingChanged,
                             proLookButton = {
                                 val dotColor = remember(activeLookName) { lookAccentColor(activeLookName) }
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(if (looks) accent.copy(alpha = 0.18f) else Color.Transparent, CircleShape)
-                                        .holdDetail("3D Film Stock", "Open the pop-up 3D LUT drum to preview and apply film stocks or custom LUTs.")
+                                        .height(PrismSize.ControlSm)
+                                        .clip(PrismRadius.Full)
+                                        .background(if (looks) accent.copy(alpha = 0.18f) else PrismSurface.Plate, PrismRadius.Full)
+                                        .border(
+                                            width = PrismBorder.Width,
+                                            brush = if (looks) PrismBorder.active(accent) else PrismBorder.Subtle,
+                                            shape = PrismRadius.Full
+                                        )
+                                        .holdDetail("Film Looks", "Open the film-stock drum to preview and apply looks or custom LUTs.")
                                         .testTag("obsidian_looks")
                                         .semantics { contentDescription = "Looks and LUTs" }
                                         .clickable(role = Role.Button) {
                                             haptics.selection()
                                             setLooks(!looks)
-                                        },
-                                    contentAlignment = Alignment.Center
+                                        }
+                                        .padding(horizontal = PrismSpace.Xs),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
                                 ) {
                                     Box(
                                         Modifier
-                                            .size(11.dp)
-                                            .background(dotColor, CircleShape)
-                                            .border(1.dp, if (looks) accent else Color.White.copy(alpha = 0.45f), CircleShape)
+                                            .size(PrismSpace.Xs)
+                                            .background(dotColor, PrismRadius.Full)
+                                    )
+                                    Text(
+                                        text = "LUT",
+                                        color = if (looks) accent else PrismSurface.InkPrimary,
+                                        style = PrismType.Micro,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -445,28 +448,25 @@ internal fun ObsidianDeck(
                     DeckMode.Night -> {
                         val braced = state.night?.braced == true
                         val canEv = roomForExposure && ExposureParameter.Ev in state.exposureOwners()
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)) {
                             Row(
-                                Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp),
+                                Modifier.fillMaxWidth().height(PrismSize.ChipSm).padding(horizontal = PrismSpace.Xxs),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
                                 ) {
                                     Box(
                                         Modifier
-                                            .size(6.dp)
-                                            .background(if (braced) accent else Color.White.copy(alpha = 0.72f), CircleShape)
+                                            .size(PrismSpace.Xs)
+                                            .background(if (braced) accent else PrismSurface.InkSecondary, PrismRadius.Full)
                                     )
                                     Text(
                                         text = if (braced) "BRACED" else "HANDHELD",
-                                        color = if (braced) accent else Color(0xFFF5F5F7),
-                                        fontFamily = CaptureMono,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.2.sp
+                                        color = if (braced) accent else PrismSurface.InkPrimary,
+                                        style = PrismType.Micro
                                     )
                                 }
                                 inlineLookChip()
@@ -493,26 +493,24 @@ internal fun ObsidianDeck(
                             state.requestedCandidateIdFor(ExposureParameter.Ev) != zeroEvId
                         val zoomNonUnit = abs(totalZoom - 1.0f) > 0.04f
 
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)) {
                             // Row 1: Parameter selector chip + live mono readout + AUTO/1× reset + Inline LUT chip.
                             Row(
-                                Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp),
+                                Modifier.fillMaxWidth().height(PrismSize.ChipSm).padding(horizontal = PrismSpace.Xxs),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
                                 ) {
                                     PhotoDialChip(effectiveDial, onCyclePhotoDialMode)
                                     if (effectiveDial == PhotoDialMode.Ev) {
                                         Text(
                                             text = evLive,
                                             modifier = Modifier.testTag("photo_ev_value"),
-                                            color = Color(0xFFF5F5F7),
-                                            fontFamily = CaptureMono,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            color = PrismSurface.InkPrimary,
+                                            style = PrismType.Label,
                                             maxLines = 1
                                         )
                                         if (evNonZero) {
@@ -524,10 +522,8 @@ internal fun ObsidianDeck(
                                     } else if (effectiveDial == PhotoDialMode.Zoom) {
                                         Text(
                                             text = zoomReadout,
-                                            color = Color(0xFFF5F5F7),
-                                            fontFamily = CaptureMono,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            color = PrismSurface.InkPrimary,
+                                            style = PrismType.Label,
                                             maxLines = 1
                                         )
                                         if (zoomNonUnit) {
@@ -679,19 +675,19 @@ internal fun ObsidianDeck(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .padding(horizontal = 16.dp),
+                    .height(PrismSize.ShutterRow)
+                    .padding(horizontal = PrismSpace.Md),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(PrismSpace.Xxl)
                         .onGloballyPositioned { onThumbnailBounds(it.boundsInWindow()) }
                         .holdDetail("Gallery & Look Lab", "Tap to open the latest photo. Long-press briefly to jump to Rextone Look Studio."),
                     contentAlignment = Alignment.Center
                 ) {
-                    Thumbnail(state, uri, gallery, Modifier.size(44.dp), onLongClick = renderer)
+                    Thumbnail(state, uri, gallery, Modifier.size(PrismSpace.Xxl), onLongClick = renderer)
                 }
                 val shutterDispatch: CaptureDispatch = if (stackMode && onTriggerStack != null) {
                     { action ->
@@ -705,17 +701,11 @@ internal fun ObsidianDeck(
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(PrismSpace.Xxl)
                         .liquidPressScale({ toolsPress.value })
-                        .background(Color(0xFF0E1015), CircleShape)
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
-                            ),
-                            shape = CircleShape
-                        )
-                        .clip(CircleShape)
+                        .background(PrismSurface.Plate, PrismRadius.Full)
+                        .border(width = PrismBorder.Width, brush = PrismBorder.Plate, shape = PrismRadius.Full)
+                        .clip(PrismRadius.Full)
                         .holdDetail(
                             "All Camera Tools",
                             "Open the Control Center for quick tools, exposure, image, memory and appearance."
@@ -730,14 +720,14 @@ internal fun ObsidianDeck(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.size(20.dp)) {
-                        val r = 1.8.dp.toPx()
+                    Canvas(Modifier.size(PrismSize.IconMd)) {
+                        val r = 2.dp.toPx()
                         val cy = size.height * 0.5f
                         val cx = size.width * 0.5f
                         val step = 6.dp.toPx()
-                        drawCircle(Color(0xFFF5F5F7), r, Offset(cx - step, cy))
-                        drawCircle(Color(0xFFF5F5F7), r, Offset(cx, cy))
-                        drawCircle(Color(0xFFF5F5F7), r, Offset(cx + step, cy))
+                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx - step, cy))
+                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx, cy))
+                        drawCircle(PrismSurface.InkPrimary, r, Offset(cx + step, cy))
                     }
                 }
             }
@@ -777,7 +767,7 @@ private fun LeicaModeRail(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(PrismSize.ControlSm)
             .testTag(CaptureTestTags.MODE_SELECTOR)
             .pointerInput(count) {
                 awaitEachGesture {
@@ -824,7 +814,7 @@ private fun LeicaModeRail(
             .selectableGroup()
     ) {
         val cellW = maxWidth / tabs.size
-        val barW = 28.dp
+        val barW = PrismSpace.Lg
         val density = LocalDensity.current.density
         val startOffsetPx = ((cellW - barW).value * 0.5f + cellW.value * indicatorPos) * density
 
@@ -847,11 +837,8 @@ private fun LeicaModeRail(
                 ) {
                     Text(
                         text = label,
-                        color = if (isLit) Color(0xFFF5F5F7) else Color.White.copy(alpha = 0.44f),
-                        fontFamily = CaptureMono,
-                        fontSize = 9.sp,
-                        fontWeight = if (isLit) FontWeight.Bold else FontWeight.Medium,
-                        letterSpacing = 1.0.sp,
+                        color = if (isLit) PrismSurface.InkPrimary else PrismSurface.InkMuted,
+                        style = PrismType.Micro.copy(letterSpacing = 1.2.sp),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -879,51 +866,46 @@ private fun InlineLutChip(
     val accent = CaptureColors.Accent
     val dotColor = remember(label) { lookAccentColor(label) }
     val shortLabel = remember(label) {
-        label.removePrefix("AgX ").removePrefix("PRISM ").uppercase().take(12)
+        label.removePrefix("AgX ").removePrefix("PRISM ").uppercase()
     }
     Row(
         modifier = Modifier
-            .height(26.dp)
-            .background(Color(0xFF0E1015), CircleShape)
+            .height(PrismSize.ChipSm)
+            .widthIn(max = 208.dp)
+            .background(PrismSurface.Well, PrismRadius.Full)
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    if (active) listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.36f))
-                    else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = CircleShape
+                width = PrismBorder.Width,
+                brush = if (active) PrismBorder.active(accent) else PrismBorder.Subtle,
+                shape = PrismRadius.Full
             )
-            .clip(CircleShape)
-            .holdDetail("3D Film Stock", "Open the pop-up 3D LUT drum to preview and apply film stocks or custom LUTs.")
+            .clip(PrismRadius.Full)
+            .holdDetail("Film Looks", "Open the film-stock drum to preview and apply looks or custom LUTs.")
             .testTag("obsidian_looks")
             .semantics { contentDescription = "Looks and LUTs" }
             .clickable(role = Role.Button) {
                 haptics.selection()
                 onClick()
             }
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = PrismSpace.Xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
     ) {
         Box(
             Modifier
-                .size(7.dp)
-                .background(dotColor, CircleShape)
+                .size(PrismSpace.Xs)
+                .background(dotColor, PrismRadius.Full)
         )
         Text(
             text = shortLabel,
-            color = Color(0xFFF5F5F7),
-            fontFamily = CaptureMono,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
+            color = PrismSurface.InkPrimary,
+            style = PrismType.Micro,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = if (active) "▴" else "▾",
-            color = if (active) accent else Color.White.copy(alpha = 0.60f),
-            fontSize = 9.sp
+            color = if (active) accent else PrismSurface.InkMuted,
+            style = PrismType.Micro
         )
     }
 }
@@ -934,24 +916,21 @@ private fun ResetChip(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .testTag("photo_dial_reset")
-            .height(20.dp)
-            .background(Color(0xFF0E1015), CircleShape)
-            .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-            .clip(CircleShape)
+            .height(PrismSize.ChipSm)
+            .background(PrismSurface.Well, PrismRadius.Full)
+            .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+            .clip(PrismRadius.Full)
             .clickable(role = Role.Button) {
                 haptics.selection()
                 onClick()
             }
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = PrismSpace.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.72f),
-            fontFamily = CaptureMono,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
+            color = PrismSurface.InkSecondary,
+            style = PrismType.Micro,
             maxLines = 1
         )
     }
@@ -967,33 +946,27 @@ private fun PhotoDialChip(mode: PhotoDialMode, onClick: () -> Unit) {
     }
     Box(
         modifier = Modifier
-            .height(24.dp)
-            .background(Color(0xFF0E1015), CircleShape)
+            .height(PrismSize.ChipSm)
+            .background(PrismSurface.Well, PrismRadius.Full)
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    if (mode == PhotoDialMode.Off) listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
-                    else listOf(LocalPalette.current.accent.copy(alpha = 0.65f), LocalPalette.current.accent.copy(alpha = 0.25f))
-                ),
-                shape = CircleShape
+                width = PrismBorder.Width,
+                brush = if (mode == PhotoDialMode.Off) PrismBorder.Subtle else PrismBorder.active(LocalPalette.current.accent),
+                shape = PrismRadius.Full
             )
-            .clip(CircleShape)
+            .clip(PrismRadius.Full)
             .holdDetail("Photo Dial", "Tap to switch the micrometer dial between EV Bias, Precision Zoom, or Hidden.")
             .testTag("photo_dial_mode")
             .clickable(role = Role.Button) {
                 haptics.selection()
                 onClick()
             }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = PrismSpace.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (mode == PhotoDialMode.Off) Color.White.copy(alpha = 0.72f) else LocalPalette.current.accent,
-            fontSize = 9.sp,
-            fontFamily = CaptureMono,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
+            color = if (mode == PhotoDialMode.Off) PrismSurface.InkSecondary else LocalPalette.current.accent,
+            style = PrismType.Micro,
             maxLines = 1,
             softWrap = false
         )

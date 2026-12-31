@@ -65,6 +65,7 @@ struct MultiframeStageTimings {
     double robustnessMs = 0.0;
     double accumMs = 0.0;
     double finalizeMs = 0.0;
+    double superResMs = 0.0;  // Rexolution, wall time. 0 = did not run
     double projectMs = 0.0;
     double rgbPrepMs = 0.0;
     // Press-time base selection (Rexture): scoring time and how many frames were scored. 0 = not run.
@@ -78,9 +79,11 @@ struct MultiframeStageTimings {
     // CPU alignment (trial): -1 = not used for this shot, else the companions aligned on the CPU and on the GPU.
     int cpuAlignedFrames = -1, gpuAlignedFrames = 0;
     std::string initNote = "cold";
+    // Hot pixel detection (wall time; the repair is part of the prepare stages). 0 = removal did not run.
+    double hotPixelMs = 0.0;
     [[nodiscard]] double alignmentTotalMs() const noexcept { return refPrepareMs + companionPrepareMs + alignMs; }
     [[nodiscard]] double mergeTotalMs() const noexcept {
-        return noiseMs + refStatsMs + kernelMs + robustnessMs + accumMs + finalizeMs;
+        return noiseMs + hotPixelMs + refStatsMs + kernelMs + robustnessMs + accumMs + finalizeMs + superResMs;
     }
     [[nodiscard]] double multiframeTotalMs() const noexcept {
         return initMs + sharpnessMs + alignmentTotalMs() + mergeTotalMs();
@@ -103,7 +106,7 @@ std::string buildParametersBlock(const MultiframeTuningView& tuning, const Multi
                                  std::uint32_t frameCount, std::uint32_t outWidth, std::uint32_t outHeight);
 
 // Base Frame Selection section: the base frame and the mean sharpness
-// relative to it (per-frame raw scores stay in RZSL). Empty scores (Middle
+// relative to it (per-frame raw scores stay in the burst dump). Empty scores (Middle
 // mode) print the middle reference. pressSelected: the base was chosen at the
 // shutter press (Rexture), so the per-burst sharpness list does not apply. pressWindowBase: a full-size burst
 // whose base is the sharpest of its first frames (FullSizeBaseFrame.h); `scores` are then that burst's Bayer

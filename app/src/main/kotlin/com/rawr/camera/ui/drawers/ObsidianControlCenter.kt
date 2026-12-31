@@ -55,21 +55,15 @@ internal fun ObsidianControlCenter(
         warmed = true
     }
     val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(PrismRadius.Xl)
     Column(
-        Modifier.padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = 540.dp).fillMaxWidth()
+        Modifier.padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs).widthIn(max = 540.dp).fillMaxWidth()
             .height(maxSheetHeight)
             .testTag("obsidian_control_center")
-            .background(Color(0xF50B0D12), shape)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = shape
-            )
-            .clip(shape).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(PrismSurface.Sheet, shape)
+            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = shape)
+            .clip(shape).padding(PrismSpace.Md),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Sm)
     ) {
         Row(
             Modifier.fillMaxWidth().verticalSwipe(down = false, onSwipe = c.onClose),
@@ -86,10 +80,24 @@ internal fun ObsidianControlCenter(
                     }
                 }
             }
-            Icon(Icons.Rounded.Close, "Close controls", tint = Color.White, modifier = Modifier
-                .size(36.dp).clip(CircleShape).testTag(CaptureTestTags.panelItem("close_drawer"))
-                .holdDetail("Close", "Return to the camera without changing your settings.")
-                .clickable(onClick = c.onClose).padding(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(PrismSize.ControlSm)
+                    .background(PrismSurface.Plate, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
+                    .testTag(CaptureTestTags.panelItem("close_drawer"))
+                    .holdDetail("Close", "Return to the camera without changing your settings.")
+                    .clickable(onClick = c.onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    "Close controls",
+                    tint = PrismSurface.InkPrimary,
+                    modifier = Modifier.size(PrismSize.IconSm)
+                )
+            }
         }
         // Capped fixed-height sheet: every tab scrolls vertically inside this viewport without resizing
         // the glass surface or invalidating its optical shader cache during tab switches.
@@ -105,7 +113,7 @@ internal fun ObsidianControlCenter(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    val fadePx = 34.dp.toPx()
+                    val fadePx = PrismSpace.Xl.toPx()
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(Color.Black, Color.Transparent),
@@ -120,11 +128,11 @@ internal fun ObsidianControlCenter(
                 Modifier.fillMaxSize().then(
                     if (reveal.value < 0.999f) Modifier.graphicsLayer {
                         alpha = reveal.value
-                        translationY = (1f - alpha) * 6.dp.toPx()
+                        translationY = (1f - alpha) * PrismSpace.Xs.toPx()
                     } else Modifier
                 ).verticalScroll(rememberScrollState()).testTag("center_" + tabs[index].id)
-                    .padding(top = 2.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(top = PrismSpace.Xxs, bottom = PrismSpace.Lg),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
             ) {
                 when (val tab = tabs[index]) {
                     DrawerPage.Tools -> QuickHub(c, multiframe, film, aspect, diagnostics)
@@ -161,10 +169,10 @@ internal fun ObsidianControlCenter(
             }
         }
         Box(
-            Modifier.fillMaxWidth().padding(top = 6.dp).verticalSwipe(down = false, onSwipe = c.onClose),
+            Modifier.fillMaxWidth().padding(top = PrismSpace.Xs).verticalSwipe(down = false, onSwipe = c.onClose),
             contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.dp)))
+            Box(Modifier.size(width = PrismSpace.Xl, height = PrismSpace.Xxs).background(PrismBorder.GrabHandle, PrismRadius.Full))
         }
     }
 }
@@ -245,8 +253,8 @@ private fun Appearance(c: DrawerContext, undo: ControlArrangement?, rememberUndo
         }))
     }
     if (stops.isNotEmpty()) {
-        Box(Modifier.fillMaxWidth().height(7.dp).background(prismTrackBrush(), CircleShape))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().height(PrismSpace.Xs).background(prismTrackBrush(), PrismRadius.Full))
+        Row(horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)) {
             stops.forEachIndexed { i, stop ->
                 QuickTile("stop_$i", "${i + 1} · ${stop.label}", Modifier.weight(1f), active = i == index,
                     hintDetail = "Choose a swatch below to change this color.") { selectedStop = i }

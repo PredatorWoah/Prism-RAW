@@ -28,6 +28,7 @@
     </queries>
 
     <application
+        android:largeHeap="true"
         android:fullBackupContent="@xml/capture_backup_rules"
         android:dataExtractionRules="@xml/capture_data_extraction_rules"
         android:theme="@style/Theme.CaptureBaseline"
@@ -64,10 +65,6 @@
             android:name=".storage.StillProcessingService"
             android:exported="false"
             android:foregroundServiceType="camera|dataSync|mediaProcessing" />
-        <service
-            android:name=".storage.ZslBundleExportService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <activity android:name=".settings.SettingsActivity" android:exported="false" android:label="@string/settings_title" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"

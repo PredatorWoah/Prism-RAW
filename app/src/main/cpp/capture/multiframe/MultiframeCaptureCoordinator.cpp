@@ -1,6 +1,7 @@
 #include "capture/multiframe/MultiframeCaptureCoordinator.h"
 
 #include <android/log.h>
+#include <sys/system_properties.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include "diagnostics/logging/RuntimeTraceRecorder.h"
 #include "imaging/FrameLimits.h"
 #include "vulkan/VulkanContext.h"
+#include "zsl_ring_store.h"
 namespace rawrcam::capture::multiframe {
 namespace {
 constexpr const char* kTag = "RawrCamNative";
@@ -118,8 +120,7 @@ void MultiframeCaptureCoordinator::shutdown() noexcept {
 void MultiframeCaptureCoordinator::setExperimentalMultiframeEnabled(bool enabled) noexcept {
     if (experimentalMultiframeEnabled_ == enabled) return;
     experimentalMultiframeEnabled_ = enabled;
-    // Live multiframe owns an uncompressed RAW16 GPU ring. RZSL persistence is a
-    // separate opt-in compressed path and does not keep the RAW ring alive.
+    // Live multiframe owns an uncompressed RAW16 GPU ring.
     resetZsl();
     if (experimentalMultiframeEnabled_) initializeZslIfNeeded();
 }
@@ -138,14 +139,21 @@ void MultiframeCaptureCoordinator::initializeZslIfNeeded() noexcept {
             // The ladder capture pins its frames next to a full normal burst.
             const std::size_t ringFrames = multiframeRingFrames(config_.rawWidth, config_.rawHeight) +
                                            (rextureBracketEnabled_ ? kLadderRingSlots : 0u);
+            // `adb shell setprop debug.rawr.cpu_ring 0` keeps the frames GPU-only, for comparison.
+            char cpuRing[PROP_VALUE_MAX] = {};
+            rawr::zsl_ring::StoreShader store;
+            if (__system_property_get("debug.rawr.cpu_ring", cpuRing) <= 0 || cpuRing[0] != '0')
+                store = {reinterpret_cast<const std::uint32_t*>(zsl_ring_store_spv), zsl_ring_store_spv_size};
             multiframeFrameRing_ = std::make_unique<rawrcam::capture::multiframe::MultiframeFrameRing>(
                 vulkanContext_.physicalDevice(), vulkanContext_.device(), config_.rawWidth, config_.rawHeight,
-                ringFrames);
+                ringFrames, store);
             {
                 std::lock_guard<std::mutex> lock(ringHandleMutex_);
                 ringHandle_ = multiframeFrameRing_->ringHandle();
             }
             ringCapacity_ = ringFrames;
+            LOGI("MULTIFRAME_RING frames=%zu cpuReadable=%d", ringFrames,
+                 multiframeFrameRing_->cpuReadable() ? 1 : 0);
             rawrcam::diagnostics::RuntimeTraceRecorder::instance().record(
                 rawrcam::diagnostics::RuntimeTraceStage::ZslRingReady, 0, 0, -1, 0, 0,
                 static_cast<uint32_t>(ringFrames), static_cast<int64_t>(multiframeFrameRing_->usedBytes()));
@@ -280,7 +288,7 @@ std::string MultiframeCaptureCoordinator::pollMultiframeJpegCompletion() { retur
 
 uint64_t MultiframeCaptureCoordinator::startPreparedMultiframeCapture(
     rawrcam::encoding::dng::DngCaptureContext baseDng, rawrcam::encoding::dng::DngCaptureContext mergedDng,
-    rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+    rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
     rawrcam::capture::multiframe::MultiframeTuning tuning,
     rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode, const tonemap::TonemapParams& tone,
     bool filmEnabled, const spektrafilm_native::FilmLook& filmLook) noexcept {
@@ -313,7 +321,7 @@ uint64_t MultiframeCaptureCoordinator::startPreparedMultiframeCapture(
         auto capture = std::move(pendingMultiframeCapture_);
         const uint64_t requestId =
             mfsrService_->start(std::move(capture), std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg),
-                                dumpRzslRequested, frozenTonemap, tuning, baseFrameMode, captureFilmEnabled, captureFilm);
+                                std::move(crawDump), frozenTonemap, tuning, baseFrameMode, captureFilmEnabled, captureFilm);
         if (requestId == 0u) {
             // The service owned and closed the outputs on rejection; nothing pending remains.
             return 0u;

@@ -28,7 +28,9 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
         ) {
             SettingsSwitchRow(
                 title = "2× Super Resolution",
-                checked = tuning.superResolution2x
+                checked = tuning.superResolution2x,
+                supportingText = "Enabling 2x turns off Rexolution.",
+                testTag = SettingsTestTags.row("Multiframe", "prism_sr_2x")
             ) { dispatch.invoke(SetSuperResolution2x(it)) }
         }
         SettingsGroup {
@@ -90,6 +92,15 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                     },
                     testTag = SettingsTestTags.row("Multiframe", "rexturation_grain")
                 ) { dispatch.invoke(SetMultiframeRextureGrain(it)) }
+                SettingDivider()
+                SettingsSwitchRow(
+                    title = "Rexolution",
+                    checked = state.values.multiframeRexolution,
+                    supportingText = "Combines 12.5 MP frames into a 24 MP JPEG or merged DNG. Turns off 2x Super Resolution. " +
+                        "Not used on high-resolution lenses or with Quad Merge.",
+                    enabled = enabled,
+                    testTag = SettingsTestTags.row("Multiframe", "rexolution")
+                ) { dispatch.invoke(SetMultiframeRexolution(it)) }
                 SettingDivider()
                 SettingsSwitchRow(
                     title = "Bracket",

@@ -321,9 +321,13 @@ internal fun lookSample(camera: GlassCamera?, key: String): State<ImageBitmap?> 
     }
     val result = remember(key) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(camera, key) {
-        delay(120)
-        snapshotFlow { camera?.frameVersion ?: 0 }.first { it > 0 }
-        result.value = camera?.snapshotThumbnail()
+        if (camera == null) return@LaunchedEffect
+        // Let the GPU LUT rebake and pipeline switch complete before snapshotting so the previous look never bleeds in.
+        delay(450)
+        val baseline = camera.frameVersion
+        val fresh = snapshotFlow { camera.frameVersion to camera.thumbnail }
+            .first { (v, bmp) -> v > baseline && bmp != null }
+        result.value = camera.snapshotThumbnail() ?: fresh.second
     }
     return result
 }

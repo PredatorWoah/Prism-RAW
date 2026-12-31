@@ -42,7 +42,7 @@ std::string jString(JNIEnv* env, jstring value) {
 }
 bool multiframeChromaDenoise(JNIEnv* env, jfloatArray values) {
     const jsize count = values ? env->GetArrayLength(values) : 0;
-    if (count != 23 && count != 25 && count != 26 && count != 28 && count != 29 && count != 30 && count != 31) return false;
+    if (count != 23 && count != 25 && count != 26 && count != 28 && count != 29 && count != 30 && count != 31 && count != 32) return false;
     jfloat flag = 0.0f;
     env->GetFloatArrayRegion(values, 22, 1, &flag);
     return flag > 0.5f;
@@ -56,7 +56,7 @@ rawrcam::capture::multiframe::MultiframeTuning multiframeTuning(JNIEnv* env, jfl
     // algorithm, HDR+ strength, (optionally) HDR+ tile size and (optionally)
     // the bracket EV (headroom limit), long-frame count and (optionally) the
     // long-frame EV, then (optionally) the Rexture detail-restoration flag (index 29) and the CPU-alignment mode (index 30).
-    if (count != 22 && count != 23 && count != 25 && count != 26 && count != 28 && count != 29 && count != 30 && count != 31) return out;
+    if (count != 22 && count != 23 && count != 25 && count != 26 && count != 28 && count != 29 && count != 30 && count != 31 && count != 32) return out;
     std::array<jfloat, 22> v{};
     env->GetFloatArrayRegion(values, 0, 22, v.data());
     out.outputScale = v[0];
@@ -124,6 +124,12 @@ rawrcam::capture::multiframe::MultiframeTuning multiframeTuning(JNIEnv* env, jfl
         env->GetFloatArrayRegion(values, 30, 1, &mode);
         if (!(mode == 0.0f || mode == 1.0f || mode == 2.0f)) return {};
         out.cpuAlignMode = static_cast<std::uint32_t>(mode);
+    }
+    if (count >= 32) {
+        jfloat superRes = 0.0f;
+        env->GetFloatArrayRegion(values, 31, 1, &superRes);
+        if (!(superRes == 0.0f || superRes == 1.0f)) return {};
+        out.superRes = static_cast<std::uint32_t>(superRes);
     }
     return out;
 }
@@ -864,12 +870,16 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     jstring rendererDisplayName, jint demosaicAlgorithm, jboolean dualAutoContrast, jfloat dualContrastPercent,
     jint fccSteps, jboolean lensShadingCorrectionEnabled, jboolean highlightReconstructionEnabled, jint rotation,
     jlong wallClockMillis, jint utcOffsetMinutes, jstring make, jstring model, jstring baseDngDisplayName,
-    jstring mergedDngDisplayName, jstring jpegDisplayName, jboolean dumpRzslRequested, jfloatArray tuningValues,
+    jstring mergedDngDisplayName, jstring jpegDisplayName, jint crawDumpFd,
+    jstring crawDumpDisplayName, jfloatArray tuningValues,
     jint baseFrameMode, jboolean distortionCorrectionEnabled, jstring filmDescription, jboolean defringeEnabled,
     jfloat defringeStrength, jfloat defringeEdgeThreshold, jfloat defringeLumaFloor, jintArray denoiseModes,
     jfloatArray denoiseStrengths, jstring captureRecipe, jfloatArray captureTone, jfloatArray captureFilmValues,
     jintArray captureFilmEnums, jboolean captureFilmEnabled, jboolean ultraHdrEnabled, jint ultraHdrGainmapQuality,
     jint dngCompression, jobject gps, jfloatArray level, jlong pressedAtNs) {
+    // Owned from here: a descriptor closes on every path that does not hand it on.
+    rawrcam::encoding::craw::CrawDumpDestination crawDump{rawrcam::encoding::OutputFd(crawDumpFd), {}};
+    crawDump.displayName = jString(env, crawDumpDisplayName);
     const std::string deviceMake = jString(env, make);
     const std::string deviceModel = jString(env, model);
     const DenoiseIntent denoise = parseDenoiseSpec(env, denoiseModes, denoiseStrengths);
@@ -907,7 +917,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     auto baseMode = rawrcam::capture::multiframe::MultiframeBaseFrameMode::Sharpest;
     if (baseFrameMode == 0) baseMode = rawrcam::capture::multiframe::MultiframeBaseFrameMode::Middle;
     return static_cast<jlong>(rawrcam::session::startPreparedMultiframeCapture(
-        handle(h), std::move(base), std::move(merged), std::move(jpeg), dumpRzslRequested == JNI_TRUE,
+        handle(h), std::move(base), std::move(merged), std::move(jpeg), std::move(crawDump),
         multiframeTuning(env, tuningValues), baseMode));
 }
 extern "C" JNIEXPORT jstring JNICALL

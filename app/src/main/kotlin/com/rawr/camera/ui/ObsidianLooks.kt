@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -66,6 +68,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,11 +78,12 @@ import com.rawr.camera.model.RenderProfileQuickOption
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.RenderProfileSelection
 import com.rawr.camera.settings.SettingsActivity
+import com.rawr.camera.settings.model.LookSettings
 import com.rawr.camera.settings.model.LookTonemap
 import com.rawr.camera.settings.model.SettingsSection
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.Add
-import com.rawr.camera.ui.icons.rounded.Close
+import com.rawr.camera.ui.icons.rounded.Tune
 import kotlin.math.roundToInt
 
 @Composable
@@ -102,6 +106,10 @@ internal fun ObsidianLooks(
     val current = lut?.let { RenderProfileSelection.Imported(it) }
         ?: p.activeLookId?.let { RenderProfileSelection.SavedLook(it) } ?: p.selectedId
     val sample = lookSample(source, current.key)
+    val previewCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    LaunchedEffect(current.key, sample.value) {
+        sample.value?.let { previewCache[current.key] = it }
+    }
     val filtered = options.filter {
         when (category) {
             0 -> it.id.key in favorites
@@ -139,61 +147,53 @@ internal fun ObsidianLooks(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xDC0C0E13), continuousShape(20.dp))
-            .border(
-                width = 1.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
-                ),
-                shape = continuousShape(20.dp)
-            )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .background(PrismSurface.Sheet, continuousShape(PrismRadius.Xl))
+            .border(width = PrismBorder.Width, brush = PrismBorder.Sheet, shape = continuousShape(PrismRadius.Xl))
+            .padding(PrismSpace.Sm),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
     ) {
+        // Single crisp 32.dp header row: Category pill + Favorite + Library + Import + Done.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
         ) {
-            Text(
-                text = "3D FILM STOCK",
-                fontFamily = CaptureMono,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.68f),
-                fontSize = 9.sp,
-                letterSpacing = 1.2.sp,
-                maxLines = 1,
-                modifier = Modifier.weight(1f)
+            LiquidSegmentedPill(
+                items = listOf(
+                    LiquidSegmentItem(
+                        tr("Favs"),
+                        "looks_tab_0",
+                        hintTitle = "Favorite Looks",
+                        hintDetail = "Filter to looks you marked with the heart icon."
+                    ) { category = 0 },
+                    LiquidSegmentItem(
+                        tr("All"),
+                        "looks_tab_1",
+                        hintTitle = "All Looks",
+                        hintDetail = "Browse all built-in looks, saved presets, and imported LUTs."
+                    ) { category = 1 },
+                    LiquidSegmentItem(
+                        tr("LUTs"),
+                        "looks_tab_2",
+                        hintTitle = "Imported LUTs",
+                        hintDetail = "Filter specifically to .cube 3D LUT files you imported."
+                    ) { category = 2 }
+                ),
+                selectedIndex = category,
+                modifier = Modifier.weight(1f),
+                height = PrismSize.ControlSm,
+                fontSize = 11.sp,
+                activeTextColor = PrismSurface.InkPrimary,
+                inactiveTextColor = PrismSurface.InkSecondary,
+                role = Role.Tab
             )
             Box(
                 modifier = Modifier
-                    .height(26.dp)
-                    .background(Color(0xFF14171F), CircleShape)
-                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .clip(CircleShape)
-                    .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
-                    .testTag("looks_library")
-                    .clickable(role = Role.Button) {
-                        haptics.selection()
-                        context.startActivity(
-                            SettingsActivity.openIntent(
-                                context,
-                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
-                            )
-                        )
-                    }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(tr("Library"), color = Color.White.copy(alpha = 0.86f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            }
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
+                    .size(PrismSize.ControlSm)
                     .liquidPressScale({ starPress.value })
-                    .background(Color(0xFF14171F), CircleShape)
-                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .clip(CircleShape)
+                    .background(PrismSurface.Plate, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
                     .holdDetail("Favorite Look", "Pin or unpin the active look into your Favorites tab.")
                     .testTag("looks_star")
                     .semantics { contentDescription = if (liked) "Remove favorite" else "Add favorite" }
@@ -209,7 +209,7 @@ internal fun ObsidianLooks(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(Modifier.size(13.dp)) {
+                Canvas(Modifier.size(PrismSize.IconSm)) {
                     val w = size.width
                     val h = size.height
                     val heart = Path().apply {
@@ -225,21 +225,49 @@ internal fun ObsidianLooks(
                     } else {
                         drawPath(
                             heart,
-                            Color.White.copy(alpha = 0.88f),
+                            PrismSurface.InkPrimary,
                             style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
                     }
                 }
             }
-            Row(
+            Box(
                 modifier = Modifier
-                    .height(26.dp)
+                    .size(PrismSize.ControlSm)
+                    .background(PrismSurface.Plate, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
+                    .holdDetail("LUT Library", "Manage saved looks, film presets, and custom LUT pipelines.")
+                    .testTag("looks_library")
+                    .semantics { contentDescription = "Manage LUT library" }
+                    .clickable(role = Role.Button) {
+                        haptics.selection()
+                        context.startActivity(
+                            SettingsActivity.openIntent(
+                                context,
+                                if (look == null) SettingsSection.ImageTone else SettingsSection.Looks
+                            )
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = PrismSurface.InkPrimary,
+                    modifier = Modifier.size(PrismSize.IconSm)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(PrismSize.ControlSm)
                     .liquidPressScale({ importPress.value })
-                    .background(Color(0xFF14171F), CircleShape)
-                    .border(0.85.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .clip(CircleShape)
-                    .holdDetail("Import LUT", "Load a custom .cube 3D LUT file into your My LUTs library.")
+                    .background(PrismSurface.Plate, PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
+                    .holdDetail("Import LUT", "Load a custom .cube 3D LUT file into your LUT library.")
                     .testTag("looks_import")
+                    .semantics { contentDescription = "Import LUT" }
                     .clickable(
                         interactionSource = importInteraction,
                         indication = null,
@@ -251,35 +279,23 @@ internal fun ObsidianLooks(
                         context.startActivity(
                             SettingsActivity.openIntent(context, SettingsSection.ImageTone).putExtra("import_cube", true)
                         )
-                    }
-                    .padding(start = 6.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = tr("Import"),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    tint = PrismSurface.InkPrimary,
+                    modifier = Modifier.size(PrismSize.IconSm)
                 )
             }
             Text(
                 text = "DONE",
                 color = accent,
-                fontFamily = CaptureMono,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+                style = PrismType.Label,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .holdDetail("Done", "Apply the selected look and close the film-stock strip.")
+                    .clip(PrismRadius.Full)
+                    .holdDetail("Done", "Apply the selected look and close the film-stock drum.")
                     .testTag("looks_done")
                     .semantics { contentDescription = "Close looks" }
                     .clickable(
@@ -288,7 +304,7 @@ internal fun ObsidianLooks(
                         role = Role.Button,
                         onClick = { haptics.selection(); close() }
                     )
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(horizontal = PrismSpace.Xs, vertical = PrismSpace.Xxs)
             )
         }
 
@@ -297,60 +313,28 @@ internal fun ObsidianLooks(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
-                    .border(0.75.dp, GlassTileBorder, CircleShape)
-                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f), PrismRadius.Full)
+                    .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = PrismRadius.Full)
+                    .clip(PrismRadius.Full)
                     .testTag("looks_strength_toggle")
                     .holdDetail("Active Look", "Tap to toggle the inline 0–100% LUT strength bar.")
                     .clickable(role = Role.Button) {
                         haptics.selection()
                         strengthExpanded = !strengthExpanded
                     }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                    .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 Text(
                     text = (activeLabel ?: "LUT") + strengthText,
-                    color = if (strengthExpanded) accent else Color.White.copy(alpha = 0.88f),
-                    fontSize = 10.sp,
-                    fontFamily = CaptureMono,
-                    fontWeight = FontWeight.Medium,
+                    color = if (strengthExpanded) accent else PrismSurface.InkPrimary,
+                    style = PrismType.Micro,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-
-        LiquidSegmentedPill(
-            items = listOf(
-                LiquidSegmentItem(
-                    tr("Favorites"),
-                    "looks_tab_0",
-                    hintTitle = "Favorite Looks",
-                    hintDetail = "Filter to looks you marked with the heart icon."
-                ) { category = 0 },
-                LiquidSegmentItem(
-                    tr("All"),
-                    "looks_tab_1",
-                    hintTitle = "All Looks",
-                    hintDetail = "Browse all built-in looks, saved presets, and imported LUTs."
-                ) { category = 1 },
-                LiquidSegmentItem(
-                    tr("My LUTs"),
-                    "looks_tab_2",
-                    hintTitle = "Imported LUTs",
-                    hintDetail = "Filter specifically to .cube 3D LUT files you imported."
-                ) { category = 2 }
-            ),
-            selectedIndex = category,
-            modifier = Modifier.fillMaxWidth(),
-            height = 30.dp,
-            fontSize = 11.sp,
-            activeTextColor = Color.White,
-            inactiveTextColor = Color.White.copy(alpha = 0.72f),
-            role = Role.Tab
-        )
 
         if (filtered.isEmpty()) {
             Box(
@@ -383,8 +367,17 @@ internal fun ObsidianLooks(
                 select(
                     if (look != null && id is RenderProfileSelection.Imported) {
                         RenderProfileSelection.Look(
-                            if (id.profileId in p.screenLuts) look.copy(lookLutId = id.profileId)
-                            else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = id.profileId)
+                            if (id.profileId in p.screenLuts) {
+                                LookSettings(
+                                    lookLutId = id.profileId,
+                                    lookLutStrength = if (look.lookLutId != null) look.lookLutStrength else 1f
+                                )
+                            } else {
+                                LookSettings(
+                                    tonemap = LookTonemap.TechnicalLut,
+                                    technicalLutId = id.profileId
+                                )
+                            }
                         )
                     } else id
                 )
@@ -423,13 +416,13 @@ internal fun ObsidianLooks(
                     }
             }
 
-            val cardWidth = 78.dp
+            val cardWidth = 96.dp
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(146.dp)
+                    .height(148.dp)
             ) {
-                val sidePad = ((maxWidth - cardWidth) * 0.5f).coerceAtLeast(16.dp)
+                val sidePad = ((maxWidth - cardWidth) * 0.5f).coerceAtLeast(PrismSpace.Md)
                 LazyRow(
                     state = listState,
                     flingBehavior = flingBehavior,
@@ -437,8 +430,8 @@ internal fun ObsidianLooks(
                         .fillMaxWidth()
                         .align(Alignment.Center)
                         .testTag("looks_list"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = sidePad, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs),
+                    contentPadding = PaddingValues(horizontal = sidePad, vertical = PrismSpace.Xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     itemsIndexed(filtered, key = { _, it -> it.id.key }) { index, option ->
@@ -492,34 +485,25 @@ internal fun ObsidianLooks(
                                     scope.launch { listState.animateScrollToItem(index) }
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
                         ) {
-                            LookPreview(sample, option, active)
+                            LookPreview(
+                                cached = previewCache[option.id.key],
+                                liveFallback = source?.thumbnail ?: sample.value,
+                                option = option,
+                                active = active
+                            )
                             Text(
                                 text = option.label,
-                                fontSize = 9.sp,
-                                fontFamily = CaptureMono,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
+                                style = PrismType.Caption,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                color = if (active) accent else Color.White.copy(alpha = 0.72f)
+                                textAlign = TextAlign.Center,
+                                color = if (active) accent else PrismSurface.InkSecondary
                             )
                         }
                     }
                 }
-                // Centered film-gate index needles above & below the active drum slot.
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .size(width = 16.dp, height = 2.dp)
-                        .background(accent, CircleShape)
-                )
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .size(width = 16.dp, height = 2.dp)
-                        .background(accent.copy(alpha = 0.7f), CircleShape)
-                )
             }
         }
 
@@ -536,11 +520,11 @@ internal fun ObsidianLooks(
                         .fillMaxWidth()
                         .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
                         .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                        .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Strength"), color = PrismSurface.InkPrimary, style = PrismType.Label)
+                    Spacer(Modifier.width(PrismSpace.Xs))
                     Slider(
                         value = drag ?: p.lutStrength,
                         onValueChange = { next ->
@@ -562,12 +546,11 @@ internal fun ObsidianLooks(
                             drag = null
                         }
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(PrismSpace.Xs))
                     Text(
                         text = "${((drag ?: p.lutStrength) * 100).roundToInt()}%",
                         color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = PrismType.Label
                     )
                 }
             } else if (look?.lookLutId != null) {
@@ -577,11 +560,11 @@ internal fun ObsidianLooks(
                         .fillMaxWidth()
                         .glass(CircleShape, source = null, style = GlassStyle.Chrome, dock = true, elevation = 0.dp)
                         .holdDetail("Look Strength", "Slide to blend the LUT intensity from 0% to 100%.")
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                        .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(tr("Strength"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Strength"), color = PrismSurface.InkPrimary, style = PrismType.Label)
+                    Spacer(Modifier.width(PrismSpace.Xs))
                     Slider(
                         value = look.lookLutStrength,
                         onValueChange = { next ->

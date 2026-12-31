@@ -30,6 +30,7 @@
 #include "diagnostics/probes/PipelineDiagnostics.h"
 #include "diagnostics/probes/RawCpuCopyProbe.h"
 #include "diagnostics/probes/RawIntegrityProbe.h"
+#include "encoding/craw/CrawDumpDestination.h"
 #include "geometry/DisplayToSensorMapper.h"
 #include "imaging/FrameLimits.h"
 #include "imaging/FrameIngressQueue.h"
@@ -143,7 +144,7 @@ class SessionEngine {
     void setFlashMode(int mode);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                             rawrcam::capture::multiframe::MultiframeTuning tuning,
                                             rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode =
                                                 rawrcam::capture::multiframe::MultiframeBaseFrameMode::Sharpest);
@@ -317,8 +318,7 @@ class SessionEngine {
     void applyVideoCropLocked();
     // Base frame (0x0 = the image area) with the aspect crop applied.
     void videoFrameLocked(uint32_t& width, uint32_t& height) const;
-    rawrcam::diagnostics::PipelineDiagnostics pipelineDiagnostics_{
-        [this](const std::string& line) { appendDiagnostic(line); }};
+    rawrcam::diagnostics::PipelineDiagnostics pipelineDiagnostics_;
     capture::CaptureCoordinator capture_{
         vulkanContext_, queueSubmitMutex_, filesDir_, [this](const std::string& line) { appendDiagnostic(line); },
         [this](const metadata::FrameMetadataSnapshot& metadata) { return pipelineCallbacks_.postGainFor(metadata); }};
@@ -396,6 +396,12 @@ class SessionEngine {
     uint32_t prepareLadderCapture(uint32_t limit);
     uint32_t prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs);
     uint32_t prepareFlashBurst(uint32_t maxFrames);
+    uint32_t collectMultiframeBurst(uint32_t maxFrames, bool bracket, bool quadMerge);
+    void applyMultiframeSwitchLocked();
+    // The multiframe switch as last asked for. A press still collecting or holding its frames keeps the ring, so
+    // switching off waits for it.
+    bool multiframeWanted_ = false;
+    bool multiframePressInFlight_ = false;
     uint32_t adoptCollectedBurst(const std::shared_ptr<rawrcam::capture::multiframe::BracketCollector>& collector,
                                  std::chrono::steady_clock::time_point deadline, const char* label,
                                  std::chrono::milliseconds idle = std::chrono::milliseconds(0));

@@ -1,13 +1,15 @@
 package com.rawr.camera.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.rawr.camera.BuildConfig
@@ -27,14 +29,14 @@ private fun ExposeTestTags(content: @Composable () -> Unit) {
 @Composable
 fun CaptureTheme(content: @Composable () -> Unit) {
     val palette = LocalPalette.current
-    val primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF14151A), palette.start, 0.22f)
-    val secondaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF14151A), palette.end, 0.16f)
-    val onSecondaryContainer = androidx.compose.ui.graphics.lerp(palette.accent, Color.White, 0.55f)
+    val primaryContainer = lerp(PrismSurface.Plate, palette.start, 0.22f)
+    val secondaryContainer = lerp(PrismSurface.Plate, palette.end, 0.16f)
+    val onSecondaryContainer = lerp(palette.accent, Color.White, 0.55f)
     MaterialTheme(
         colorScheme =
             darkColorScheme(
-                background = Color(0xFF08090B),
-                surface = Color(0xFF0E1015),
+                background = PrismSurface.Void,
+                surface = PrismSurface.Well,
                 primary = CaptureColors.Accent,
                 onPrimary = Color.Black,
                 onSecondary = Color.Black,
@@ -44,28 +46,32 @@ fun CaptureTheme(content: @Composable () -> Unit) {
                 onPrimaryContainer = CaptureColors.Accent,
                 secondaryContainer = secondaryContainer,
                 onSecondaryContainer = onSecondaryContainer,
-                surfaceVariant = Color(0xFF181C25),
+                surfaceVariant = PrismSurface.High,
                 onSurfaceVariant = Color(0xFFCECDD1),
-                surfaceContainerHigh = Color(0xFF181C25),
-                surfaceContainerHighest = Color(0xFF202530),
+                surfaceContainerHigh = PrismSurface.High,
+                surfaceContainerHighest = PrismSurface.Raised,
                 outline = Color(0xFF7D8291),
                 secondary = CaptureColors.AccentSoft,
                 surfaceContainerLow = Color(0xFF0C0E13),
-                surfaceContainer = Color(0xFF12151C),
+                surfaceContainer = PrismSurface.Plate,
                 outlineVariant = Color(0xFF282D3A),
-                onBackground = Color(0xFFF4F2EC),
-                onSurface = Color(0xFFF4F2EC)
+                onBackground = PrismSurface.InkPrimary,
+                onSurface = PrismSurface.InkPrimary
             ),
-        shapes = androidx.compose.material3.Shapes(
-            small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-            medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-            large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+        shapes = Shapes(
+            small = RoundedCornerShape(PrismRadius.Md),
+            medium = RoundedCornerShape(PrismRadius.Lg),
+            large = RoundedCornerShape(PrismRadius.Xl)
         ),
         typography =
             Typography(
-                labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = CaptureMono),
-                labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = CaptureMono),
-                bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = CaptureMono)
+                labelSmall = PrismType.Micro,
+                labelMedium = PrismType.Caption,
+                labelLarge = PrismType.Label,
+                bodySmall = PrismType.Caption,
+                bodyMedium = PrismType.Body,
+                titleMedium = PrismType.Title,
+                titleLarge = PrismType.Headline
             ),
         content = { ExposeTestTags(content) }
     )

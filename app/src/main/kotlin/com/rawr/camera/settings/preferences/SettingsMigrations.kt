@@ -1,6 +1,12 @@
 package com.rawr.camera.settings.preferences
 
 import com.rawr.camera.model.ImageToneState
+import com.rawr.camera.settings.model.BuiltInLooks
+import com.rawr.camera.settings.model.CaptureSharpeningLevel
+import com.rawr.camera.settings.model.DenoiseConfig
+import com.rawr.camera.settings.model.LookSettings
+import com.rawr.camera.settings.model.SettingsValues
+import com.rawr.camera.settings.model.activeSavedLook
 
 /** Migrates only values that actually existed in the v11 preference file. */
 internal fun migrateV11ColorControls(
@@ -34,3 +40,24 @@ internal fun migrateV37LensShadingDefaults(values: com.rawr.camera.settings.mode
     photoLensShadingEnabled = true,
     videoLensShadingEnabled = true
 )
+
+/** Existing installs adopt Wavelet denoise, Medium sharpening, and clean recalibrated/neutral look bases once. */
+internal fun migrateV38PrismQualityAndLooks(values: SettingsValues): SettingsValues {
+    val nextDenoise = if (values.photoDenoise is DenoiseConfig.Off) DenoiseConfig.Wavelet() else values.photoDenoise
+    val nextSharpening =
+        if (values.photoCaptureSharpeningLevel == CaptureSharpeningLevel.Low) CaptureSharpeningLevel.Medium
+        else values.photoCaptureSharpeningLevel
+    val currentLook = values.look
+    val nextLook = when {
+        currentLook?.lookLutId != null && values.activeSavedLook()?.builtIn != false ->
+            LookSettings(lookLutId = currentLook.lookLutId, lookLutStrength = currentLook.lookLutStrength)
+        currentLook != null && values.activeLookId != null ->
+            BuiltInLooks.byId(values.activeLookId)?.look ?: currentLook
+        else -> currentLook
+    }
+    return values.copy(
+        photoDenoise = nextDenoise,
+        photoCaptureSharpeningLevel = nextSharpening,
+        look = nextLook
+    )
+}

@@ -651,17 +651,37 @@ struct NativeCameraController::Impl final : CameraEventSink {
              " ageMs=" + std::to_string(monotonicMs() - control.focusObservedAtMs));
         preparingFocus = false;
         CameraRequestPipeline::BracketExposure e{};
-        // Past the viewfinder cap, the stills take the capture's own pair.
-        if (const auto deferred = deferredCaptureExposureLocked()) {
-            e = {deferred->exposureTimeNs, deferred->sensitivity};
-        } else if (control.exposureMode == ExposureControlMode::Manual) {
-            e = {control.requestedExposureTimeNs, control.requestedSensitivity};
-        } else if (flashPreMeteredExposure) {
-            e = *flashPreMeteredExposure;
-        } else if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
-            e = {control.rawrAeExposureTimeNs, control.rawrAeSensitivity};
-        } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
-            e = {*control.appliedExposureTimeNs, *control.appliedSensitivity};
+        const auto pickExposure = [&] {
+            CameraRequestPipeline::BracketExposure picked{};
+            // Past the viewfinder cap, the stills take the capture's own pair.
+            if (const auto deferred = deferredCaptureExposureLocked()) {
+                picked = {deferred->exposureTimeNs, deferred->sensitivity};
+            } else if (control.exposureMode == ExposureControlMode::Manual) {
+                picked = {control.requestedExposureTimeNs, control.requestedSensitivity};
+            } else if (flashPreMeteredExposure) {
+                picked = *flashPreMeteredExposure;
+            } else if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
+                picked = {control.rawrAeExposureTimeNs, control.rawrAeSensitivity};
+            } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
+                picked = {*control.appliedExposureTimeNs, *control.appliedSensitivity};
+            }
+            return picked;
+        };
+        const auto missing = [](const CameraRequestPipeline::BracketExposure& x) {
+            return x.exposureTimeNs <= 0 || x.sensitivity <= 0;
+        };
+        e = pickExposure();
+        // Right after a lens switch the new lens's viewfinder may not have reported an exposure yet. Wait for it, with
+        // the lock released, instead of dropping the photo.
+        if (missing(e)) {
+            const int64_t waitFrom = monotonicMs();
+            while (missing(e) && monotonicMs() - waitFrom < 2000) {
+                captureChanged.wait_for(lock, std::chrono::milliseconds(40));
+                if (!valid()) return abandon();
+                e = pickExposure();
+            }
+            diag("CAMERA_FULL_SIZE_WAIT_EXPOSURE tag=" + std::to_string(requestId) + " waitedMs=" +
+                 std::to_string(monotonicMs() - waitFrom) + " found=" + std::to_string(missing(e) ? 0 : 1));
         }
         // With levels the viewfinder's black floor confirms, the still takes that checked frame's exposure. Unconfirmed
         // or mismatched levels never cancel the still: it goes out with the normal exposure and the log says so, since
@@ -2441,9 +2461,21 @@ struct NativeCameraController::Impl final : CameraEventSink {
             ceiling = kLongFrameMaxNs;
         }
         c.shutterMaxNs = std::clamp(ceiling, c.shutterMinNs, sensorShutterMax);
+        int64_t handheldStartNs = 33'333'333;
+        if (framePeriodNs <= 0 && rawrAeConfig.shutterStartNs <= 0 && context &&
+            !context->availableFocalLengthsMm.empty() && context->availableFocalLengthsMm.front() > 0.1f &&
+            context->sensorPhysicalSizeMm[0] > 0.1f && context->sensorPhysicalSizeMm[1] > 0.1f) {
+            const double diag = std::hypot(double(context->sensorPhysicalSizeMm[0]), double(context->sensorPhysicalSizeMm[1]));
+            if (diag > 0.1) {
+                const double eqFocalMm = double(context->availableFocalLengthsMm.front()) * 43.2666153 / diag;
+                // Reciprocal rule for handheld sharpness: ~1/focal with OIS, ~1/(1.5*focal) without OIS.
+                const double reciprocalHz = std::max(30.0, eqFocalMm * (control.oisEnabled && caps.oisSupported ? 1.0 : 1.5));
+                handheldStartNs = std::min<int64_t>(33'333'333LL, std::llround(1'000'000'000.0 / reciprocalHz));
+            }
+        }
         const int64_t start = framePeriodNs > 0                ? framePeriodNs / 2
                               : rawrAeConfig.shutterStartNs > 0 ? rawrAeConfig.shutterStartNs
-                                                                : 33'333'333;
+                                                                : handheldStartNs;
         c.shutterStartNs = std::clamp<int64_t>(start, c.shutterMinNs, c.shutterMaxNs);
         const uint8_t banding = antibandingPreference;
         const int32_t mains = banding == ACAMERA_CONTROL_AE_ANTIBANDING_MODE_50HZ   ? 1

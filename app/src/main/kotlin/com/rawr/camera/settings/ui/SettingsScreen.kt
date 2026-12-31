@@ -21,7 +21,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
@@ -29,6 +28,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import com.rawr.camera.ui.PrismBorder
+import com.rawr.camera.ui.PrismRadius
+import com.rawr.camera.ui.PrismSize
+import com.rawr.camera.ui.PrismSpace
+import com.rawr.camera.ui.PrismSurface
+import com.rawr.camera.ui.PrismType
 import com.rawr.camera.ui.palette
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,7 +46,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -126,7 +130,7 @@ fun SettingsScreen(
     val isRextone = (state.presentation.destination as? SettingsDestination.Section)?.section == SettingsSection.Rextone
     val statusTop = if (embedded) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = if (embedded) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topBarContentHeight = 56.dp
+    val topBarContentHeight = PrismSize.SettingsTopBar
     val topInset = if (isRextone) 0.dp else statusTop + topBarContentHeight
     val backdrop = remember { SettingsBackdrop() }
     val scrollMemory = remember { SettingsScrollMemory() }
@@ -149,7 +153,7 @@ fun SettingsScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xFF08090B))
+                .background(PrismSurface.Void)
                 .graphicsLayer {
                     scaleX = entrance.value
                     scaleY = entrance.value
@@ -232,25 +236,21 @@ fun SettingsScreen(
 
             // Rextone has its own header with back and the look's name.
             if (!isRextone) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(2f)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0xF508090B),
-                                    Color(0xD908090B),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                        .padding(top = statusTop)
-                        .height(topBarContentHeight)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .background(PrismSurface.Void.copy(alpha = 0.98f))
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = statusTop)
+                            .height(topBarContentHeight)
+                            .padding(horizontal = PrismSpace.Md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Sm)
+                    ) {
                     SettingsGlassIconButton(
                         onClick = {
                             if (state.presentation.destination is SettingsDestination.LensEditor && backDispatcher != null) {
@@ -259,7 +259,7 @@ fun SettingsScreen(
                                 navigateUp()
                             }
                         },
-                        size = 40.dp,
+                        size = PrismSize.ControlMd,
                         useBackdrop = false,
                         modifier = Modifier
                             .holdDetail("Back", "Return to the previous settings page or live camera viewfinder.")
@@ -268,33 +268,39 @@ fun SettingsScreen(
                         androidx.compose.material3.Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color(0xFFF4F2EC),
-                            modifier = Modifier.size(19.dp)
+                            tint = PrismSurface.InkPrimary,
+                            modifier = Modifier.size(PrismSize.IconMd)
                         )
                     }
                     val current = (state.presentation.destination as? SettingsDestination.Section)?.section
                     val parent = banks.firstOrNull { current in it.sections }
                     Column(Modifier.weight(1f)) {
-                        val prefix = parent?.title ?: if (state.presentation.destination == SettingsDestination.Home)
-                            "Prism RAW" else null
-                        prefix?.let {
-                            Text(tr(it).uppercase(), color = com.rawr.camera.ui.LocalPalette.current.accent,
-                                fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 1.5.sp, maxLines = 1)
+                        parent?.title?.let {
+                            Text(
+                                tr(it).uppercase(),
+                                color = com.rawr.camera.ui.LocalPalette.current.accent,
+                                style = PrismType.Micro.copy(letterSpacing = 1.2.sp),
+                                maxLines = 1
+                            )
                         }
-                        Text(tr(destinationTitle(state.presentation.destination)), color = Color(0xfff5f5f7),
-                            fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            tr(destinationTitle(state.presentation.destination)),
+                            color = PrismSurface.InkPrimary,
+                            style = PrismType.Headline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (parent != null && current != null) {
                         var expanded by remember(current) { androidx.compose.runtime.mutableStateOf(false) }
                         Box {
-                            SettingsGlassIconButton(onClick = { expanded = true }, size = 40.dp, useBackdrop = false,
+                            SettingsGlassIconButton(onClick = { expanded = true }, size = PrismSize.ControlMd, useBackdrop = false,
                                 modifier = Modifier.testTag("settings_jump")) {
                                 androidx.compose.material3.Icon(Icons.Rounded.ArrowDropDown, tr("Switch section"),
-                                    tint = Color.White, modifier = Modifier.size(24.dp))
+                                    tint = PrismSurface.InkPrimary, modifier = Modifier.size(PrismSize.IconLg))
                             }
                             androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
-                                containerColor = Color(0xff15171d), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                                containerColor = PrismSurface.Sheet, shape = androidx.compose.foundation.shape.RoundedCornerShape(PrismRadius.Lg)) {
                                 parent.sections.forEach { target ->
                                     androidx.compose.material3.DropdownMenuItem(
                                         modifier = Modifier.testTag("jump_${target.name}"),
@@ -309,6 +315,13 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(PrismBorder.Divider)
+                    )
                 }
             }
 
@@ -316,7 +329,7 @@ fun SettingsScreen(
                 state = tooltipState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = navBottom + 20.dp, start = 16.dp, end = 16.dp)
+                    .padding(bottom = navBottom + PrismSpace.Lg, start = PrismSpace.Md, end = PrismSpace.Md)
                     .zIndex(100f)
             )
         }
@@ -367,9 +380,9 @@ private fun SettingsHome(
                             val entries = banks[bank].sections
                             val columns = if (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width /
                                 androidx.compose.ui.platform.LocalDensity.current.density >= 640) 3 else 2
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Sm)) {
                                 entries.chunked(columns).forEach { row ->
-                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(PrismSpace.Sm)) {
                                         row.forEach { section ->
                                             InstrumentKey(section, state.values, lookUnsaved, Modifier.weight(1f).fillMaxHeight()) {
                                                 dispatch.invoke(OpenSection(section))
@@ -405,19 +418,19 @@ private val banks = listOf(
 @Composable
 private fun BankSelector(bank: Int, selectBank: (Int) -> Unit) {
     val accent = com.rawr.camera.ui.LocalPalette.current.accent
-    Row(Modifier.widthIn(max = SettingsContentWidth).fillMaxWidth().padding(horizontal = 16.dp)
+    Row(Modifier.widthIn(max = SettingsContentWidth).fillMaxWidth().padding(horizontal = PrismSpace.Md)
         .selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
         banks.forEachIndexed { index, item ->
             val active = bank == index
             val ink by androidx.compose.animation.animateColorAsState(
-                if (active) accent else Color(0xffa6a9af), tween(140), label = "Bank selector")
+                if (active) accent else PrismSurface.InkSecondary, tween(140), label = "Bank selector")
             Column(Modifier.weight(1f).testTag("settings_bank_$index")
                 .selectable(selected = active, role = androidx.compose.ui.semantics.Role.Tab) { selectBank(index) }
-                .heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
-                    Text(tr(item.title), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = ink)
+                .heightIn(min = PrismSize.ControlLg), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(vertical = PrismSpace.Sm), contentAlignment = Alignment.Center) {
+                    Text(tr(item.title), style = PrismType.Label, color = ink)
                 }
-                Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) ink else Color(0xff24272b)))
+                Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) ink else PrismBorder.Divider))
             }
         }
     }
@@ -427,7 +440,7 @@ private fun BankSelector(bank: Int, selectBank: (Int) -> Unit) {
 private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified: Boolean,
                           modifier: Modifier, open: () -> Unit) {
     val accent = com.rawr.camera.ui.LocalPalette.current.accent
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(PrismRadius.Lg)
     val caption = when (section) {
         SettingsSection.Capture -> if (v.dngEnabled) (if (v.jpegEnabled) "RAW + JPG" else "RAW") else "JPG"
         SettingsSection.Lens -> v.lastLensId ?: "Optics"
@@ -460,7 +473,9 @@ private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified:
     }
     val icon = when (section) {
         SettingsSection.Capture -> Icons.Rounded.CameraAlt
-        SettingsSection.DisplayControls, SettingsSection.Monitoring -> Icons.Rounded.MonitorHeart
+        SettingsSection.Multiframe -> Icons.Rounded.Movie
+        SettingsSection.ControlStyle -> Icons.Rounded.Edit
+        SettingsSection.Monitoring -> Icons.Rounded.MonitorHeart
         SettingsSection.Dng -> Icons.Rounded.Description
         SettingsSection.Storage -> Icons.Rounded.Folder
         SettingsSection.Backup -> Icons.Rounded.Download
@@ -468,22 +483,22 @@ private fun InstrumentKey(section: SettingsSection, v: SettingsValues, modified:
         SettingsSection.Experimental -> Icons.Rounded.Science
         SettingsSection.Debug -> Icons.Rounded.BugReport
         SettingsSection.About -> Icons.Rounded.Info
-        SettingsSection.Lens, SettingsSection.Exposure, SettingsSection.ImageTone, SettingsSection.ControlStyle -> Icons.Rounded.Tune
+        SettingsSection.DisplayControls, SettingsSection.Lens, SettingsSection.Exposure, SettingsSection.ImageTone -> Icons.Rounded.Tune
         else -> Icons.Rounded.Image
     }
-    Column(modifier.clip(shape).background(Brush.verticalGradient(listOf(Color(0xff1c1f26), Color(0xff101216))))
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0xff3b3e43), Color(0xff202126))), shape)
+    Column(modifier.clip(shape).background(PrismSurface.CardGradient)
+        .border(PrismBorder.Width, PrismBorder.Subtle, shape)
         .testTag(SettingsTestTags.homeEntry(section.name)).clickable(onClick = open)
-        .heightIn(min = 101.dp).padding(horizontal = 13.dp, vertical = 11.dp)) {
+        .heightIn(min = PrismSize.SettingsCardMinHeight).padding(PrismSpace.Md)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
-            androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color(0xff969ba4),
-                modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = 180f })
+            androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(PrismSize.IconMd))
+            androidx.compose.material3.Icon(Icons.Rounded.ChevronRight, null, tint = PrismSurface.InkMuted,
+                modifier = Modifier.size(PrismSize.IconSm))
         }
-        Spacer(Modifier.height(10.dp))
-        Text(tr(section.title), color = Color(0xfff5f5f7), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
-        Spacer(Modifier.height(3.dp))
-        Text(tr(caption), color = Color(0xffb5b7bf), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(PrismSpace.Xs))
+        Text(tr(section.title), color = PrismSurface.InkPrimary, style = PrismType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(PrismSpace.Xxs))
+        Text(tr(caption), color = PrismSurface.InkSecondary, style = PrismType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

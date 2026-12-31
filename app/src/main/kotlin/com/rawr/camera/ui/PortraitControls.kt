@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -124,57 +123,50 @@ internal fun PortraitControls(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm).padding(horizontal = PrismSpace.Xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 stops.forEach { (mm, target) ->
                     val selected = abs(zoom - target) < .06f
                     Box(
                         Modifier
-                            .height(24.dp)
-                            .widthIn(min = 34.dp)
-                            .background(Color(0xFF0E1015), CircleShape)
+                            .height(PrismSize.ChipSm)
+                            .widthIn(min = PrismSize.ControlMd)
+                            .background(PrismSurface.Well, PrismRadius.Full)
                             .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    if (selected) listOf(accent.copy(alpha = 0.80f), accent.copy(alpha = 0.34f))
-                                    else listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
-                                ),
-                                shape = CircleShape
+                                width = PrismBorder.Width,
+                                brush = if (selected) PrismBorder.active(accent) else PrismBorder.Subtle,
+                                shape = PrismRadius.Full
                             )
-                            .clip(CircleShape)
+                            .clip(PrismRadius.Full)
                             .holdDetail("$mm mm Portrait", "Frames at ${mm}mm equivalent using optical lens or honest digital crop.")
                             .testTag("portrait_$mm")
                             .semantics { contentDescription = "$mm mm" }
                             .clickable(role = Role.Button) { haptic.selection(); select(target) }
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = PrismSpace.Xs),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             "$mm",
-                            color = if (selected) accent else Color.White.copy(alpha = 0.78f),
-                            fontFamily = CaptureMono,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 10.sp
+                            color = if (selected) accent else PrismSurface.InkSecondary,
+                            style = PrismType.Micro
                         )
                     }
                 }
                 Text(
                     "ƒ/" + aperture.toString().removeSuffix(".0"),
-                    color = Color(0xFFF5F5F7),
-                    fontFamily = CaptureMono,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = PrismSurface.InkPrimary,
+                    style = PrismType.Label,
                     maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp)
+                    modifier = Modifier.padding(start = PrismSpace.Xs)
                 )
             }
             inlineLookChip?.invoke()
@@ -190,7 +182,7 @@ internal fun PortraitControls(
             active = dragging,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(CaptureDimens.ExposureControlHeight)
                 .testTag("portrait_aperture")
                 .semantics { contentDescription = "Virtual aperture" }
                 .pointerInput(Unit) {

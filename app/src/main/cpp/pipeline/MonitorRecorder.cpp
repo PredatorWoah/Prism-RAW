@@ -12,7 +12,6 @@
 #include "color/FilmExposure.h"
 #include "diagnostics/probes/PipelineDiagnostics.h"
 #include "diagnostics/probes/RawIntegrityProbe.h"
-#include "diagnostics/probes/RawIntegrityProbePolicy.h"
 #include "diagnostics/timing/GpuTimingTracker.h"
 #include "geometry/OrientationTransform.h"
 #include "monitoring/ImageScopesProcessor.h"
@@ -100,9 +99,10 @@ void MonitorRecorder::recordSceneExposure(VkCommandBuffer command, uint32_t slot
                                           float clipLuma, const std::array<float, 4>& spot,
                                           uint32_t weighting, const std::array<float, 3>& channelCeilings,
                                           const std::array<float, 4>& focus,
-                                          const std::array<float, 4>& sample) const {
+                                          const std::array<float, 4>& sample,
+                                          const std::array<float, 3>& sampleGains) const {
     imageScopes_.recordSceneExposure(command, slotIndex, linearView, width, height, lumaWeights, clipLuma, spot,
-                                     weighting, channelCeilings, focus, sample);
+                                     weighting, channelCeilings, focus, sample, sampleGains);
 }
 void MonitorRecorder::recordOverlays(const MonitorFrame& in) const {
     if (in.diagnosticMode == 0u) {

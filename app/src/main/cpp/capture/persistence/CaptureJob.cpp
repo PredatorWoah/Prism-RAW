@@ -67,8 +67,13 @@ constexpr uint64_t acquisitionMagicV16 = 0x524157524a4f4210ull;
 // v17/v18 append the lens profile's mirror (geometry::LensMirror bits).
 constexpr uint64_t magicV17 = 0x524157524a4f4211ull;
 constexpr uint64_t acquisitionMagicV18 = 0x524157524a4f4212ull;
-constexpr uint64_t magic = 0x524157524a4f4213ull;
-constexpr uint64_t acquisitionMagic = 0x524157524a4f4214ull;
+// v19/v20 append the GPS fix.
+constexpr uint64_t magicV19 = 0x524157524a4f4213ull;
+constexpr uint64_t acquisitionMagicV20 = 0x524157524a4f4214ull;
+// v21/v22 append the rest of the JPEG's settings and the camera level (v20 and older reloaded them as defaults, so a
+// recovered capture lost its look, Rexture's own colour, Display P3 and the aspect crop).
+constexpr uint64_t magic = 0x524157524a4f4215ull;
+constexpr uint64_t acquisitionMagic = 0x524157524a4f4216ull;
 constexpr uint64_t acquisitionPrefixBytes = 2 * (sizeof(uint32_t) + sizeof(uint64_t));
 std::mutex acquisitionMutex;
 constexpr uint64_t footer = 0x434f4d4d49545445ull;
@@ -153,6 +158,17 @@ void fields(A& a, rawrcam::capture::JpegCaptureRequest& v) {
       v.output.imageDescription, v.output.filmDescription, v.output.demosaicMs, v.output.colorProcessingMs,
       v.output.highlightReconstructionMs, v.output.refinementMs, v.output.tonemapMs, v.output.renderTotalMs,
       v.output.filmRendered, v.output.renderSetupMs, v.output.queueGapsMs, v.output.readbackMs);
+}
+template <class A>
+void fields(A& a, rawrcam::tonemap_integration::LookSpec& v) {
+    a(v.controls, v.lookLutId, v.profileToneCurve);
+}
+// The settings added in v21/v22, in file order.
+template <class A>
+void lateSettings(A& a, CaptureJob& v) {
+    a(v.jpeg.develop.multiframeNativeRgb, v.jpeg.develop.look, v.jpeg.develop.lookDescription,
+      v.jpeg.develop.lookDescriptionFilm, v.jpeg.output.outputGamut, v.jpeg.output.aspectNum, v.jpeg.output.aspectDen,
+      v.dng.level);
 }
 template <class A>
 void fields(A& a, CaptureJob& v) {
@@ -299,7 +315,10 @@ struct Reader {
         constexpr uint32_t kBeforeQuadBytes = kBeforeCpuAlignBytes + sizeof(uint32_t);
         static_assert(offsetof(multiframe::MultiframeTuning, quadMerge) == kBeforeQuadBytes,
                       "MultiframeTuning journal quad-merge layout");
-        if (n != sizeof(v) && n != kBeforeQuadBytes && n != kBeforeCpuAlignBytes && n != kPrefixBytes && n != kBeforeTileBytes && n != kBeforeBracketBytes &&
+        constexpr uint32_t kBeforeSuperResBytes = kBeforeQuadBytes + sizeof(uint32_t);
+        static_assert(offsetof(multiframe::MultiframeTuning, superRes) == kBeforeSuperResBytes,
+                      "MultiframeTuning journal super-resolution layout");
+        if (n != sizeof(v) && n != kBeforeSuperResBytes && n != kBeforeQuadBytes && n != kBeforeCpuAlignBytes && n != kPrefixBytes && n != kBeforeTileBytes && n != kBeforeBracketBytes &&
             n != kBeforeLongFrameBytes && n != kBeforeCurveShareBytes && n != kBeforeDetailRestoreBytes)
             throw std::runtime_error("capture_job_tuning_schema_mismatch");
         v = {};
@@ -512,6 +531,7 @@ void writeHeader(Writer& w, CaptureJob& job) {
     uint32_t mirror = context ? context->profileMirror : 0u;
     w(mirror);
     w(job.dng.gps);
+    lateSettings(w, job);
 }
 // The context fields predate the lens profile ones; put the job's back on every frame.
 void attachLensProfile(CaptureJob& job, const std::optional<geometry::LensDistortionModel>& distortion,
@@ -816,6 +836,23 @@ std::function<void(std::size_t, std::vector<uint8_t>&)> journalFrameReader(const
         if (!state->file) throw std::runtime_error("capture_job_frame_read_failed");
     };
 }
+OpenJournal openJournal(const std::string& path) {
+    OpenJournal out;
+    uint64_t offset = 0;
+    out.header = loadHeader(path, offset);
+    auto file = std::make_shared<std::ifstream>(path, std::ios::binary);
+    if (!*file) throw std::runtime_error("capture_job_open_failed");
+    const std::size_t bytes = std::size_t(out.header.frame.width) * out.header.frame.height * sizeof(uint16_t);
+    const std::size_t frames = out.header.multiframe ? out.header.metadata.size() : 1u;
+    out.readFrame = [file, offset, bytes, frames](std::size_t i, std::vector<uint8_t>& pixels) {
+        if (i >= frames) throw std::out_of_range("capture_job_frame_index");
+        pixels.resize(bytes);
+        file->seekg(std::streamoff(offset + i * bytes));
+        file->read(reinterpret_cast<char*>(pixels.data()), std::streamsize(bytes));
+        if (!*file) throw std::runtime_error("capture_job_frame_read_failed");
+    };
+    return out;
+}
 namespace {
 CaptureJob loadImpl(const std::string& path,
                     const std::function<void(CaptureJob&, size_t, const std::vector<uint8_t>&)>& consume,
@@ -825,10 +862,12 @@ CaptureJob loadImpl(const std::string& path,
     RetiredDenoise retired{};
     uint64_t version = 0;
     r(version);
-    const bool acquisition = version == acquisitionMagic || version == acquisitionMagicV18 || version == acquisitionMagicV16 ||
+    const bool acquisition = version == acquisitionMagic || version == acquisitionMagicV20 ||
+                             version == acquisitionMagicV18 || version == acquisitionMagicV16 ||
                              version == acquisitionMagicV14 || version == acquisitionMagicV12 ||
                              version == acquisitionMagicV10;
-    const bool hasGps = version == magic || version == acquisitionMagic;
+    const bool hasLateSettings = version == magic || version == acquisitionMagic;
+    const bool hasGps = hasLateSettings || version == magicV19 || version == acquisitionMagicV20;
     const bool hasMirror = hasGps || version == magicV17 || version == acquisitionMagicV18;
     const bool hasDcp = hasMirror || version == magicV15 || version == acquisitionMagicV16;
     const bool hasDistortion = hasDcp || version == magicV13 || version == acquisitionMagicV14;
@@ -901,6 +940,11 @@ CaptureJob loadImpl(const std::string& path,
             job.dng.gps = gps ? metadata::sanitizeGps(*gps) : std::nullopt;
             job.mergedDng.gps = job.dng.gps;
             job.jpeg.output.gps = job.dng.gps;
+        }
+        if (hasLateSettings) {
+            lateSettings(r, job);
+            job.mergedDng.level = job.dng.level;
+            job.jpeg.output.level = job.dng.level;
         }
     } else {
         readLegacyJob(r, job);

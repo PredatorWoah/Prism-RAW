@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -20,12 +21,16 @@ import com.rawr.camera.model.*
 import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
 
 /**
  * Manual-focus rail using the exact same reference-rail visuals as the
  * EV/ISO/Shutter scrubs ([ReferenceExposureRail]).
- * Drag is continuous and relative: the gesture starts at the current lens
- * distance and applies deltas, so there is no jump to the finger position.
+ * Drag is continuous, relative, and logarithmic via [FocusLadder] so
+ * mid-range and far focus get generous precision and magnetic anchors
+ * sit at NEAR, hyperfocal, and ∞.
  */
 @Composable
 internal fun MfExposureScrub(
@@ -40,6 +45,7 @@ internal fun MfExposureScrub(
     }
     val state = state.withLiveReadouts()
     val haptics = LocalCaptureHaptics.current
+    val density = LocalDensity.current.density
     val capability = state.capabilities.manualFocus
     // The rail stays interactive outside MF: touching it auto-enters MF
     // (controller flips the mode on SetManualFocus). Only truly disabled when
@@ -80,6 +86,23 @@ internal fun MfExposureScrub(
         dispatch(SetManualFocus(anchor?.normalized ?: clamped))
     }
 
+    /** Maps a tap fraction [0..1] along the rail to normalized MF using the logarithmic ladder scale. */
+    fun normalizedForTap(fraction: Float): Float {
+        if (fraction >= 1f - MF_RAIL_END_ZONE) return 1f
+        if (fraction <= MF_RAIL_END_ZONE) return 0f
+        if (ladder == null) return fraction
+        val totalTravel = ladder.travelDpOf(ladder.minimumFocusDistance)
+        val targetTravel = (1f - fraction.coerceIn(0f, 1f)) * totalTravel
+        val knee = FocusLadder.FAR_DIOPTERS_PER_DP / FocusLadder.LOG_GAIN_PER_DP
+        val kneeTravel = knee / FocusLadder.FAR_DIOPTERS_PER_DP
+        val diopters = if (targetTravel <= kneeTravel) {
+            targetTravel * FocusLadder.FAR_DIOPTERS_PER_DP
+        } else {
+            knee * exp((targetTravel - kneeTravel) * FocusLadder.LOG_GAIN_PER_DP)
+        }
+        return ladder.normalizedOf(diopters.coerceIn(0f, ladder.minimumFocusDistance))
+    }
+
     fun elasticVisual(accumulated: Float, start: Float, widthPx: Float): Float {
         if (widthPx <= 0f) return 0f
         val unclamped = start + accumulated / widthPx
@@ -97,18 +120,11 @@ internal fun MfExposureScrub(
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(
                 if (interactive) {
-                    Modifier.pointerInput(railWidthPx) {
+                    Modifier.pointerInput(railWidthPx, ladder) {
                         detectTapGestures(
                             onTap = { offset ->
                                 if (railWidthPx > 0) {
-                                    val fraction = offset.x / railWidthPx
-                                    setFocus(
-                                        when {
-                                            fraction >= 1f - MF_RAIL_END_ZONE -> 1f
-                                            fraction <= MF_RAIL_END_ZONE -> 0f
-                                            else -> fraction
-                                        }
-                                    )
+                                    setFocus(normalizedForTap(offset.x / railWidthPx))
                                 }
                             }
                         )
@@ -119,7 +135,9 @@ internal fun MfExposureScrub(
             )
             .then(
                 if (interactive) {
-                    Modifier.pointerInput(railWidthPx) {
+                    Modifier.pointerInput(railWidthPx, ladder) {
+                        var position: FocusScrubPosition? = null
+                        var lastUptimeMs = 0L
                         var ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
                         try {
                             detectDragGestures(
@@ -132,6 +150,8 @@ internal fun MfExposureScrub(
                                     // pointerInput block does not restart on mode taps.
                                     dragStartValue =
                                         if (latestInMf) latestMf else latestEntryBase
+                                    position = ladder?.start(ladder.dioptersOf(dragStartValue))
+                                    lastUptimeMs = 0L
                                     accumulatedPx = 0f
                                     rawTrackOffsetPx = 0f
                                     ticks = com.rawr.camera.ui.RulerTicks(CaptureDimens.ExposureDetentSpacing.toPx() / 3f)
@@ -140,10 +160,28 @@ internal fun MfExposureScrub(
                                     change.consume()
                                     if (railWidthPx > 0) {
                                         accumulatedPx += drag.x
-                                        setFocus(dragStartValue + accumulatedPx / railWidthPx)
-                                        rawTrackOffsetPx =
-                                            elasticVisual(accumulatedPx, dragStartValue, railWidthPx.toFloat())
-                                        if (ticks.crossed(rawTrackOffsetPx)) haptics.sliderTick()
+                                        val activeLadder = ladder
+                                        val currentPos = position
+                                        if (activeLadder != null && currentPos != null) {
+                                            val dtMs = if (lastUptimeMs == 0L) 16f
+                                            else (change.uptimeMillis - lastUptimeMs).coerceAtLeast(1L).toFloat()
+                                            lastUptimeMs = change.uptimeMillis
+                                            val dragDp = drag.x / density
+                                            val speedup = FocusLadder.speedup(abs(dragDp) / dtMs)
+                                            val (nextPos, landed) = activeLadder.scrub(currentPos, dragDp * speedup)
+                                            val tickFrom = floor(activeLadder.travelDpOf(currentPos.diopters) / FocusLadder.TICK_DP)
+                                            val tickTo = floor(activeLadder.travelDpOf(nextPos.diopters) / FocusLadder.TICK_DP)
+                                            position = nextPos
+                                            dispatch(SetManualFocus(activeLadder.normalizedOf(nextPos.diopters)))
+                                            rawTrackOffsetPx = accumulatedPx.coerceIn(-railWidthPx.toFloat(), railWidthPx.toFloat())
+                                            if (landed) haptics.detent()
+                                            else if (tickTo != tickFrom) haptics.sliderTick()
+                                        } else {
+                                            setFocus(dragStartValue + accumulatedPx / railWidthPx)
+                                            rawTrackOffsetPx =
+                                                elasticVisual(accumulatedPx, dragStartValue, railWidthPx.toFloat())
+                                            if (ticks.crossed(rawTrackOffsetPx)) haptics.sliderTick()
+                                        }
                                     }
                                 },
                                 onDragEnd = {

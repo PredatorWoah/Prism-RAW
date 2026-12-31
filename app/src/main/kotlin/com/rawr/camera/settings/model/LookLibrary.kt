@@ -66,10 +66,10 @@ object BuiltInLooks {
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
                 LookControl.CbHighlightsHue to 34f,
-                LookControl.CbHighlightsChroma to 12f,
-                LookControl.CbShadowsLuminance to 5f,
+                LookControl.CbHighlightsChroma to 3.5f,
+                LookControl.CbShadowsLuminance to 3f,
                 LookControl.EqHueOrange to 4f,
-                LookControl.EqSatYellow to -8f
+                LookControl.EqSatYellow to -6f
             )
         )
     )
@@ -84,11 +84,11 @@ object BuiltInLooks {
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
                 LookControl.CbGlobalHue to 40f,
-                LookControl.CbGlobalChroma to 10f,
+                LookControl.CbGlobalChroma to 0.35f,
                 LookControl.CbHighlightsHue to 44f,
-                LookControl.CbHighlightsChroma to 18f,
-                LookControl.EqSatYellow to 16f,
-                LookControl.EqSatOrange to 12f
+                LookControl.CbHighlightsChroma to 3.5f,
+                LookControl.EqSatYellow to 10f,
+                LookControl.EqSatOrange to 8f
             )
         )
     )
@@ -97,15 +97,15 @@ object BuiltInLooks {
         "Classic Chrome",
         LookSettings(
             tonemap = LookTonemap.Sigmoid,
-            sigmoidContrast = 1.62f,
+            sigmoidContrast = 1.52f,
             sigmoidSkew = -0.18f,
             saturation = -14f,
             params = mapOf(
-                LookControl.CbContrast to 18f,
-                LookControl.CbShadowsLuminance to -8f,
-                LookControl.EqSatGreen to -28f,
-                LookControl.EqSatBlue to -22f,
-                LookControl.EqSatRed to 10f
+                LookControl.CbContrast to 14f,
+                LookControl.CbShadowsLuminance to -6f,
+                LookControl.EqSatGreen to -20f,
+                LookControl.EqSatBlue to -16f,
+                LookControl.EqSatRed to 8f
             )
         )
     )
@@ -120,11 +120,11 @@ object BuiltInLooks {
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
                 LookControl.CbShadowsHue to 180f,
-                LookControl.CbShadowsChroma to 14f,
-                LookControl.CbShadowsLuminance to 7f,
-                LookControl.EqHueGreen to 14f,
-                LookControl.EqSatGreen to -10f,
-                LookControl.EqBrightGreen to 6f
+                LookControl.CbShadowsChroma to 3.5f,
+                LookControl.CbShadowsLuminance to 4f,
+                LookControl.EqHueGreen to 8f,
+                LookControl.EqSatGreen to -8f,
+                LookControl.EqBrightGreen to 4f
             )
         )
     )
@@ -134,15 +134,15 @@ object BuiltInLooks {
         LookSettings(
             tonemap = LookTonemap.AgX,
             agx = AgxLookData.Rawr,
-            vibrance = 18f,
-            saturation = 8f,
+            vibrance = 14f,
+            saturation = 5f,
             localToneOn = true,
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
-                LookControl.CbContrast to 16f,
-                LookControl.EqSatRed to 18f,
-                LookControl.EqSatBlue to 14f,
-                LookControl.CbShadowsLuminance to -5f
+                LookControl.CbContrast to 12f,
+                LookControl.EqSatRed to 12f,
+                LookControl.EqSatBlue to 10f,
+                LookControl.CbShadowsLuminance to -4f
             )
         )
     )
@@ -152,15 +152,15 @@ object BuiltInLooks {
         LookSettings(
             tonemap = LookTonemap.AgX,
             agx = AgxLookData.Rawr,
-            vibrance = 26f,
-            saturation = 14f,
+            vibrance = 18f,
+            saturation = 8f,
             localToneOn = true,
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
-                LookControl.CbContrast to 20f,
-                LookControl.EqSatGreen to 22f,
-                LookControl.EqSatBlue to 18f,
-                LookControl.EqSatMagenta to 14f
+                LookControl.CbContrast to 16f,
+                LookControl.EqSatGreen to 14f,
+                LookControl.EqSatBlue to 12f,
+                LookControl.EqSatMagenta to 6f
             )
         )
     )
@@ -172,10 +172,10 @@ object BuiltInLooks {
             agx = AgxLookData.Rawr,
             brilliance = 4f,
             params = mapOf(
-                LookControl.CbContrast to 14f,
-                LookControl.CbShadowsLuminance to -6f,
+                LookControl.CbContrast to 12f,
+                LookControl.CbShadowsLuminance to -5f,
                 LookControl.CbHighlightsHue to 36f,
-                LookControl.CbHighlightsChroma to 6f
+                LookControl.CbHighlightsChroma to 2.5f
             )
         )
     )
@@ -185,11 +185,11 @@ object BuiltInLooks {
         LookSettings(
             tonemap = LookTonemap.Sigmoid,
             sigmoidContrast = 1.42f,
-            vibrance = 12f,
+            vibrance = 10f,
             params = mapOf(
                 LookControl.CbHighlightsHue to 38f,
-                LookControl.CbHighlightsChroma to 18f,
-                LookControl.CbShadowsLuminance to 6f
+                LookControl.CbHighlightsChroma to 5.0f,
+                LookControl.CbShadowsLuminance to 4f
             )
         )
     )
@@ -205,11 +205,11 @@ object BuiltInLooks {
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
                 LookControl.CbShadowsHue to 205f,
-                LookControl.CbShadowsChroma to 24f,
+                LookControl.CbShadowsChroma to 5.0f,
                 LookControl.CbHighlightsHue to 28f,
-                LookControl.CbHighlightsChroma to 16f,
-                LookControl.EqSatCyan to 20f,
-                LookControl.EqSatRed to 14f
+                LookControl.CbHighlightsChroma to 4.0f,
+                LookControl.EqSatCyan to 12f,
+                LookControl.EqSatRed to 8f
             )
         )
     )
@@ -222,13 +222,13 @@ object BuiltInLooks {
             localToneOn = true,
             localToneTarget = LocalToneLevel.Medium.target,
             params = mapOf(
-                LookControl.CbContrast to 16f,
+                LookControl.CbContrast to 14f,
                 LookControl.CbShadowsHue to 220f,
-                LookControl.CbShadowsChroma to 10f,
-                LookControl.EqSatRed to 20f,
+                LookControl.CbShadowsChroma to 3.0f,
+                LookControl.EqSatRed to 14f,
                 LookControl.EqHueRed to -4f,
-                LookControl.EqSatBlue to -10f,
-                LookControl.EqBrightBlue to -8f
+                LookControl.EqSatBlue to -8f,
+                LookControl.EqBrightBlue to -6f
             )
         )
     )
@@ -264,13 +264,13 @@ object BuiltInLooks {
         "Tokyo Neon",
         LookSettings(
             tonemap = LookTonemap.Sigmoid,
-            sigmoidContrast = 1.65f,
+            sigmoidContrast = 1.52f,
             params = mapOf(
                 LookControl.CbShadowsHue to 215f,
-                LookControl.CbShadowsChroma to 24f,
-                LookControl.EqSatCyan to 26f,
-                LookControl.EqSatMagenta to 28f,
-                LookControl.EqSatOrange to 18f
+                LookControl.CbShadowsChroma to 5.0f,
+                LookControl.EqSatCyan to 16f,
+                LookControl.EqSatMagenta to 14f,
+                LookControl.EqSatOrange to 10f
             )
         )
     )
@@ -282,9 +282,9 @@ object BuiltInLooks {
             filmicContrast = 1.08f,
             params = mapOf(
                 LookControl.CbShadowsHue to 195f,
-                LookControl.CbShadowsChroma to 22f,
+                LookControl.CbShadowsChroma to 4.8f,
                 LookControl.CbHighlightsHue to 32f,
-                LookControl.CbHighlightsChroma to 20f
+                LookControl.CbHighlightsChroma to 4.5f
             )
         )
     )
@@ -294,11 +294,11 @@ object BuiltInLooks {
         LookSettings(
             tonemap = LookTonemap.Sigmoid,
             sigmoidContrast = 1.18f,
-            saturation = -18f,
+            saturation = -14f,
             params = mapOf(
-                LookControl.CbShadowsLuminance to 14f,
-                LookControl.CbGlobalHue to 210f,
-                LookControl.CbGlobalChroma to 8f
+                LookControl.CbShadowsLuminance to 6f,
+                LookControl.CbShadowsHue to 215f,
+                LookControl.CbShadowsChroma to 1.8f
             )
         )
     )

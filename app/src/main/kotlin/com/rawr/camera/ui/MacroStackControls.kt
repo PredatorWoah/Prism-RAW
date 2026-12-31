@@ -21,17 +21,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.SetFocusMode
 import com.rawr.camera.architecture.SetManualFocus
@@ -59,11 +57,13 @@ internal fun MacroStackControls(
     val accent = CaptureColors.Accent
     val latestDispatch by rememberUpdatedState(dispatch)
     val latestMode by rememberUpdatedState(state.focus.mode)
-    val focusDispatch: CaptureDispatch = { action ->
-        if (action is SetManualFocus && latestMode != FocusMode.Mf) {
-            latestDispatch(SetFocusMode(FocusMode.Mf))
+    val focusDispatch: CaptureDispatch = remember {
+        { action ->
+            if (action is SetManualFocus && latestMode != FocusMode.Mf) {
+                latestDispatch(SetFocusMode(FocusMode.Mf))
+            }
+            latestDispatch(action)
         }
-        latestDispatch(action)
     }
 
     val nearPct = "${(plan.nearNormalized * 100f).roundToInt()}"
@@ -72,21 +72,21 @@ internal fun MacroStackControls(
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag("macrostack_controls"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(PrismSize.ControlSm).padding(horizontal = PrismSpace.Xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 StackChip(
-                    label = "A:$nearPct",
+                    label = "Near $nearPct%",
                     highlighted = true,
-                    hintTitle = "Set Near Focus (A)",
+                    hintTitle = "Set Near Focus",
                     hintDetail = "Lock the current manual focus position as the nearest frame of the stack.",
                     testTag = "stack_set_near"
                 ) {
@@ -94,9 +94,9 @@ internal fun MacroStackControls(
                     onPlanChange(plan.copy(nearNormalized = state.focus.mfNormalized))
                 }
                 StackChip(
-                    label = "B:$farPct",
+                    label = "Far $farPct%",
                     highlighted = true,
-                    hintTitle = "Set Far Focus (B)",
+                    hintTitle = "Set Far Focus",
                     hintDetail = "Lock the current manual focus position as the farthest frame of the stack.",
                     testTag = "stack_set_far"
                 ) {
@@ -106,10 +106,10 @@ internal fun MacroStackControls(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
             ) {
                 StackChip(
-                    label = "${plan.frames}F",
+                    label = "${plan.frames}×",
                     highlighted = false,
                     hintTitle = "Frame Count",
                     hintDetail = "Cycle 5, 10, 15, or 20 evenly spaced focus steps.",
@@ -120,10 +120,10 @@ internal fun MacroStackControls(
                     onPlanChange(plan.copy(frames = frameChoices[idx]))
                 }
                 StackChip(
-                    label = if (plan.method == StackFusion.Method.DEPTH_MAP) "DMAP" else "PMAX",
+                    label = if (plan.method == StackFusion.Method.DEPTH_MAP) "Depth" else "Pyr",
                     highlighted = false,
                     hintTitle = "Merge Method",
-                    hintDetail = "DMAP = cleaner Depth Map merge; PMAX = finer Pyramid detail for hairs & overlapping edges.",
+                    hintDetail = "Depth = cleaner Depth Map merge; Pyr = finer Pyramid detail for hairs & overlapping edges.",
                     testTag = "stack_method"
                 ) {
                     haptics.selection()
@@ -132,10 +132,10 @@ internal fun MacroStackControls(
                     onPlanChange(plan.copy(method = next))
                 }
                 StackChip(
-                    label = if (plan.keepFrames) "KEEP" else "AUTO",
+                    label = if (plan.keepFrames) "Keep" else "Clean",
                     highlighted = plan.keepFrames,
                     hintTitle = "Source Frames",
-                    hintDetail = "AUTO deletes temporary bracket JPEGs after a successful merge. KEEP preserves every frame.",
+                    hintDetail = "Clean deletes temporary bracket JPEGs after a successful merge. Keep preserves every frame.",
                     testTag = "stack_keep"
                 ) {
                     haptics.selection()
@@ -145,14 +145,14 @@ internal fun MacroStackControls(
         }
         Box(modifier = Modifier.fillMaxWidth()) {
             MfExposureScrub(state, focusDispatch, Modifier.fillMaxWidth(), onScrubbingChanged = onMfScrubbingChanged)
-            // Subtle A-B bracket span overlay bar along bottom edge of micrometer well.
+            // Subtle near–far bracket span bar along bottom edge of micrometer well.
             val start = minOf(plan.nearNormalized, plan.farNormalized).coerceIn(0f, 1f)
             val end = maxOf(plan.nearNormalized, plan.farNormalized).coerceIn(0f, 1f)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs)
             ) {
                 if (start > 0.01f) Box(Modifier.weight(start).height(2.dp))
                 Box(
@@ -179,30 +179,24 @@ private fun StackChip(
     val accent = CaptureColors.Accent
     Box(
         modifier = Modifier
-            .height(24.dp)
-            .background(Color(0xFF0E1015), CircleShape)
+            .height(PrismSize.ChipSm)
+            .background(PrismSurface.Well, PrismRadius.Full)
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    if (highlighted) listOf(accent.copy(alpha = 0.72f), accent.copy(alpha = 0.28f))
-                    else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = CircleShape
+                width = PrismBorder.Width,
+                brush = if (highlighted) PrismBorder.active(accent) else PrismBorder.Subtle,
+                shape = PrismRadius.Full
             )
-            .clip(CircleShape)
+            .clip(PrismRadius.Full)
             .holdDetail(hintTitle, hintDetail)
             .testTag(testTag)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = PrismSpace.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (highlighted) accent else Color(0xFFF5F5F7),
-            fontFamily = CaptureMono,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.4.sp,
+            color = if (highlighted) accent else PrismSurface.InkPrimary,
+            style = PrismType.Micro,
             maxLines = 1
         )
     }
@@ -236,60 +230,53 @@ internal fun MacroStackStatusBanner(
         }
         Column(
             modifier = Modifier
-                .background(Color(0xE80D0F14), continuousShape(16.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), continuousShape(16.dp))
-                .padding(horizontal = 12.dp, vertical = 7.dp)
+                .background(PrismSurface.Sheet, continuousShape(PrismRadius.Lg))
+                .border(PrismBorder.Width, PrismBorder.Subtle, continuousShape(PrismRadius.Lg))
+                .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
                 .testTag("macrostack_status"),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Xxs)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
             ) {
                 Box(
                     Modifier
-                        .size(6.dp)
+                        .size(PrismSpace.Xs)
                         .background(
                             when (stackState) {
                                 is FocusStackState.Error -> CaptureColors.Danger
                                 is FocusStackState.Done -> CaptureColors.Success
                                 else -> accent
                             },
-                            CircleShape
+                            PrismRadius.Full
                         )
                 )
                 Text(
                     text = label,
-                    color = Color(0xFFF5F5F7),
-                    fontFamily = CaptureMono,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
+                    color = PrismSurface.InkPrimary,
+                    style = PrismType.Micro,
                     maxLines = 1
                 )
                 if (stackState is FocusStackState.Shooting || stackState is FocusStackState.Fusing) {
                     Text(
                         text = "CANCEL",
                         color = accent,
-                        fontFamily = CaptureMono,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = PrismType.Micro,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(PrismRadius.Full)
                             .clickable(role = Role.Button, onClick = onCancel)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .padding(horizontal = PrismSpace.Xxs, vertical = 2.dp)
                     )
                 } else {
                     Text(
                         text = "OK",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontFamily = CaptureMono,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = PrismSurface.InkSecondary,
+                        style = PrismType.Micro,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(PrismRadius.Full)
                             .clickable(role = Role.Button, onClick = onDismiss)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .padding(horizontal = PrismSpace.Xxs, vertical = 2.dp)
                     )
                 }
             }

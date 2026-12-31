@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,19 +21,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.i18n.tr
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureDimens
-import com.rawr.camera.ui.CaptureMono
-import com.rawr.camera.ui.ViewfinderTextStyle
+import com.rawr.camera.ui.PrismBorder
+import com.rawr.camera.ui.PrismRadius
+import com.rawr.camera.ui.PrismSpace
+import com.rawr.camera.ui.PrismSurface
+import com.rawr.camera.ui.PrismType
 import kotlin.math.abs
 import kotlin.math.exp
 
-internal val LeicaWellBg = Color(0xFF0E1015)
-internal val LeicaWellShape = RoundedCornerShape(14.dp)
+internal val LeicaWellBg = PrismSurface.Well
+internal val LeicaWellShape = RoundedCornerShape(PrismRadius.Md)
 
 /**
  * Machined Leica rangefinder micrometer well (`#0E1015` chamfered plate).
@@ -64,30 +64,26 @@ internal fun LeicaMicrometerWell(
         animationSpec = tween(durationMillis = if (active) 90 else 320),
         label = "leicaDialGlow"
     )
-    val textStyle = LocalTextStyle.current.merge(ViewfinderTextStyle)
-    val edgeTextColor = Color.White.copy(alpha = 0.44f)
 
     Box(
         modifier = modifier
             .background(LeicaWellBg, LeicaWellShape)
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f))
-                ),
+                width = PrismBorder.Width,
+                brush = PrismBorder.Subtle,
                 shape = LeicaWellShape
             )
             .clip(LeicaWellShape)
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val inset = 10.dp.toPx()
+            val inset = PrismSpace.Sm.toPx()
             val left = inset
             val right = size.width - inset
             val center = size.width * 0.5f
             val halfSpan = ((right - left) * 0.5f).coerceAtLeast(1f)
-            val baselineY = size.height - 6.dp.toPx()
-            val majorH = 15.dp.toPx()
-            val minorH = 8.dp.toPx()
+            val baselineY = size.height - PrismSpace.Xs.toPx()
+            val majorH = PrismSpace.Md.toPx()
+            val minorH = PrismSpace.Xs.toPx()
             val majorW = 1.5.dp.toPx()
             val minorW = 1.dp.toPx()
             val detent = CaptureDimens.ExposureDetentSpacing.toPx()
@@ -185,29 +181,23 @@ internal fun LeicaMicrometerWell(
         if (previous.isNotBlank()) {
             Text(
                 text = tr(previous),
-                color = edgeTextColor,
-                style = textStyle,
-                fontFamily = CaptureMono,
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
+                color = PrismSurface.InkMuted,
+                style = PrismType.Micro,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs)
             )
         }
         if (next.isNotBlank()) {
             Text(
                 text = tr(next),
-                color = edgeTextColor,
-                style = textStyle,
-                fontFamily = CaptureMono,
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
+                color = PrismSurface.InkMuted,
+                style = PrismType.Micro,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs)
             )
         }
     }

@@ -357,6 +357,7 @@ data class SetSuperResolution2x(val enabled: Boolean) : SettingsApplicationActio
 data class SetMultiframeRextureNativeRgb(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeRextureDetailRestore(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeRextureGrain(val value: MultiframeRextureGrain) : SettingsApplicationAction
+data class SetMultiframeRexolution(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeRextureBracket(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeQuadMerge(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeCpuAlign(val value: MultiframeCpuAlign) : SettingsApplicationAction

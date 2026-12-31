@@ -8,6 +8,7 @@ internal fun reduceMultiframeSettings(
 ): SettingsUiState = when (action) {
     is SetSuperResolution2x -> state.withValues(state.values.copy(
         experimentalMultiframeEnabled = action.enabled || state.values.experimentalMultiframeEnabled,
+        multiframeRexolution = !action.enabled && state.values.multiframeRexolution,
         multiframeTuning = state.values.multiframeTuning.copy(superResolution2x = action.enabled)
     ))
     is SetMultiframeRextureNativeRgb -> {
@@ -18,6 +19,13 @@ internal fun reduceMultiframeSettings(
     }
     is SetMultiframeRextureGrain -> {
         state.withValues(state.values.copy(multiframeRextureGrain = action.value))
+    }
+    is SetMultiframeRexolution -> {
+        val tuning = state.values.multiframeTuning
+        state.withValues(state.values.copy(
+            multiframeRexolution = action.enabled,
+            multiframeTuning = if (action.enabled) tuning.copy(superResolution2x = false) else tuning
+        ))
     }
     is SetMultiframeRextureBracket -> {
         state.withValues(state.values.copy(multiframeRextureBracket = action.enabled))

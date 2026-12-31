@@ -32,6 +32,8 @@ function(rawr_test name)
   set_tests_properties(${name} PROPERTIES ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}")
 endfunction()
 
+rawr_test(frame_route_test native/frame_route_test.cpp)
+
 rawr_test(gps_metadata_test native/gps_metadata_test.cpp "${APP}/encoding/jpeg/JpegExif.cpp")
 target_link_libraries(gps_metadata_test PRIVATE rawr_tinydng)
 
@@ -87,6 +89,8 @@ rawr_test(auto_key_exposure_test
   "${RAWR_ROOT}/tests/native/auto_key_exposure_test.cpp")
 rawr_test(rawr_auto_exposure_test
   "${RAWR_ROOT}/tests/native/rawr_auto_exposure_test.cpp")
+rawr_test(scene_meter_color_test
+  "${RAWR_ROOT}/tests/native/scene_meter_color_test.cpp")
 rawr_test(camera_focus_controls_test
   "${RAWR_ROOT}/tests/native/camera_focus_controls_test.cpp"
   "${RAWR_ROOT}/app/src/main/cpp/camera/CameraFocusControls.cpp"
@@ -196,6 +200,7 @@ rawr_test(public_description_test
 rawr_test(cpu_align_policy_test
   "${RAWR_ROOT}/tests/native/cpu_align_policy_test.cpp"
   "${RAWR_ROOT}/app/src/main/cpp/capture/multiframe/CpuAlignPolicy.cpp")
+rawr_test(refined_dng_geometry_test "${RAWR_ROOT}/tests/native/refined_dng_geometry_test.cpp")
 rawr_test(multiframe_exif_test
   "${RAWR_ROOT}/tests/native/multiframe_exif_test.cpp"
   "${RAWR_ROOT}/app/src/main/cpp/capture/multiframe/MultiframeDescription.cpp")
@@ -223,6 +228,26 @@ rawr_test(ultrahdr_map_fit_test
 rawr_test(raw_image_ring_queue_test
   "${RAWR_ROOT}/tests/native/raw_image_ring_queue_test.cpp"
   "${RAWR_ROOT}/native/zsl_ring/src/RawImageRing.cpp")
+rawr_test(multiframe_frame_ring_test
+  "${RAWR_ROOT}/tests/native/multiframe_frame_ring_test.cpp"
+  "${APP}/capture/multiframe/MultiframeFrameRing.cpp"
+  "${RAWR_ROOT}/native/zsl_ring/src/RawImageRing.cpp")
+add_subdirectory("${RAWR_ROOT}/native/craw" "${CMAKE_CURRENT_BINARY_DIR}/craw" EXCLUDE_FROM_ALL)
+rawr_test(craw_dump_writer_test native/craw_dump_writer_test.cpp
+  "${APP}/encoding/craw/CrawDumpWriter.cpp"
+  "${APP}/encoding/craw/FrameMetadataTsv.cpp")
+target_link_libraries(craw_dump_writer_test PRIVATE rawr::craw_encoder rawr::craw_decoder)
+rawr_test(craw_dump_exporter_test native/craw_dump_exporter_test.cpp
+  "${APP}/capture/multiframe/CrawDumpExporter.cpp"
+  "${APP}/capture/persistence/CaptureJob.cpp"
+  "${APP}/diagnostics/logging/RuntimeTraceRecorder.cpp"
+  "${APP}/encoding/craw/CrawDumpWriter.cpp"
+  "${APP}/encoding/craw/FrameMetadataTsv.cpp"
+  "${APP}/color/DcpProfile.cpp"
+  "${APP}/color/ColorMath.cpp"
+  "${APP}/geometry/LensDistortion.cpp")
+target_include_directories(craw_dump_exporter_test BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/native/capture_stubs")
+target_link_libraries(craw_dump_exporter_test PRIVATE rawr::craw_encoder rawr::craw_decoder)
 rawr_test(dng_capture_test native/dng_capture_test.cpp
   "${APP}/encoding/dng/DngExif.cpp"
   "${APP}/encoding/dng/DngGainMapOpcode.cpp"
@@ -360,9 +385,11 @@ find_program(GLSLC glslc REQUIRED)
 include("${RAWR_ROOT}/native/vk_common/cmake/EmbedSpirv.cmake")
 embed_spirv(dcp "${APP}/develop/render/shaders/dcp.comp" dcp_spv
   OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+embed_spirv(dcp_tex "${APP}/develop/render/shaders/dcp.comp" dcp_tex_spv FLAGS -DRAWR_DCP_TEXTURE=1
+  OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 rawr_test(dcp_render_test native/dcp_render_test.cpp
   "${APP}/develop/render/DcpRenderStage.cpp"
-  "${APP}/color/DcpRenderData.cpp" "${APP}/color/ColorMath.cpp" ${dcp_HDR})
+  "${APP}/color/DcpRenderData.cpp" "${APP}/color/ColorMath.cpp" ${dcp_HDR} ${dcp_tex_HDR})
 target_include_directories(dcp_render_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
 target_link_libraries(dcp_render_test PRIVATE Vulkan::Vulkan)
 
@@ -383,6 +410,13 @@ add_subdirectory("${RAWR_ROOT}/native/multiframe/output" "${CMAKE_CURRENT_BINARY
 rawr_test(multiframe_site_chroma_bias_vulkan_test native/multiframe_site_chroma_bias_vulkan_test.cpp)
 target_include_directories(multiframe_site_chroma_bias_vulkan_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
 target_link_libraries(multiframe_site_chroma_bias_vulkan_test PRIVATE raw_multiframe_output Vulkan::Vulkan)
+
+rawr_test(rexture_super_res_grid_test "${RAWR_ROOT}/tests/native/rexture_super_res_grid_test.cpp")
+target_include_directories(rexture_super_res_grid_test PRIVATE "${RAWR_ROOT}/native/multiframe/pipeline/include")
+target_link_libraries(rexture_super_res_grid_test PRIVATE Vulkan::Vulkan)
+
+rawr_test(rexolution_memory_plan_test "${RAWR_ROOT}/tests/native/rexolution_memory_plan_test.cpp")
+target_include_directories(rexolution_memory_plan_test PRIVATE "${RAWR_ROOT}/app/src/main/cpp")
 
 rawr_test(raw_reader_drain_test
   "${RAWR_ROOT}/tests/native/raw_reader_drain_test.cpp"

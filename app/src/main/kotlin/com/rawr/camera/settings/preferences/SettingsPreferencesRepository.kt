@@ -428,6 +428,9 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
                     // v37 -> v38: lens shading correction defaults on for photo and video;
                     // existing installs move to it one-time (it can be turned off again).
                     37 -> migrateV37LensShadingDefaults(values)
+                    // v38 -> v39: Wavelet denoise, Medium sharpening, clean neutral base for imported
+                    // look LUTs, and refreshed built-in look presets.
+                    38 -> migrateV38PrismQualityAndLooks(values)
                     else -> {
                         return defaults
                     }
@@ -616,6 +619,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             multiframeRextureNativeRgb = p[Keys.multiframeRextureNativeRgb] ?: d.multiframeRextureNativeRgb,
             multiframeRextureDetailRestore = p[Keys.multiframeRextureDetailRestore] ?: d.multiframeRextureDetailRestore,
             multiframeRextureGrain = enumOrDefault(p[Keys.multiframeRextureGrain], d.multiframeRextureGrain),
+            multiframeRexolution = p[Keys.multiframeRexolution] ?: d.multiframeRexolution,
             multiframeRextureBracket = p[Keys.multiframeRextureBracket] ?: d.multiframeRextureBracket,
             multiframeQuadMerge = p[Keys.multiframeQuadMerge] ?: d.multiframeQuadMerge,
             multiframeTuning =
@@ -866,6 +870,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.multiframeRextureNativeRgb] = v.multiframeRextureNativeRgb
         p[Keys.multiframeRextureDetailRestore] = v.multiframeRextureDetailRestore
         p[Keys.multiframeRextureGrain] = v.multiframeRextureGrain.name
+        p[Keys.multiframeRexolution] = v.multiframeRexolution
         p[Keys.multiframeRextureBracket] = v.multiframeRextureBracket
         p[Keys.multiframeQuadMerge] = v.multiframeQuadMerge
         // Noise-profile selection was removed (always burst-fitted).
@@ -1041,7 +1046,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
 
     private companion object {
         const val LEGACY_SCHEMA_VERSION = 0
-        const val CURRENT_SCHEMA_VERSION = 38
+        const val CURRENT_SCHEMA_VERSION = 39
         const val HIGH_RES_LENS_SEED_VERSION = 1
     }
 
@@ -1180,6 +1185,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val multiframeRextureNativeRgb = booleanPreferencesKey("multiframe_rexture_native_rgb")
         val multiframeRextureDetailRestore = booleanPreferencesKey("multiframe_rexture_detail_restore")
         val multiframeRextureGrain = stringPreferencesKey("multiframe_rexture_grain")
+        val multiframeRexolution = booleanPreferencesKey("multiframe_rexolution")
         val multiframeRextureBracket = booleanPreferencesKey("multiframe_rexture_bracket")
         val multiframeQuadMerge = booleanPreferencesKey("multiframe_quad_merge")
         val camera2NoiseModelEnabled = booleanPreferencesKey("camera2_noise_model_enabled")

@@ -30,8 +30,11 @@ namespace rawrcam::develop::rendered {
 
 // One resolution for viewfinder, video and stills: the filter on Gaussian level 2 (1/4 per axis) and the
 // guided upsample, so the viewfinder matches the photo.
-// halfPyramid: the remapped pyramid in fp16 (stills) or fp32 (viewfinder, video).
+// halfPyramid: the remapped pyramid in fp16 or fp32. Viewfinder and video use fp32; stills ask stillHalfPyramid.
 rawr::local_tone::LlfConfig dynamicRangeConfig(bool halfPyramid = true) noexcept;
+// Stills keep the fp16 pyramid except on Adreno GPUs before the 800 series, where it corrupts the picture (white
+// areas, black holes): seen in photos on Adreno 750 (Galaxy S24 Ultra, Xiaomi 14 Ultra), as in the viewfinder (#241).
+bool stillHalfPyramid(std::uint32_t vendorId, const char* deviceName) noexcept;
 rawr::local_tone::LlfParams llfParams(const tonemap_integration::LookDynamicRange& dr) noexcept;
 rawr::local_tone::DehazeParams dehazeParams(const tonemap_integration::LookDynamicRange& dr) noexcept;
 // Stored camera RGB -> the luminance the filter works on (AP1 Y, as rendered).
@@ -44,7 +47,8 @@ struct DynamicRangeTargets {
 };
 
 struct DynamicRangeRecord {
-    bool dehaze = false;    // estimate recorded and applied (fused into the filter or standalone)
+    bool dehaze = false;    // applied (fused into the filter or standalone)
+    bool dehazeReused = false;  // ... with the previous frame's estimate
     bool analysed = false;  // local Laplacian statistics recorded
     bool applied = false;   // local Laplacian gain applied
     bool identity = false;  // the plan's gain is 1 (scene within the level's range): the filter's apply was skipped
@@ -57,10 +61,12 @@ class DynamicRangeStage final {
     using Diagnostic = std::function<void(const std::string&)>;
     // slots: frames in flight (each slot is reused only after its previous command buffer completed).
     // Processors are created on first use.
-    // halfPyramid: fp16 remapped pyramid (stills). The realtime users pass false: fp16 corrupts the live picture on
-    // Adreno 750 (white areas, black holes, posterised edges, black frames) while fp32 is clean.
+    // halfPyramid: fp16 remapped pyramid. The realtime users pass false: fp16 corrupts the live picture on Adreno 750
+    // (white areas, black holes, posterised edges, black frames) while fp32 is clean. Stills: see stillHalfPyramid.
+    // reuseDehaze: recordRealtime makes the dehaze estimate on every other frame only and recovers the frame between
+    // with its predecessor's (viewfinder; the haze map then trails by one frame).
     DynamicRangeStage(const rawr::vk::GpuContext& gpu, std::uint32_t slots, Diagnostic diagnostic = {},
-                      bool halfPyramid = true);
+                      bool halfPyramid = true, bool reuseDehaze = false);
     ~DynamicRangeStage();
     DynamicRangeStage(const DynamicRangeStage&) = delete;
     DynamicRangeStage& operator=(const DynamicRangeStage&) = delete;
@@ -83,6 +89,8 @@ class DynamicRangeStage final {
     std::uint64_t deviceBytes() const;
     // Frees the scratch (pipelines stay). No work may be in flight.
     void releaseScratch() noexcept;
+    // Builds the Local tone and Dehaze pipelines now rather than on first use. False when unavailable.
+    bool prewarm() { return ensure(); }
     VkDevice device() const noexcept { return gpu_.device; }
 
    private:
@@ -94,6 +102,13 @@ class DynamicRangeStage final {
     };
     rawr::vk::GpuContext gpu_;
     bool halfPyramid_;
+    bool reuseDehaze_;
+    struct {  // the last frame's estimate, if it may serve the next frame
+        bool valid = false;
+        std::uint32_t slot = 0, width = 0, height = 0;
+        float strength = 0.0f, distance = 0.0f;
+        std::chrono::steady_clock::time_point at{};
+    } haze_;
     std::uint32_t slotCount_;
     Diagnostic diagnostic_;
     std::unique_ptr<rawr::local_tone::LocalLaplacianProcessor> llf_;

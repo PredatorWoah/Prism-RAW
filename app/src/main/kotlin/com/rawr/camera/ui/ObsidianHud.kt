@@ -21,18 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureFormat
 import java.util.Locale
@@ -62,7 +56,9 @@ internal fun ObsidianHudPill(
         if (isCrop && extended) {
             add("${String.format(Locale.US, "%.1f", digitalZoom)}×")
         }
-        optics.aperture?.let { add("f/%.1f".format(Locale.US, it)) }
+        if (extended) {
+            optics.aperture?.let { add("f/%.1f".format(Locale.US, it)) }
+        }
         applied.shutter?.displayLabel?.let { add(it) }
         applied.iso?.displayLabel?.let { add("ISO $it") }
         live.evReadout()?.let { add(it) }
@@ -76,21 +72,15 @@ internal fun ObsidianHudPill(
     val label = parts.joinToString(" · ")
     val interaction = remember { MutableInteractionSource() }
     val press = rememberLiquidPress(interaction)
-    val pillShape = RoundedCornerShape(12.dp)
+    val pillShape = RoundedCornerShape(PrismRadius.Md)
 
     Box(
         modifier = modifier
-            .height(24.dp)
+            .height(PrismSize.ChipSm)
             .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 540f))
             .liquidPressScale({ press.value })
-            .background(Color(0xFF0E1015), pillShape)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = pillShape
-            )
+            .background(PrismSurface.Well, pillShape)
+            .border(width = PrismBorder.Width, brush = PrismBorder.Subtle, shape = pillShape)
             .clip(pillShape)
             .holdDetail(
                 "Live Telemetry HUD",
@@ -107,25 +97,13 @@ internal fun ObsidianHudPill(
                     extended = !extended
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xxs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.96f),
-            style = TextStyle(
-                fontFamily = CaptureMono,
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
-                letterSpacing = (-0.2).sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-                shadow = androidx.compose.ui.graphics.Shadow(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
-                    blurRadius = 3f
-                )
-            ),
+            color = PrismSurface.InkPrimary,
+            style = PrismType.Caption.copy(shadow = PrismType.HudShadow),
             maxLines = if (extended) 2 else 1,
             overflow = TextOverflow.Ellipsis
         )

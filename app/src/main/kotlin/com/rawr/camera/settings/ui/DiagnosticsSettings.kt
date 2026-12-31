@@ -118,7 +118,8 @@ internal fun DebugSettings(
                 checked = state.values.pipelineDiagnosticsEnabled
             ) { dispatch.invoke(SetPipelineDiagnosticsEnabled(it)) }
             SettingsSwitchRow(
-                title = "Dump RZSL on Shutter",
+                title = "Dump CRAW on Shutter",
+                testTag = SettingsTestTags.row("Debug", "dump_craw"),
                 checked = state.values.persistZslRingOnShutterEnabled,
                 enabled = state.values.experimentalMultiframeEnabled
             ) { enabled ->

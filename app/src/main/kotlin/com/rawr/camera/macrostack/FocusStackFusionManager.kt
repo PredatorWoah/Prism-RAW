@@ -136,10 +136,12 @@ class FocusStackFusionManager(
                 }
 
                 _state.value = FocusStackState.Fusing(StackFusion.Phase.ALIGNING, 0, uris.size, 0.02f, plan.method)
+                val dynamicBudget = (Runtime.getRuntime().maxMemory() * 0.65).toLong()
+                    .coerceIn(MAX_FUSION_MEMORY_BYTES, MAX_DYNAMIC_FUSION_MEMORY_BYTES)
                 val fusedResult = fusion.run(
                     frames = frames,
                     listener = listener,
-                    memoryBudget = MAX_FUSION_MEMORY_BYTES,
+                    memoryBudget = dynamicBudget,
                     method = plan.method
                 )
                 val result = fusedResult.image
@@ -333,6 +335,7 @@ class FocusStackFusionManager(
     companion object {
         private const val TAG = "FocusStackFusion"
         private const val MAX_FUSION_MEMORY_BYTES = 180L * 1024L * 1024L
+        private const val MAX_DYNAMIC_FUSION_MEMORY_BYTES = 420L * 1024L * 1024L
         private const val MAX_ALIGN_LONG_EDGE = 768
 
         internal fun computeSampleSize(longEdge: Int, maxEdge: Int): Int {

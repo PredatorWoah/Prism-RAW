@@ -596,13 +596,15 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
         baseDngDisplayName: String,
         mergedDngDisplayName: String,
         jpegDisplayName: String,
-        dumpRzslRequested: Boolean,
+        crawDumpFd: Int,
+        crawDumpDisplayName: String,
         multiframeTuning: MultiframeTuning,
         multiframeBaseFrameMode: com.rawr.camera.settings.model.MultiframeBaseFrameMode,
         multiframeChromaDenoise: Boolean = false,
         multiframeDetailRestore: Boolean = false,
         multiframeRextureFullStep: Boolean = false,
         multiframeCpuAlign: Int = 0,
+        multiframeRexolution: Boolean = false,
         distortionCorrectionEnabled: Boolean,
         filmDescription: String?,
         defringeEnabled: Boolean,
@@ -651,11 +653,13 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
             baseDngDisplayName,
             mergedDngDisplayName,
             jpegDisplayName,
-            dumpRzslRequested,
-            // Tuning contract + chroma-denoise flag (JNI index 22) + merge values (23-28) + Rexture detail restoration (29; 0 off, 1 on, 2 on with the step at full strength) + CPU alignment mode (30).
+            crawDumpFd,
+            crawDumpDisplayName,
+            // Tuning contract + chroma-denoise flag (JNI index 22) + merge values (23-28) + Rexture detail restoration (29; 0 off, 1 on, 2 on with the step at full strength) + CPU alignment mode (30) + Rexolution (31).
             multiframeTuning.sanitized().let { tuning ->
                 tuning.nativeValues() + (if (multiframeChromaDenoise) 1f else 0f) + tuning.nativeMergeValues() +
-                    (if (!multiframeDetailRestore) 0f else if (multiframeRextureFullStep) 2f else 1f) + multiframeCpuAlign.coerceIn(0, 2).toFloat()
+                    (if (!multiframeDetailRestore) 0f else if (multiframeRextureFullStep) 2f else 1f) + multiframeCpuAlign.coerceIn(0, 2).toFloat() +
+                    (if (multiframeRexolution) 1f else 0f)
             },
             multiframeBaseFrameMode.nativeId,
             distortionCorrectionEnabled,

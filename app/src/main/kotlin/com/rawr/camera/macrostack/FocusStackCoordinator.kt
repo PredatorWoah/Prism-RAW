@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /**
  * Orchestrates sequential manual-focus bracket captures on top of Prism RAW's verified
@@ -75,7 +76,14 @@ class FocusStackCoordinator(
                 // Drop from H (50 MP) full-sensor route to matching standard 12.5 MP sibling for fast bracketing.
                 if (fastLensId != prevLensId) {
                     dispatch(SelectLens(fastLensId))
-                    delay(650L)
+                    val lensWaitStart = System.currentTimeMillis()
+                    while (stateProvider().selectedLensId != fastLensId &&
+                        System.currentTimeMillis() - lensWaitStart < 3_000L
+                    ) {
+                        delay(50L)
+                    }
+                    // Let the new session finish configuring so it does not reset MF back to AF-C.
+                    delay(350L)
                 }
                 // Ensure JPEG output so the background fusion engine receives decoded frames quickly.
                 if (!before.jpegEnabled && !before.capabilities.dngOnly) {
@@ -83,13 +91,30 @@ class FocusStackCoordinator(
                     delay(120L)
                 }
                 dispatch(SetFocusMode(FocusMode.Mf))
-                delay(150L)
+                delay(180L)
 
                 for ((index, target) in steps.withIndex()) {
                     fusionManager.setShooting(index, steps.size)
+                    // Keep MF locked across frames in case any transient state restored AF-C.
+                    if (stateProvider().focus.mode != FocusMode.Mf) {
+                        dispatch(SetFocusMode(FocusMode.Mf))
+                        delay(80L)
+                    }
                     dispatch(SetManualFocus(target))
-                    // Allow lens focus motor to park cleanly on MT6993 without risky vendor burst keys.
-                    delay(220L)
+                    // Poll live lens diopters until the motor settles on target (min 180ms, max 900ms).
+                    delay(180L)
+                    val settleStart = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - settleStart < 720L) {
+                        val s = stateProvider()
+                        val minD = s.capabilities.manualFocus.minimumFocusDistance
+                        val applied = s.focus.appliedFocusDiopters
+                        if (minD > 0f && applied != null && applied.isFinite()) {
+                            val expectedD = (1f - target) * minD
+                            val tol = maxOf(0.05f, expectedD * 0.04f)
+                            if (abs(applied - expectedD) <= tol) break
+                        }
+                        delay(40L)
+                    }
 
                     val frameDeferred = CompletableDeferred<Uri>()
                     waitingFrame = frameDeferred

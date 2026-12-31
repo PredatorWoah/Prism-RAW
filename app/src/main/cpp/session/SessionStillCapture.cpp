@@ -180,11 +180,16 @@ void SessionEngine::setPersistZslRingEnabled(bool enabled) {
 }
 void SessionEngine::setExperimentalMultiframeEnabled(bool enabled) {
     std::lock_guard<std::mutex> lock(mu_);
-    capture_.multiframe().setExperimentalMultiframeEnabled(enabled);
+    multiframeWanted_ = enabled;
+    if (enabled || !multiframePressInFlight_) applyMultiframeSwitchLocked();
+}
+void SessionEngine::applyMultiframeSwitchLocked() {
+    if (capture_.multiframe().experimentalMultiframeEnabled() == multiframeWanted_) return;
+    capture_.multiframe().setExperimentalMultiframeEnabled(multiframeWanted_);
     // Fill the bridge the ring copies from, so the toggle needs no camera
     // restart. Turning off keeps it until the next reconfigure drops it.
-    if (enabled) realtime_.ensureMultiframeBridge();
-    LOGI("MULTIFRAME_EXPERIMENTAL enabled=%s", enabled ? "true" : "false");
+    if (multiframeWanted_) realtime_.ensureMultiframeBridge();
+    LOGI("MULTIFRAME_EXPERIMENTAL enabled=%s", multiframeWanted_ ? "true" : "false");
 }
 rawr::local_tone::LiftNoise SessionEngine::liftNoiseFor(const metadata::FrameMetadataSnapshot& m, float renderGain,
                                                         std::uint32_t frames) noexcept {
@@ -223,6 +228,21 @@ void SessionEngine::setRextureBracketEnabled(bool enabled) {
     capture_.multiframe().setRextureBracketEnabled(enabled);
 }
 uint32_t SessionEngine::prepareExperimentalMultiframe(uint32_t maxFrames, bool bracket, bool quadMerge) {
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        multiframePressInFlight_ = true;
+    }
+    const auto frames = collectMultiframeBurst(maxFrames, bracket, quadMerge);
+    // Fewer than two frames is no merge: nothing further is started or cancelled. Otherwise the press ends in
+    // startPreparedMultiframeCapture or cancelPreparedMultiframeCapture.
+    if (frames < 2u) {
+        std::lock_guard<std::mutex> lock(mu_);
+        multiframePressInFlight_ = false;
+        applyMultiframeSwitchLocked();
+    }
+    return frames;
+}
+uint32_t SessionEngine::collectMultiframeBurst(uint32_t maxFrames, bool bracket, bool quadMerge) {
     // Long exposure (shutter past the viewfinder cap): the ZSL ring holds only
     // viewfinder frames, so the merge takes a burst
     // of post-shutter frames at that shutter (full-size stills below on a
@@ -462,7 +482,7 @@ uint32_t SessionEngine::adoptCollectedBurst(
 }
 uint64_t SessionEngine::startPreparedMultiframeCapture(
     rawrcam::encoding::dng::DngCaptureContext baseDng, rawrcam::encoding::dng::DngCaptureContext mergedDng,
-    rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+    rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
     rawrcam::capture::multiframe::MultiframeTuning tuning,
     rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode) {
     uint64_t requestId = 0;
@@ -491,14 +511,18 @@ uint64_t SessionEngine::startPreparedMultiframeCapture(
         baseDng.autoKeyEv = tone.adaptiveTone.liftEv;
         mergedDng.autoKeyEv = baseDng.autoKeyEv;
         requestId = capture_.multiframe().startPreparedMultiframeCapture(
-            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), dumpRzslRequested, tuning, baseFrameMode,
+            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), std::move(crawDump), tuning, baseFrameMode,
             tone, look_.requestedFilmEnabled(), look_.filmLook());
+        multiframePressInFlight_ = false;
+        applyMultiframeSwitchLocked();
     }
     return requestId;
 }
 void SessionEngine::cancelPreparedMultiframeCapture() {
     std::lock_guard<std::mutex> lock(mu_);
     capture_.multiframe().cancelPreparedMultiframeCapture();
+    multiframePressInFlight_ = false;
+    applyMultiframeSwitchLocked();
 }
 
 }  // namespace rawrcam::session

@@ -184,7 +184,7 @@ internal fun PhysicalCaptureLayout(
     SideEffect {
         glassCamera?.idlePowerSave = idleActive
         glassCamera?.paused = gallery
-        glassCamera?.heavySheetOpen = topOpen || diagnosticsOpen || looks
+        glassCamera?.heavySheetOpen = topOpen || diagnosticsOpen
     }
     LaunchedEffect(idleActive) {
         onIdlePowerSaveChanged(idleActive)
@@ -294,7 +294,8 @@ internal fun PhysicalCaptureLayout(
         if (mfScrubbing) {
             mfLoupeActive = true
             // Safety ceiling if a drag gesture is interrupted by the OS without firing end/cancel.
-            kotlinx.coroutines.delay(1_800L)
+            // mfLastTick is a LaunchedEffect key, so active dragging keeps resetting this timeout.
+            kotlinx.coroutines.delay(3_500L)
             mfScrubbing = false
             mfLoupeActive = false
         } else if (mfLoupeActive) {
@@ -323,7 +324,8 @@ internal fun PhysicalCaptureLayout(
     }
     val tooltipState = remember { ObsidianTooltipState() }
     val bottomPages = (listOf(DrawerPage.Look) + arrangement.bottomDrawer.filter { it != DrawerPage.Customize }).distinct()
-    val blocked = panelVisible || gallery
+    val stackShooting = focusStackState is com.rawr.camera.macrostack.FocusStackState.Shooting
+    val blocked = panelVisible || gallery || stackShooting
     val touchTracker = Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
@@ -349,9 +351,9 @@ internal fun PhysicalCaptureLayout(
         }
         // Measure occlusion instead of intercepting drags that open the lower drawer.
         val bayTop = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-        val telemetryBarHeight = 32.dp
-        val maxFullWidthReserve = (maxHeight - CaptureDimens.TopBarHeight - telemetryBarHeight - maxWidth * (4f / 3f)).coerceAtLeast(156.dp)
-        val bayReserveHeight = if (wideCrop) 0.dp else minOf(258.dp, maxFullWidthReserve)
+        val telemetryBarHeight = PrismSize.TelemetryBar
+        val maxFullWidthReserve = (maxHeight - CaptureDimens.TopBarHeight - telemetryBarHeight - maxWidth * (4f / 3f)).coerceAtLeast(160.dp)
+        val bayReserveHeight = if (wideCrop) 0.dp else minOf(224.dp, maxFullWidthReserve)
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - telemetryBarHeight - bayReserveHeight).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, if (wideCrop) maxWidth else viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
@@ -407,42 +409,37 @@ internal fun PhysicalCaptureLayout(
                         .fillMaxWidth()
                         .height(telemetryBarHeight)
                         .cameraBodySurface()
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = PrismSpace.Sm),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     val showQuickChips = !activePanel && !looks && !panelVisible
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Xs)
                     ) {
                         if (showQuickChips) {
                             val aspectActive = state.aspectPanelOpen || state.photoAspect != com.rawr.camera.model.PhotoAspect.Native
                             Box(
                                 modifier = Modifier
-                                    .height(24.dp)
-                                    .background(Color(0xFF0E1015), CircleShape)
+                                    .height(PrismSize.ChipSm)
+                                    .background(PrismSurface.Well, PrismRadius.Full)
                                     .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            if (aspectActive) listOf(CaptureColors.Accent.copy(alpha = 0.72f), CaptureColors.Accent.copy(alpha = 0.28f))
-                                            else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
-                                        ),
-                                        shape = CircleShape
+                                        width = PrismBorder.Width,
+                                        brush = if (aspectActive) PrismBorder.active(CaptureColors.Accent) else PrismBorder.Subtle,
+                                        shape = PrismRadius.Full
                                     )
-                                    .clip(CircleShape)
+                                    .clip(PrismRadius.Full)
                                     .testTag("obsidian_aspect")
                                     .semantics { contentDescription = "Aspect ratio" }
                                     .clickable(role = Role.Button) { openAspectPanel() }
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = PrismSpace.Xs),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = state.photoAspect.shortLabel.uppercase(),
-                                    color = if (state.aspectPanelOpen) CaptureColors.Accent else Color.White.copy(alpha = 0.80f),
-                                    fontFamily = CaptureMono,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    color = if (state.aspectPanelOpen) CaptureColors.Accent else PrismSurface.InkSecondary,
+                                    style = PrismType.Micro,
                                     maxLines = 1
                                 )
                             }
@@ -452,7 +449,7 @@ internal fun PhysicalCaptureLayout(
                     if (arrangement.viewfinderHud && !panelVisible && tooltipState.active == null) {
                         ObsidianHudPill(
                             state = state,
-                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp)
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = PrismSpace.Xs)
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
@@ -461,17 +458,14 @@ internal fun PhysicalCaptureLayout(
                         val monActive = state.monitorPanelOpen || state.activeScopes.isNotEmpty() || state.armedOverlays.isNotEmpty()
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
-                                .background(Color(0xFF0E1015), CircleShape)
+                                .size(PrismSize.ControlSm)
+                                .background(PrismSurface.Well, PrismRadius.Full)
                                 .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        if (monActive) listOf(CaptureColors.Accent.copy(alpha = 0.72f), CaptureColors.Accent.copy(alpha = 0.28f))
-                                        else listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f))
-                                    ),
-                                    shape = CircleShape
+                                    width = PrismBorder.Width,
+                                    brush = if (monActive) PrismBorder.active(CaptureColors.Accent) else PrismBorder.Subtle,
+                                    shape = PrismRadius.Full
                                 )
-                                .clip(CircleShape)
+                                .clip(PrismRadius.Full)
                                 .holdDetail("Monitoring Tools", "Toggle Waveform, Vectorscope, Focus Peaking, False Color & Zebra clipping aids.")
                                 .testTag("obsidian_monitor")
                                 .semantics { contentDescription = "Monitoring and overlays" }
@@ -481,12 +475,12 @@ internal fun PhysicalCaptureLayout(
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = null,
-                                tint = if (monActive) CaptureColors.Accent else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(13.dp)
+                                tint = if (monActive) CaptureColors.Accent else PrismSurface.InkPrimary,
+                                modifier = Modifier.size(PrismSize.IconSm)
                             )
                         }
                     } else {
-                        Spacer(Modifier.size(24.dp))
+                        Spacer(Modifier.size(PrismSize.ControlSm))
                     }
                 }
             } else {
@@ -561,7 +555,7 @@ internal fun PhysicalCaptureLayout(
                             stackState = focusStackState,
                             onCancel = onCancelFocusStack,
                             onDismiss = onDismissFocusStackStatus,
-                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = PrismSpace.Xs)
                         )
                         AnimatedVisibility(
                             visible = looks && !panelVisible,
@@ -577,7 +571,7 @@ internal fun PhysicalCaptureLayout(
                                 transformOrigin = TransformOrigin(0.86f, 1.0f)
                             ) + slideOutVertically(tween(180, easing = smoothOut)) { (it * 0.34f).toInt() } +
                                 fadeOut(tween(130, easing = smoothOut)),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
                         ) {
                             ObsidianLooks(renderProfiles, onSelectRenderProfile) { looks = false }
                         }
@@ -629,7 +623,14 @@ internal fun PhysicalCaptureLayout(
                                 onQuickEvent(CaptureQuickEvent.SetArrangement(arrangement.copy(photoDialMode = next)))
                             },
                             stackMode = stackMode,
-                            onSetStackMode = { next -> stackMode = next },
+                            onSetStackMode = { next ->
+                                stackMode = next
+                                if (next && state.capabilities.manualFocus.supported &&
+                                    state.focus.mode != com.rawr.camera.model.FocusMode.Mf
+                                ) {
+                                    dispatch(com.rawr.camera.architecture.SetFocusMode(com.rawr.camera.model.FocusMode.Mf))
+                                }
+                            },
                             stackPlan = stackPlan,
                             onStackPlanChange = { next -> stackPlan = next },
                             onTriggerStack = { onStartFocusStack(stackPlan) },
@@ -686,9 +687,9 @@ internal fun PhysicalCaptureLayout(
                 }
                 if (comparingLook) {
                     // So it is obvious the preview is showing the look without your changes.
-                    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(CaptureTestTags.panelItem("look_compare_badge"))
-                        .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = PrismSpace.Sm).testTag(CaptureTestTags.panelItem("look_compare_badge"))
+                        .background(Color.Black.copy(alpha = .64f), RoundedCornerShape(PrismRadius.Md))
+                        .padding(horizontal = PrismSpace.Sm, vertical = PrismSpace.Xs)
                     ) { CaptureText("Before", LabelColor, size = 12, emphasized = true, overPreview = true) }
                 }
                 if (bottomOpen) {

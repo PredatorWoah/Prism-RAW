@@ -4,6 +4,7 @@ import com.rawr.camera.settings.model.AntiFlicker
 import com.rawr.camera.settings.model.FocusPeakingColor
 import com.rawr.camera.settings.model.HighlightProtection
 import com.rawr.camera.settings.model.MfLoupeMode
+import com.rawr.camera.settings.model.MultiframeMergeAlgorithm
 import com.rawr.camera.settings.model.RawrAeSettings
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.settings.model.SettingsValues
@@ -63,6 +64,7 @@ data class ViewfinderQuickState(
     val focusPeakingColor: FocusPeakingColor = FocusPeakingColor.Green,
     val mfLoupe: MfLoupeMode = MfLoupeMode.Off,
     val superResolution2x: Boolean = false,
+    val multiframeRexolution: Boolean = false,
     val ultraHdr: Boolean = true,
     /** Recording locks the rail like it locks the render profile. */
     val locked: Boolean = false,
@@ -89,6 +91,9 @@ internal fun SettingsValues.toViewfinderQuickState(
         if (isVideo) VIDEO_HIGHLIGHT_COMPRESSION_DEFAULT else PHOTO_HIGHLIGHT_COMPRESSION_DEFAULT
     return ViewfinderQuickState(
         superResolution2x = multiframeTuning.superResolution2x,
+        multiframeRexolution = multiframeRexolution &&
+            multiframeTuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture &&
+            !multiframeQuadMerge,
         ultraHdr = ultraHdrEnabled,
         lensVariants = lensVariants,
         arrangement = controlArrangement,

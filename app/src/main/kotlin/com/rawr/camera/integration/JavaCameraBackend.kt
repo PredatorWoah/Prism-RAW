@@ -60,6 +60,9 @@ class JavaCameraBackend(context: Context) {
         return device
     }
 
+    @Keep
+    fun characteristics(cameraId: String): CameraCharacteristics? = characteristicsOf(cameraId)
+
     private fun characteristicsOf(cameraId: String): CameraCharacteristics? =
         runCatching { manager.getCameraCharacteristics(cameraId) }.getOrNull()
 
@@ -174,10 +177,10 @@ class JavaCameraDevice internal constructor(
             session = created
             created
         } catch (e: CameraAccessException) {
-            fail(accessError(e.reason), "access_${e.reason}: ${e.message}").let { null }
+            fail(accessError(e.reason), "access_${e.reason}:${e.message}").let { null }
         } catch (e: RuntimeException) {
             Log.w(TAG, "configure camera=$cameraId", e)
-            fail(ERROR_INVALID_PARAMETER, "${e.javaClass.simpleName}: ${e.message}").let { null }
+            fail(ERROR_INVALID_PARAMETER, "${e.javaClass.simpleName}:${e.message}").let { null }
         }
     }
 
@@ -200,7 +203,7 @@ class JavaCameraDevice internal constructor(
     private fun fail(code: Int, reason: String) {
         status = code
         error = reason
-        Log.w(TAG, "camera=$cameraId status=$code $reason")
+        Log.w(TAG, "camera=$cameraId status=$code$reason")
     }
 
     private fun openError(code: Int, disconnected: Boolean) = when {
@@ -326,7 +329,7 @@ class JavaCameraSession internal constructor(
         return try {
             block(s)
         } catch (e: CameraAccessException) {
-            error = "access_${e.reason}: ${e.message}"
+            error = "access_${e.reason}:${e.message}"
             ERROR_CAMERA_DEVICE
         } catch (e: IllegalStateException) {
             error = "state: ${e.message}"

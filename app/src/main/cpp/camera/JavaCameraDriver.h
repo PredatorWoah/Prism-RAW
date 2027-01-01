@@ -1,4 +1,5 @@
 #pragma once
+#include <camera/NdkCameraMetadata.h>
 #include <jni.h>
 
 #include <memory>
@@ -14,6 +15,9 @@ namespace rawrcam::camera {
 // receives the results through ACameraMetadata_fromCameraMetadata.
 void installJavaCameraBackend(JNIEnv* env, jobject backend);
 bool javaCameraBackendInstalled();
+// Reads CameraCharacteristics through Java CameraManager and converts it to native ACameraMetadata.
+// Caller owns the returned pointer and must free it with ACameraMetadata_free.
+ACameraMetadata* javaCameraCharacteristics(const std::string& cameraId);
 // Opens cameraId through Camera2 and blocks until it is open or failed. status: an ACAMERA_* value.
 std::unique_ptr<CameraDeviceDriver> openJavaCamera(const std::string& cameraId, CameraDeviceCallbackContext* context,
                                                    RequestStatus* status, std::string* error);

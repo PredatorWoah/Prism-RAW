@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include "camera/CameraMetadataTags.h"
+#include "camera/JavaCameraDriver.h"
 
 namespace rawrcam::camera {
 namespace {
@@ -110,12 +111,21 @@ namespace {
 constexpr int kHiddenIdGap = 16;
 constexpr int kHiddenIdMax = 63;
 
-bool hasCharacteristics(ACameraManager* manager, const std::string& id) {
+ACameraMetadata* getCharacteristicsWithFallback(ACameraManager* manager, const std::string& id) {
     ACameraMetadata* characteristics = nullptr;
-    const bool ok = ACameraManager_getCameraCharacteristics(manager, id.c_str(), &characteristics) == ACAMERA_OK &&
-                    characteristics;
+    if (ACameraManager_getCameraCharacteristics(manager, id.c_str(), &characteristics) == ACAMERA_OK &&
+        characteristics) {
+        return characteristics;
+    }
     if (characteristics) ACameraMetadata_free(characteristics);
-    return ok;
+    return javaCameraCharacteristics(id);
+}
+
+bool hasCharacteristics(ACameraManager* manager, const std::string& id) {
+    ACameraMetadata* characteristics = getCharacteristicsWithFallback(manager, id);
+    if (!characteristics) return false;
+    ACameraMetadata_free(characteristics);
+    return true;
 }
 
 // The hidden ids of a device never change while the listed ones stay the same, but finding them costs a failed
@@ -123,13 +133,16 @@ bool hasCharacteristics(ACameraManager* manager, const std::string& id) {
 // are the same; an empty list (the camera service restarting) is never kept.
 std::mutex gCandidatesMutex;
 std::set<std::string> gCandidatesFor;
+bool gCandidatesWithJava = false;
 std::vector<std::string> gCandidates;
 std::set<std::string> gEmittedFor;  // the listed ids the discovery lines were last written for
+bool gEmittedWithJava = false;
 
 std::vector<std::string> discoveryCandidates(ACameraManager* manager, const std::set<std::string>& enumerated) {
+    const bool withJava = javaCameraBackendInstalled();
     if (!enumerated.empty()) {
         std::lock_guard<std::mutex> lock(gCandidatesMutex);
-        if (enumerated == gCandidatesFor && !gCandidates.empty()) return gCandidates;
+        if (enumerated == gCandidatesFor && withJava == gCandidatesWithJava && !gCandidates.empty()) return gCandidates;
     }
     std::vector<std::string> ids;
     int lastHit = -1;
@@ -146,6 +159,7 @@ std::vector<std::string> discoveryCandidates(ACameraManager* manager, const std:
     if (!enumerated.empty()) {
         std::lock_guard<std::mutex> lock(gCandidatesMutex);
         gCandidatesFor = enumerated;
+        gCandidatesWithJava = withJava;
         gCandidates = ids;
     }
     return ids;
@@ -160,16 +174,16 @@ std::vector<std::string> cameraDiscoveryCandidates(ACameraManager* manager) {
 void emitCameraDiscovery(ACameraManager* manager, const CameraDiagnostic& diagnostic) {
     if (!manager || !diagnostic) return;
     const auto enumerated = enumeratedCameraIds(manager);
+    const bool withJava = javaCameraBackendInstalled();
     {
         // One write per process (and per change of the listed ids): every camera start would repeat the same lines.
         std::lock_guard<std::mutex> lock(gCandidatesMutex);
-        if (!enumerated.empty() && enumerated == gEmittedFor) return;
+        if (!enumerated.empty() && enumerated == gEmittedFor && withJava == gEmittedWithJava) return;
     }
     bool complete = true;
     for (const auto& cameraId : discoveryCandidates(manager, enumerated)) {
-        ACameraMetadata* characteristics = nullptr;
-        if (ACameraManager_getCameraCharacteristics(manager, cameraId.c_str(), &characteristics) != ACAMERA_OK ||
-            !characteristics) {
+        ACameraMetadata* characteristics = getCharacteristicsWithFallback(manager, cameraId);
+        if (!characteristics) {
             complete = false;  // the service is not steady yet: the next start writes the lines again
             continue;
         }
@@ -199,6 +213,7 @@ void emitCameraDiscovery(ACameraManager* manager, const CameraDiagnostic& diagno
     if (complete && !enumerated.empty()) {
         std::lock_guard<std::mutex> lock(gCandidatesMutex);
         gEmittedFor = enumerated;
+        gEmittedWithJava = withJava;
     }
 }
 

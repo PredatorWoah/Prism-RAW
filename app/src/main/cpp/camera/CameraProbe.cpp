@@ -18,6 +18,7 @@
 #include "camera/CameraRouting.h"
 #include "camera/CameraProfileJson.h"
 #include "camera/CameraMetadataTags.h"
+#include "camera/JavaCameraDriver.h"
 #include "geometry/RawGeometry.h"
 
 namespace rawrcam::camera {
@@ -35,7 +36,10 @@ std::optional<ACameraMetadata_const_entry> entry(const ACameraMetadata* metadata
 
 MetadataPtr characteristics(ACameraManager* manager, const std::string& id) {
     ACameraMetadata* raw = nullptr;
-    if (ACameraManager_getCameraCharacteristics(manager, id.c_str(), &raw) != ACAMERA_OK) raw = nullptr;
+    if (ACameraManager_getCameraCharacteristics(manager, id.c_str(), &raw) != ACAMERA_OK || !raw) {
+        if (raw) ACameraMetadata_free(raw);
+        raw = javaCameraCharacteristics(id);
+    }
     return {raw, ACameraMetadata_free};
 }
 
@@ -125,7 +129,7 @@ std::vector<std::string> physicalIds(const ACameraMetadata* chars) {
     const auto e = entry(chars, ACAMERA_LOGICAL_MULTI_CAMERA_PHYSICAL_IDS);
     if (!e || !e->data.u8) return ids;
     std::string current;
-    for (uint32_t i = 0; i < e->count; ++i) {
+        for (uint32_t i = 0; i < e->count; ++i) {
         const char c = char(e->data.u8[i]);
         if (c == '\0') {
             if (!current.empty()) ids.push_back(current);
@@ -245,7 +249,6 @@ std::string failure(const std::string& error) {
 }
 
 }  // namespace
-
 CameraProfile probeGlobalX300() {
     CameraProfile profile{"vivo_x300_global_v2515", {}};
     ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
@@ -401,3 +404,4 @@ std::string probeCameraKeysJson(const std::string& cameraId, const std::vector<s
 }
 
 }  // namespace rawrcam::camera
+

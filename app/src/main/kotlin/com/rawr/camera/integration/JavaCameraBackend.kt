@@ -60,6 +60,9 @@ class JavaCameraBackend(context: Context) {
         return device
     }
 
+    @Keep
+    fun characteristics(cameraId: String): CameraCharacteristics? = characteristicsOf(cameraId)
+
     private fun characteristicsOf(cameraId: String): CameraCharacteristics? =
         runCatching { manager.getCameraCharacteristics(cameraId) }.getOrNull()
 
@@ -174,10 +177,10 @@ class JavaCameraDevice internal constructor(
             session = created
             created
         } catch (e: CameraAccessException) {
-            fail(accessError(e.reason), "access_${e.reason}: ${e.message}").let { null }
+            fail(accessError(e.reason), "access_${e.reason}:${e.message}").let { null }
         } catch (e: RuntimeException) {
             Log.w(TAG, "configure camera=$cameraId", e)
-            fail(ERROR_INVALID_PARAMETER, "${e.javaClass.simpleName}: ${e.message}").let { null }
+            fail(ERROR_INVALID_PARAMETER, "${e.javaClass.simpleName}:${e.message}").let { null }
         }
     }
 
@@ -200,7 +203,7 @@ class JavaCameraDevice internal constructor(
     private fun fail(code: Int, reason: String) {
         status = code
         error = reason
-        Log.w(TAG, "camera=$cameraId status=$code $reason")
+        Log.w(TAG, "camera=$cameraId status=$code$reason")
     }
 
     private fun openError(code: Int, disconnected: Boolean) = when {
@@ -326,7 +329,7 @@ class JavaCameraSession internal constructor(
         return try {
             block(s)
         } catch (e: CameraAccessException) {
-            error = "access_${e.reason}: ${e.message}"
+            error = "access_${e.reason}:${e.message}"
             ERROR_CAMERA_DEVICE
         } catch (e: IllegalStateException) {
             error = "state: ${e.message}"
@@ -380,45 +383,4 @@ internal class RequestKeys(characteristics: CameraCharacteristics?) {
     fun nameOf(tag: Int): String? = names[tag]
 
     @Suppress("UNCHECKED_CAST")
-    fun set(builder: CaptureRequest.Builder, name: String, type: Int, count: Int, data: ByteArray) {
-        val key = cache.getOrPut(name to type) { CaptureRequest.Key(name, classOf(type)) as CaptureRequest.Key<Any> }
-        builder.set(key, if (count == 0) null else valueOf(type, count, data))
-    }
-
-    private fun classOf(type: Int): Class<*> = when (type) {
-        0 -> ByteArray::class.java
-        1 -> IntArray::class.java
-        2 -> FloatArray::class.java
-        3 -> LongArray::class.java
-        4 -> DoubleArray::class.java
-        5 -> Array<Rational>::class.java
-        else -> throw IllegalArgumentException("metadata type $type")
-    }
-
-    private fun valueOf(type: Int, count: Int, data: ByteArray): Any {
-        val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        return when (type) {
-            0 -> data.copyOf(count)
-            1 -> IntArray(count) { b.int }
-            2 -> FloatArray(count) { b.float }
-            3 -> LongArray(count) { b.long }
-            4 -> DoubleArray(count) { b.double }
-            5 -> Array(count) { Rational(b.int, b.int) }
-            else -> throw IllegalArgumentException("metadata type $type")
-        }
-    }
-
-    private companion object {
-        val frameworkKeys: List<CaptureRequest.Key<*>> by lazy {
-            CaptureRequest::class.java.fields.mapNotNull { field ->
-                if (field.type == CaptureRequest.Key::class.java) field.get(null) as? CaptureRequest.Key<*> else null
-            }
-        }
-
-        // Same hidden lookup as CameraTagResolver: the key's tag for this camera's vendor tag provider.
-        fun tagOf(key: CaptureRequest.Key<*>): Int? = runCatching {
-            val native = CaptureRequest.Key::class.java.getDeclaredMethod("getNativeKey").invoke(key)
-            native!!.javaClass.getDeclaredMethod("getTag").invoke(native) as Int
-        }.getOrNull()
-    }
-}
+    fun set(builder: CaptureRequest.Builder, name: String,

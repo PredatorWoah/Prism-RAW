@@ -383,4 +383,45 @@ internal class RequestKeys(characteristics: CameraCharacteristics?) {
     fun nameOf(tag: Int): String? = names[tag]
 
     @Suppress("UNCHECKED_CAST")
-    fun set(builder: CaptureRequest.Builder, name: String,
+    fun set(builder: CaptureRequest.Builder, name: String, type: Int, count: Int, data: ByteArray) {
+        val key = cache.getOrPut(name to type) { CaptureRequest.Key(name, classOf(type)) as CaptureRequest.Key<Any> }
+        builder.set(key, if (count == 0) null else valueOf(type, count, data))
+    }
+
+    private fun classOf(type: Int): Class<*> = when (type) {
+        0 -> ByteArray::class.java
+        1 -> IntArray::class.java
+        2 -> FloatArray::class.java
+        3 -> LongArray::class.java
+        4 -> DoubleArray::class.java
+        5 -> Array<Rational>::class.java
+        else -> throw IllegalArgumentException("metadata type $type")
+    }
+
+    private fun valueOf(type: Int, count: Int, data: ByteArray): Any {
+        val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        return when (type) {
+            0 -> data.copyOf(count)
+            1 -> IntArray(count) { b.int }
+            2 -> FloatArray(count) { b.float }
+            3 -> LongArray(count) { b.long }
+            4 -> DoubleArray(count) { b.double }
+            5 -> Array(count) { Rational(b.int, b.int) }
+            else -> throw IllegalArgumentException("metadata type $type")
+        }
+    }
+
+    private companion object {
+        val frameworkKeys: List<CaptureRequest.Key<*>> by lazy {
+            CaptureRequest::class.java.fields.mapNotNull { field ->
+                if (field.type == CaptureRequest.Key::class.java) field.get(null) as? CaptureRequest.Key<*> else null
+            }
+        }
+
+        // Same hidden lookup as CameraTagResolver: the key's tag for this camera's vendor tag provider.
+        fun tagOf(key: CaptureRequest.Key<*>): Int? = runCatching {
+            val native = CaptureRequest.Key::class.java.getDeclaredMethod("getNativeKey").invoke(key)
+            native!!.javaClass.getDeclaredMethod("getTag").invoke(native) as Int
+        }.getOrNull()
+    }
+}

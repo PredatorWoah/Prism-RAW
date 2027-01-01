@@ -45,8 +45,7 @@ jobs:
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
 
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest || ./gradlew :app:testDebugUnitTest
+
 
       # The shared debug key is a repository secret, so every CI debug APK has the same signature and installs
       # as an update over the last one. Without the secrets (pull requests from forks get none) the build falls

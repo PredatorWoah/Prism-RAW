@@ -129,7 +129,7 @@ std::vector<std::string> physicalIds(const ACameraMetadata* chars) {
     const auto e = entry(chars, ACAMERA_LOGICAL_MULTI_CAMERA_PHYSICAL_IDS);
     if (!e || !e->data.u8) return ids;
     std::string current;
-        for (uint32_t i = 0; i < e->count; ++i) {
+    for (uint32_t i = 0; i < e->count; ++i) {
         const char c = char(e->data.u8[i]);
         if (c == '\0') {
             if (!current.empty()) ids.push_back(current);
@@ -249,6 +249,7 @@ std::string failure(const std::string& error) {
 }
 
 }  // namespace
+
 CameraProfile probeGlobalX300() {
     CameraProfile profile{"vivo_x300_global_v2515", {}};
     ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
@@ -404,4 +405,3 @@ std::string probeCameraKeysJson(const std::string& cameraId, const std::vector<s
 }
 
 }  // namespace rawrcam::camera
-

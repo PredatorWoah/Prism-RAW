@@ -183,7 +183,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
     ++generation_;
     selectRejectedTransient_ = false;
     if (!retry) emitCameraDiscovery(manager_, diag);
-        ACameraMetadata* chars = nullptr;
+    ACameraMetadata* chars = nullptr;
     camera_status_t cs = ACameraManager_getCameraCharacteristics(manager_, requested.cameraId.c_str(), &chars);
     if (!ok(cs) || !chars) {
         if (chars) { ACameraMetadata_free(chars); chars = nullptr; }
@@ -193,7 +193,6 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
         }
     }
     if (!ok(cs) || !chars) {
-
         // The service answers INVALID_PARAMETER for an id it does not list. An id that listed before and is gone now
         // is a device still closing (a forced close leaves it unlisted for seconds), not a camera that is absent.
         selectRejectedTransient_ = cs == ACAMERA_ERROR_INVALID_PARAMETER && seenCameraIds_.count(requested.cameraId) > 0;
@@ -209,7 +208,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
     // controls and vendor keys stay on the logical camera, while the RAW
     // stream sizes and sensor/color metadata come from the physical camera.
     ACameraMetadata* sensorChars = chars;
-        if (!requested.physicalCameraId.empty()) {
+    if (!requested.physicalCameraId.empty()) {
         sensorChars = nullptr;
         camera_status_t ps = ACameraManager_getCameraCharacteristics(
             manager_, requested.physicalCameraId.c_str(), &sensorChars);
@@ -221,7 +220,6 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
             }
         }
         if (!ok(ps) || !sensorChars) {
-            
             ACameraMetadata_free(chars);
             diag("CAMERA_NDK_SELECTION_REJECT cameraId=" + requested.cameraId +
                  " physicalCameraId=" + requested.physicalCameraId + " stage=physical_characteristics status=" +
@@ -527,7 +525,7 @@ bool CameraDeviceSession::addCompanionStream(const std::string& physicalCameraId
     } else {
         // A physical output must use a size the physical camera advertises; the
         // logical camera's list can differ and the HAL rejects the configure.
-                ACameraMetadata* sizeChars = characteristics_;
+        ACameraMetadata* sizeChars = characteristics_;
         if (!physicalCameraId.empty()) {
             sizeChars = nullptr;
             if (!ok(ACameraManager_getCameraCharacteristics(manager_, physicalCameraId.c_str(), &sizeChars)) ||

@@ -226,4 +226,23 @@ class BundledDcpProfilesTest {
         assertEquals(listOf(20.0), isz6Key.values)
     }
 
+    @Test fun onePlus13RProfileDecodesWithJavaCameraApiFor2x() {
+        val raw = File("src/main/cpp/camera/profiles/oneplus_13r.json").readText()
+        assertTrue(raw.contains("\"id\": \"oneplus_13r\""))
+        assertTrue(raw.contains("\"models\": [") && raw.contains("\"CPH2691\""))
+        assertTrue(raw.contains("\"verifiedModels\": ["))
+        val lenses = LensProfileCodec.decode(raw)!!
+        assertEquals(listOf("0.6x", "1x", "2x", "SELF"), lenses.map { it.name })
+
+        val tele2 = lenses.first { it.name == "2x" }
+        assertEquals("4", tele2.camera.id)
+        assertEquals(4096, tele2.streams.raw.choice.width)
+        assertEquals(3072, tele2.streams.raw.choice.height)
+        assertEquals("java", tele2.session.cameraApi)
+
+        val self = lenses.first { it.name == "SELF" }
+        assertEquals("1", self.camera.id)
+        assertEquals(com.rawr.camera.settings.model.LensMirror.Vertical, self.image.mirror)
+    }
+
 }

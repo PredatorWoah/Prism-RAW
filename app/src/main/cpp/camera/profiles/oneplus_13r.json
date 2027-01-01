@@ -3,7 +3,7 @@
   "schema": 2,
   "name": "OnePlus 13R",
   "version": 1,
-  "description": "OnePlus 13R (CPH2691): 0.6x (8 MP UW), 1x (12.5 MP Main), 2x (12.5 MP Telephoto), SELF (4 MP binned Front).",
+  "description": "OnePlus 13R (CPH2691): 0.6x (8 MP UW), 1x (12.5 MP Main), 2x (12.5 MP Telephoto via Java Camera2), SELF (4 MP binned Front).",
   "match": {
     "models": [
       "CPH2691"
@@ -65,6 +65,9 @@
           "width": 4096,
           "height": 3072
         }
+      },
+      "session": {
+        "cameraApi": "java"
       },
       "image": {
         "levels": {

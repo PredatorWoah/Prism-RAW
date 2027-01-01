@@ -422,7 +422,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.ss.android.ugc.aweme"
+        applicationId = "com.rawr.camera"
         minSdk = 33
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
@@ -511,13 +511,13 @@ android {
 
     buildTypes {
         debug {
-            //applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".debug"
             resValue("string", "app_name", "Prism RAW Debug")
             // Native EXIF Software tag; must match BuildConfig.VERSION_NAME.
             externalNativeBuild { cmake { arguments += "-DRAWR_VERSION_NAME=${debugVersionName.get()}" } }
         }
         release {
-            //applicationIdSuffix = ".prism"
+            applicationIdSuffix = ".prism"
             externalNativeBuild { cmake { arguments += "-DRAWR_VERSION_NAME=${defaultConfig.versionName}" } }
             isDebuggable = false
             isMinifyEnabled = true

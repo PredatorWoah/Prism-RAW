@@ -148,4 +148,51 @@ class ZoomTopologyTest {
         val xmAnchors = ZoomTopology.anchors(listOf(xmMain, xmTele), "1x 50MP", "xiaomi_17_ultra", emptyMap())
         assertEquals("3x 50MP", ZoomTopology.resolve(3.0f, xmAnchors, "1x 50MP").lensId)
     }
+
+    @Test fun onePlusNord5ExcludesFrontHighResAndIncludes3xBarStop() {
+        val uw = PhysicalLensGroup("camera:3", "0.6×", listOf(LensCapability("0.6x", "0.6x", "3")))
+        val main = PhysicalLensGroup(
+            "camera:2", "1×",
+            listOf(LensCapability("1x", "1x", "2"), LensCapability("H1x", "H1x", "2"))
+        )
+        val front = PhysicalLensGroup(
+            "camera:1", "Lens variants",
+            listOf(LensCapability("SELF", "SELF", "1"), LensCapability("HSELF", "HSELF", "1"))
+        )
+        val anchors = ZoomTopology.anchors(listOf(uw, main, front), "1x", "oneplus_nord_5", emptyMap())
+        assertEquals(listOf(0.6f, 1.0f), anchors.map { it.baseZoom })
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.0f, 5.0f, 10.0f), ZoomTopology.barStops(anchors))
+        assertEquals(50, ZoomTopology.highResTier("H1x"))
+        assertEquals(50, ZoomTopology.highResTier("HSELF"))
+    }
+
+    @Test fun onePlus12PromotesHardwareIszAnchorsAndExcludes32MpFront() {
+        val lenses = listOf(
+            LensCapability("0.6x", "0.6x", "3"),
+            LensCapability("1x", "1x", "0"),
+            LensCapability("H1x", "H1x", "0"),
+            LensCapability("2x ISZ", "2x ISZ", "0"),
+            LensCapability("3x", "3x", "4"),
+            LensCapability("6x ISZ", "6x ISZ", "5", physicalCameraId = "4"),
+            LensCapability("SELF", "SELF", "1"),
+            LensCapability("HSELF32", "HSELF32", "1")
+        )
+        val groups = physicalLensGroups(lenses)
+        val anchors = ZoomTopology.anchors(groups, "1x", "oneplus_12", emptyMap())
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.0f, 6.0f), anchors.map { it.baseZoom })
+        assertEquals(listOf(false, false, true, false, true), anchors.map { it.isHardwareIsz })
+        assertEquals(listOf(0.6f, 1.0f, 2.0f, 3.0f, 6.0f, 10.0f), ZoomTopology.barStops(anchors))
+
+        val res2 = ZoomTopology.resolve(2.0f, anchors, "1x")
+        assertEquals("2x ISZ", res2.lensId)
+        assertTrue(res2.isHardwareIsz)
+        assertEquals(1.0f, res2.digitalFactor, 0.001f)
+
+        val res6 = ZoomTopology.resolve(6.0f, anchors, "3x")
+        assertEquals("6x ISZ", res6.lensId)
+        assertTrue(res6.isHardwareIsz)
+        assertEquals(1.0f, res6.digitalFactor, 0.001f)
+
+        assertEquals(32, ZoomTopology.highResTier("HSELF32"))
+    }
 }

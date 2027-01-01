@@ -153,4 +153,77 @@ class BundledDcpProfilesTest {
         assertEquals(listOf("UW", "1x", "3.5x", "H3.5x"), repository.decodeBackup(stalePrefs)!!.lensProfiles!!.map { it.name })
     }
 
+    @Test fun onePlusNord5ProfileDecodesWithExpectedPhotoSessionCompanion() {
+        val raw = File("src/main/cpp/camera/profiles/oneplus_nord_5.json").readText()
+        assertTrue(raw.contains("\"id\": \"oneplus_nord_5\""))
+        assertTrue(raw.contains("\"models\": [") && raw.contains("\"CPH2707\""))
+        assertTrue(raw.contains("\"verifiedModels\": ["))
+        val lenses = LensProfileCodec.decode(raw)!!
+        assertEquals(listOf("0.6x", "1x", "H1x", "SELF", "HSELF"), lenses.map { it.name })
+        for (id in listOf("H1x", "HSELF")) {
+            val lens = lenses.first { it.name == id }
+            assertEquals(8192, lens.streams.photo?.choice?.width)
+            assertEquals(6144, lens.streams.photo?.choice?.height)
+            assertEquals("0x100000", lens.streams.photo?.bufferUsage)
+            assertTrue(lens.session.separatePhotoSession)
+            assertEquals(com.rawr.camera.settings.model.CompanionMode.Fixed, lens.streams.companion.mode)
+            assertEquals(640, lens.streams.companion.size.width)
+            assertEquals(480, lens.streams.companion.size.height)
+            assertEquals("yuv", lens.streams.companion.format)
+            assertTrue(lens.streams.companion.targeted)
+        }
+    }
+
+    @Test fun onePlus12ProfileDecodesWithIszAndHighResPhotoSessions() {
+        val raw = File("src/main/cpp/camera/profiles/oneplus_12.json").readText()
+        assertTrue(raw.contains("\"id\": \"oneplus_12\""))
+        assertTrue(raw.contains("\"models\": [") && raw.contains("\"CPH2573\""))
+        assertTrue(raw.contains("\"verifiedModels\": ["))
+        val lenses = LensProfileCodec.decode(raw)!!
+        assertEquals(listOf("0.6x", "1x", "H1x", "2x ISZ", "3x", "6x ISZ", "SELF", "HSELF32"), lenses.map { it.name })
+
+        val h1x = lenses.first { it.name == "H1x" }
+        assertEquals(8192, h1x.streams.photo?.choice?.width)
+        assertEquals(6144, h1x.streams.photo?.choice?.height)
+        assertEquals("0x100000", h1x.streams.photo?.bufferUsage)
+        assertTrue(h1x.session.separatePhotoSession)
+        assertEquals(com.rawr.camera.settings.model.CompanionMode.Fixed, h1x.streams.companion.mode)
+        assertEquals(640, h1x.streams.companion.size.width)
+        assertEquals(480, h1x.streams.companion.size.height)
+        assertEquals("yuv", h1x.streams.companion.format)
+        assertTrue(h1x.streams.companion.targeted)
+
+        val hself32 = lenses.first { it.name == "HSELF32" }
+        assertEquals(6560, hself32.streams.photo?.choice?.width)
+        assertEquals(4928, hself32.streams.photo?.choice?.height)
+        assertEquals("0x100000", hself32.streams.photo?.bufferUsage)
+        assertTrue(hself32.session.separatePhotoSession)
+        assertEquals(com.rawr.camera.settings.model.LensMirror.Vertical, hself32.image.mirror)
+        assertEquals(com.rawr.camera.settings.model.CompanionMode.Fixed, hself32.streams.companion.mode)
+        assertEquals(640, hself32.streams.companion.size.width)
+        assertEquals(480, hself32.streams.companion.size.height)
+        assertEquals("yuv", hself32.streams.companion.format)
+        assertTrue(hself32.streams.companion.targeted)
+
+        val isz2 = lenses.first { it.name == "2x ISZ" }
+        assertEquals("0", isz2.camera.id)
+        val isz2Key = isz2.vendorKeys.single()
+        assertEquals("org.codeaurora.qcamera3.sensor_meta_data.current_mode", isz2Key.tag)
+        assertEquals(listOf(19.0), isz2Key.values)
+
+        val tele3 = lenses.first { it.name == "3x" }
+        assertEquals("4", tele3.camera.id)
+        assertEquals(4624, tele3.streams.raw.choice.width)
+        assertEquals(3472, tele3.streams.raw.choice.height)
+
+        val isz6 = lenses.first { it.name == "6x ISZ" }
+        assertEquals("5", isz6.camera.id)
+        assertEquals("4", isz6.camera.physical)
+        assertEquals(4608, isz6.streams.raw.choice.width)
+        assertEquals(3456, isz6.streams.raw.choice.height)
+        val isz6Key = isz6.vendorKeys.single()
+        assertEquals("com.oplus.engineercamera.agingtest.mode.select", isz6Key.tag)
+        assertEquals(listOf(20.0), isz6Key.values)
+    }
+
 }

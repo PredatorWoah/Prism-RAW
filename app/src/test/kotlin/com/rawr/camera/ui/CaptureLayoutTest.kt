@@ -51,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import com.rawr.camera.ui.controls.DrawerBaseHeight
 import com.rawr.camera.ui.drawers.BottomDrawerHeight
@@ -1174,6 +1175,32 @@ class CaptureLayoutTest {
         assertEquals("12.5 MP", resolutionChipLabel(LensCapability("1x", "1x", cameraId = "2"), 0))
         assertEquals("2x", resolutionChipLabel(LensCapability("2x", "2x", cameraId = "2"), 1))
         assertEquals("50 MP", resolutionChipLabel(LensCapability("H1x", "H1x", cameraId = "2"), 2))
+
+        // OnePlus 12: resolution cycling stays within 1x <-> H1x (excludes 2x ISZ); HSELF32 shows 32 MP.
+        val op12Caps = CaptureFixtures.baseline().copy(
+            cameraProfileId = "oneplus_12",
+            lenses = listOf(
+                LensCapability("0.6x", "0.6x", cameraId = "3"),
+                LensCapability("1x", "1x", cameraId = "0"),
+                LensCapability("H1x", "H1x", cameraId = "0"),
+                LensCapability("2x ISZ", "2x ISZ", cameraId = "0"),
+                LensCapability("3x", "3x", cameraId = "4"),
+                LensCapability("6x ISZ", "6x ISZ", cameraId = "5", physicalCameraId = "4"),
+                LensCapability("SELF", "SELF", cameraId = "1"),
+                LensCapability("HSELF32", "HSELF32", cameraId = "1")
+            )
+        )
+        val op12Main = resolveResolutionToggle(x300u.copy(capabilities = op12Caps, selectedLensId = "1x"))
+        assertEquals("12.5 MP", op12Main.label)
+        assertEquals("H1x", op12Main.nextLensId)
+        val op12Isz2 = resolveResolutionToggle(x300u.copy(capabilities = op12Caps, selectedLensId = "2x ISZ"))
+        assertEquals("2x ISZ", op12Isz2.label)
+        assertTrue(op12Isz2.highlighted)
+        assertNull(op12Isz2.nextLensId)
+        val op12Self32 = resolveResolutionToggle(x300u.copy(capabilities = op12Caps, selectedLensId = "HSELF32"))
+        assertEquals("32 MP", op12Self32.label)
+        assertTrue(op12Self32.highlighted)
+        assertEquals("32 MP", resolutionChipLabel(LensCapability("HSELF32", "HSELF32", cameraId = "1"), 1))
     }
 
     @Test fun zoomPillActiveStopTapOpensResolutionStripAndPortraitDisablesResolution() {

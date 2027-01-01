@@ -1,0 +1,164 @@
+{
+  "id": "oneplus_nord_5",
+  "schema": 2,
+  "name": "OnePlus Nord 5",
+  "version": 1,
+  "description": "OnePlus Nord 5 (CPH2707): standard 0.6x (8 MP UW), 1x (12.5 MP Main), SELF (12.5 MP Front) plus verified 50 MP RAW on H1x (8192x6144) and HSELF (8192x6144).",
+  "match": {
+    "models": [
+      "CPH2707"
+    ],
+    "verifiedModels": [
+      "CPH2707"
+    ]
+  },
+  "lenses": [
+    {
+      "id": "0.6x",
+      "camera": {
+        "id": "3",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 3264,
+          "height": 2448
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "1x",
+      "camera": {
+        "id": "2",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "H1x",
+      "camera": {
+        "id": "2",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 8192,
+          "height": 6144,
+          "buffers": {
+            "usage": "0x100000",
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        },
+        "companion": {
+          "mode": "fixed",
+          "format": "yuv",
+          "width": 640,
+          "height": 480,
+          "targeted": true
+        }
+      },
+      "session": {
+        "separatePhotoSession": true
+      },
+      "image": {
+        "levels": {
+          "static": true,
+          "black": [64, 64, 64, 64],
+          "white": 1023
+        }
+      }
+    },
+    {
+      "id": "SELF",
+      "camera": {
+        "id": "1",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        }
+      },
+      "image": {
+        "mirror": "vertical",
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "HSELF",
+      "camera": {
+        "id": "1",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 8192,
+          "height": 6144,
+          "buffers": {
+            "usage": "0x100000",
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        },
+        "companion": {
+          "mode": "fixed",
+          "format": "yuv",
+          "width": 640,
+          "height": 480,
+          "targeted": true
+        }
+      },
+      "session": {
+        "separatePhotoSession": true
+      },
+      "image": {
+        "mirror": "vertical",
+        "levels": {
+          "static": true,
+          "black": [64, 64, 64, 64],
+          "white": 1023
+        }
+      }
+    }
+  ]
+}

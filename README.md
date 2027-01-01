@@ -14,7 +14,7 @@ Prism RAW is an independent fork of [Rawr](https://github.com/adityawarmanfw/raw
 
 ## What’s in this fork
 
-An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — built around the **Titanium Liquid Glass** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.8**). Highlights include **live AGSL Liquid Glass refraction** across `Chrome`, `Frosted`, and `Clear` surfaces (with minimize/resume glass persistence), **floating viewfinder Glass Islands** (`Pro`, `Portrait`, `Stack`, `Photo EV`), a **brushed metallic red-dot Leica shutter with tactile press darkening**, a **3D cylindrical Frosted Glass film-stock drum with 18 built-in sharp GPU looks**, **all-8-ratio viewfinder fixes with true full-bleed `Full` (`20:9`)**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with fixed pinch-zoom**, **parallel LJPEG92 DNG encoding & quality upgrades**, and **verified 50 MP RAW support** on both **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing).
+An Android RAW camera application with GPU image processing, film simulation, JPEG/DNG capture, and a built-in DNG renderer — built around the **Titanium Liquid Glass** design language and a focused **Photo · Pro · Night · Portrait · Stack** stills experience (**Prism RAW 0.8.9**). Highlights include **live AGSL Liquid Glass refraction** across `Chrome`, `Frosted`, and `Clear` surfaces (with minimize/resume glass persistence), **floating viewfinder Glass Islands** (`Pro`, `Portrait`, `Stack`, `Photo EV`), a **brushed metallic red-dot Leica shutter with tactile press darkening**, a **3D cylindrical Frosted Glass film-stock drum with 18 built-in sharp GPU looks**, **all-8-ratio viewfinder fixes with true full-bleed `Full` (`20:9`)**, **MacroStack on-device focus stacking**, **Portrait Studio (on-demand MiDaS depth AI + linear-light Vulkan bokeh)**, **Auto-ETTR**, **origin-anchored spring pop-outs**, **opt-in 2× Multi-Frame Super Resolution**, a **native-album-grade Swipe Gallery with fixed pinch-zoom**, **parallel LJPEG92 DNG encoding & quality upgrades**, **verified 50 MP RAW support** on **Global (`V2514`)** and **Chinese (`V2502A` / `V2502DA`)** vivo X300 Pro models (plus dynamic `V2515` routing), and **built-in OnePlus 12 (`CPH2573`) & OnePlus Nord 5 (`CPH2707`)** profiles (`2×`/`6×` hardware ISZ, `50 MP` Main & Front, `32 MP` Front).
 
 Requires RAW camera access and compatible Vulkan hardware. General device compatibility is not yet established.
 
@@ -40,6 +40,15 @@ Requires RAW camera access and compatible Vulkan hardware. General device compat
     </td>
   </tr>
 </table>
+
+## What's New in Prism RAW 0.8.9
+
+- **OnePlus 12 (`CPH2573` + regional siblings `CPH2581` / `CPH2583` / `PJD110`) Built-In Profile:** Added full probe- and diagnostics-verified camera support covering `0.6x` (12 MP `4000×3000` IMX581), `1x` (12.5 MP `4096×3072` LYT-808) + **`H1x` (50 MP `8192×6144` separate-photo-session RAW)**, **`2x ISZ` (`46 mm`, hardware sensor mode `19`, `30 fps`, visually confirmed `1×1` Bayer)**, `3x` (16 MP `4624×3472` OV64B), **`6x ISZ` (`140 mm`, hardware sensor mode `20`, `24.8 fps`, visually confirmed `1×1` Bayer)**, `SELF` (8 MP `3280×2464`), and **`HSELF32` (32 MP `6560×4928` front RAW)**. *(All modes confirmed 10-bit `whiteLevel = 1023` hardware RAW; no hardware DCG/16-bit mode was present in either the RawLens probe or Rawr diagnostics.)*
+- **OnePlus Nord 5 (`CPH2707`) Built-In Profile:** Added probe-verified `0.6x` (8 MP `3264×2448` UW), `1x` (12.5 MP `4096×3072` Main) + **`H1x` (50 MP `8192×6144` RAW)**, and `SELF` (12.5 MP `4096×3072` Front) + **`HSELF` (50 MP `8192×6144` front RAW)**.
+- **OEM-Blocked YUV-Only Camera Diagnostics (`CameraProbe.cpp`, `LensEditorPickers.kt`):** Clearly identifies cameras that only expose YUV/JPEG because the OEM HAL blocks `RAW_SENSOR`/`RAW10` (such as OnePlus 13R's 2× telephoto) in **Settings → Lens → Camera Picker** instead of displaying a vague `"no usable RAW"` label.
+- **Native Separate Photo-Session YUV Companion Support (`CameraDeviceSession.cpp`):** Enabled fixed `640×480` YUV companion surfaces in `separatePhotoSession` full-resolution RAW captures required by Qualcomm/OnePlus `0x100000` high-res HAL streams.
+- **Single-Frame DNG Sub-Active-Array Geometry Fix (`DngMetadataAdapter.cpp`):** Added centered even-CFA-aligned fallback mapping for sensors whose advertised RAW stream is slightly inset from `preCorrectionActiveArray` without populating `scaler.rawCropRegion` — fixing `"unresolved stored RAW geometry"` single-frame DNG failures on OnePlus 12's OV64B (`4608×3456` inside `4624×3472`).
+- **Hardware ISZ Zoom-Anchor Promotion & `32 MP` Resolution Chips (`ZoomTopology.kt`, `ObsidianBar.kt`):** Promoted verified hardware ISZ lenses sharing a physical sensor (`2x ISZ`, `6x ISZ`) to first-class optical zoom stops (`0.6 · 1 · 2 · 3 · 6 · 10`) while keeping top-bar resolution cycling cleanly scoped to `1x ↔ 50 MP`, excluding `HSELF32` from rear zoom anchors, and adding **`32 MP`** resolution badges for `HSELF32`.
 
 ## What's New in Prism RAW 0.8.8
 
@@ -165,11 +174,30 @@ Built-in Camera2/HAL profiles preserved from upstream `v0.5.2` alongside expande
 | **vivo X300 Ultra** | `V2562` (verified), `V2547A`, `V2547DA` | Upstream built-in | 14/35/85 mm (`RAW10` & `RAW16` DCG), `H14`/`H35`/`H85` 50 MP, **`F35`/`F85` 200 MP**, `Z170`/`Z340` ISZ crops |
 | **vivo X200 Ultra** | `V2454DA` (verified), `V2454A`, `V2454` | Upstream built-in | 14/35/85 mm, `H14` (50 MP), `Q35`/`Q85` (50 MP Quad), `F85` (200 MP), `SELF` |
 | **vivo S50 Pro mini** | `V2527A` (verified) | Upstream built-in | `uw`, `1x`, `3x`, `H1x`/`H3x` (50 MP), `H1x25`/`H3x25` (25 MP), `f` front |
+| **OnePlus 12** | `CPH2573` (verified), `CPH2581`, `CPH2583`, `PJD110` | Verified (`CPH2573`) | `0.6x` (12 MP UW), `1x` (12.5 MP) + **`H1x` (8192×6144)** 50 MP, **`2x ISZ`** (`46 mm`), `3x` (16 MP `4624×3472`), **`6x ISZ`** (`140 mm`), `SELF` (8 MP) + **`HSELF32` (6560×4928)** 32 MP front RAW (10-bit `whiteLevel = 1023`) |
+| **OnePlus Nord 5** | `CPH2707` (`OP6131L1`) | Probe-verified | `0.6x` (8 MP UW), `1x` (12.5 MP Main), `SELF` (12.5 MP Front) + **`H1x` (8192×6144)** & **`HSELF` (8192×6144)** 50 MP RAW via separate photo session + YUV companion (10-bit `whiteLevel = 1023`) |
 | **OPPO Find X8 Ultra** | `PKJ110` | Upstream built-in | `0.6x`, `1x`, `2x`, `3x`, `5.7x`, `6x`, `12x`, `H1x` (50 MP), `F1x` front |
 | **OPPO Find X9 Ultra** | `CPH2841`, `PMA110`, `PMA120` | Upstream built-in | 50 MP native Quad RAW, 50 MP remosaiced Bayer RAW, 200 MP RAW (root profile) |
 | **Xiaomi 17 Ultra** | `25128PNA1G` (verified), `25128PNA1C`, `2512BPNDAG/C/I` | Upstream built-in | Normal, `DCG`/`DSG`, 50 MP (`0.6x`–`4.3x`), `200>50`/`200>25`/`200 SF`, `ISZ`, Front (`Normal`/`DAG`) |
 | **Xiaomi 15 Ultra** | `25010PN30G`, `25010PN30I`, `25010PN30C` | Upstream built-in | 14/23/69/95 mm + 50 MP modes, `95mm DCG`, `46/200/380mm ISZ`, `21mm front` |
 | **Generic Android RAW** | Fallback profile | Upstream built-in | Standard `RAW_SENSOR` / `RAW16` Camera2 fallback on non-listed devices |
+
+## OnePlus 12 (`CPH2573`) & OnePlus Nord 5 (`CPH2707`), Verified RAW Details
+
+Both OnePlus profiles use `RAW16` with standard 10-bit hardware sensor output (`black ≈ 64`, `white = 1023`). Full-resolution high-MP captures (`H1x`, `HSELF`, `HSELF32`) run through a dedicated `separatePhotoSession` with `usage = 0x100000` and a fixed `640×480` targeted YUV companion stream.
+
+- **OnePlus 12 (`CPH2573`, Snapdragon 8 Gen 3 `SM8650`, Android 17):**
+  - `0.6x` (`id 3`, IMX581): `4000×3000` (`12 MP`), standard RAW16.
+  - `1x` (`id 0`, LYT-808): `4096×3072` (`12.5 MP`) + **`H1x`** (`8192×6144` `50 MP` separate photo session).
+  - **`2x ISZ`** (`id 0`, `46 mm`): `4096×3072`, `org.codeaurora.qcamera3.sensor_meta_data.current_mode = [19]`, `30 fps`, visually confirmed `1×1` normal Bayer 2× sensor zoom.
+  - `3x` (`id 4`, OV64B): `4624×3472` (`16 MP`), standard RAW16.
+  - **`6x ISZ`** (`id 5`, physical `4`, `140 mm`): `4608×3456` (`16 MP`), `com.oplus.engineercamera.agingtest.mode.select = [20]` (`byte`, `sessionAndRequest`), `24.8 fps`, visually confirmed `1×1` normal Bayer 2× sensor zoom. Single-frame DNGs save cleanly via the new centered sub-active-array geometry fallback in `DngMetadataAdapter.cpp`.
+  - `SELF` (`id 1`, IMX615): `3280×2464` (`8 MP`) + **`HSELF32`** (`6560×4928` `32 MP` separate photo session, vertical mirror).
+  - Confirmed excluded: `48 MP` UW (`8000×6000`) & `64 MP` Tele (`9248×6944`) crash camera service with preview; no hardware DCG / 12–16-bit mode was present in either the RawLens probe (`447` `sensor_mode_info` entries, all `bitDepth = 10`) or Rawr diagnostics (`1,088` audited frames, all `whiteLevel = 1023`).
+- **OnePlus Nord 5 (`CPH2707`, Snapdragon 8s Gen 3 `SM8635`, Android 17):**
+  - `0.6x` (`id 3`): `3264×2448` (`8 MP`), standard RAW16.
+  - `1x` (`id 2`): `4096×3072` (`12.5 MP`) + **`H1x`** (`8192×6144` `50 MP` separate photo session).
+  - `SELF` (`id 1`): `4096×3072` (`12.5 MP`) + **`HSELF`** (`8192×6144` `50 MP` separate photo session, vertical mirror).
 
 ## vivo X300 Global (`V2515`)
 

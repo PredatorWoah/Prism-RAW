@@ -1,0 +1,248 @@
+{
+  "id": "oneplus_12",
+  "schema": 2,
+  "name": "OnePlus 12",
+  "version": 1,
+  "description": "OnePlus 12 (CPH2573): 0.6x (12 MP UW), 1x (12.5 MP Main) + H1x (50 MP Main), 2x ISZ (46mm hardware ISZ), 3x (16 MP Periscope), 6x ISZ (140mm hardware ISZ), SELF (8 MP Front) + HSELF32 (32 MP Front).",
+  "match": {
+    "models": [
+      "CPH2573",
+      "CPH2581",
+      "CPH2583",
+      "PJD110"
+    ],
+    "verifiedModels": [
+      "CPH2573"
+    ]
+  },
+  "lenses": [
+    {
+      "id": "0.6x",
+      "camera": {
+        "id": "3",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4000,
+          "height": 3000
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "1x",
+      "camera": {
+        "id": "0",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "H1x",
+      "camera": {
+        "id": "0",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 8192,
+          "height": 6144,
+          "buffers": {
+            "usage": "0x100000",
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        },
+        "companion": {
+          "mode": "fixed",
+          "format": "yuv",
+          "width": 640,
+          "height": 480,
+          "targeted": true
+        }
+      },
+      "session": {
+        "separatePhotoSession": true
+      },
+      "image": {
+        "levels": {
+          "static": true,
+          "black": [64, 64, 64, 64],
+          "white": 1023
+        }
+      }
+    },
+    {
+      "id": "2x ISZ",
+      "camera": {
+        "id": "0",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        }
+      },
+      "vendorKeys": [
+        {
+          "tag": "org.codeaurora.qcamera3.sensor_meta_data.current_mode",
+          "type": "int32",
+          "scope": "sessionAndRequest",
+          "values": [19],
+          "enabled": true
+        }
+      ],
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "3x",
+      "camera": {
+        "id": "4",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4624,
+          "height": 3472
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "6x ISZ",
+      "camera": {
+        "id": "5",
+        "physical": "4"
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4608,
+          "height": 3456
+        }
+      },
+      "vendorKeys": [
+        {
+          "tag": "com.oplus.engineercamera.agingtest.mode.select",
+          "type": "byte",
+          "scope": "sessionAndRequest",
+          "values": [20],
+          "enabled": true
+        }
+      ],
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "SELF",
+      "camera": {
+        "id": "1",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 3280,
+          "height": 2464
+        }
+      },
+      "image": {
+        "mirror": "vertical",
+        "levels": {
+          "static": false,
+          "black": [0, 0, 0, 0],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "HSELF32",
+      "camera": {
+        "id": "1",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 3280,
+          "height": 2464
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 6560,
+          "height": 4928,
+          "buffers": {
+            "usage": "0x100000",
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        },
+        "companion": {
+          "mode": "fixed",
+          "format": "yuv",
+          "width": 640,
+          "height": 480,
+          "targeted": true
+        }
+      },
+      "session": {
+        "separatePhotoSession": true
+      },
+      "image": {
+        "mirror": "vertical",
+        "levels": {
+          "static": true,
+          "black": [64, 64, 64, 64],
+          "white": 1023
+        }
+      }
+    }
+  ]
+}

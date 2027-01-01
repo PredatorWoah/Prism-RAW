@@ -126,6 +126,19 @@ std::optional<GeometryMap> mapGeometry(const rawrcam::imaging::RawSnapshot& fram
         }
         return GeometryMap{ox, oy, a->top, a->left, a->bottom, a->right, "scaler_raw_crop_region"};
     }
+    // Some HAL modes emit a slightly smaller advertised RAW size inside the pre-correction active
+    // array (e.g. OnePlus 12 OV64B 4608x3456 inside 4624x3472) without populating scaler.rawCropRegion.
+    // Center it inside the active array on an even CFA boundary so single-frame DNGs save cleanly.
+    const uint32_t activeW = rectWidth(g.preCorrectionActiveArray);
+    const uint32_t activeH = rectHeight(g.preCorrectionActiveArray);
+    if (frame.width > 0 && frame.height > 0 && frame.width <= activeW && frame.height <= activeH &&
+        (frame.width & 1u) == 0u && (frame.height & 1u) == 0u) {
+        const uint32_t dx = ((activeW - frame.width) / 2u) & ~1u;
+        const uint32_t dy = ((activeH - frame.height) / 2u) & ~1u;
+        const uint32_t ox = static_cast<uint32_t>(g.preCorrectionActiveArray.left) + dx;
+        const uint32_t oy = static_cast<uint32_t>(g.preCorrectionActiveArray.top) + dy;
+        return GeometryMap{ox, oy, 0, 0, frame.height, frame.width, "centered_sub_active_array"};
+    }
     if (error) {
         std::ostringstream s;
         s << "unresolved stored RAW geometry: raw=" << frame.width << "x" << frame.height

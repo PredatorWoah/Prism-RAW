@@ -34,29 +34,34 @@ internal object ZoomTopology {
     private val IszIdPattern = Regex("""^Z\d+(?:mm)?$""", RegexOption.IGNORE_CASE)
     private val HighRes200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
     private val HighRes25Pattern = Regex("""50>25|\b25\s*MP\b|^H\d+(?:\.\d+)?x25$""", RegexOption.IGNORE_CASE)
-    private val HighRes50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
+    private val HighRes32Pattern = Regex("""\b32\s*MP\b|^HSELF32$""", RegexOption.IGNORE_CASE)
+    private val HighRes50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^HSELF$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
     private const val HYSTERESIS = 0.06f
 
-    /** Returns the nominal high-resolution tier (`200`, `50`, `25`), or `0` for standard binned/base lenses. */
+    /** Returns the nominal high-resolution tier (`200`, `50`, `32`, `25`), or `0` for standard binned/base lenses. */
     internal fun highResTier(id: String, displayName: String = id): Int = when {
         HighRes200Pattern.containsMatchIn(id) || HighRes200Pattern.containsMatchIn(displayName) -> 200
         HighRes50Pattern.containsMatchIn(id) || HighRes50Pattern.containsMatchIn(displayName) -> 50
+        HighRes32Pattern.containsMatchIn(id) || HighRes32Pattern.containsMatchIn(displayName) -> 32
         HighRes25Pattern.containsMatchIn(id) || HighRes25Pattern.containsMatchIn(displayName) -> 25
         else -> 0
     }
 
-    /** True when the lens represents a high-resolution (25 / 50 / 200 MP) sensor mode. */
+    /** True when the lens represents a high-resolution (25 / 32 / 50 / 200 MP) sensor mode. */
     internal fun isHighResLens(lens: LensCapability): Boolean = highResTier(lens.id, lens.displayName) > 0
+
+    /** True when the lens represents a verified hardware in-sensor-zoom profile route. */
+    internal fun isHardwareIszLens(lens: LensCapability): Boolean {
+        val id = lens.id.trim()
+        val name = lens.displayName.trim()
+        return id.contains("ISZ", ignoreCase = true) ||
+            name.contains("ISZ", ignoreCase = true) ||
+            IszIdPattern.matches(id)
+    }
 
     /** True when the group represents a verified hardware in-sensor-zoom profile route. */
     fun isHardwareIsz(group: PhysicalLensGroup): Boolean =
-        group.lenses.any { lens ->
-            val id = lens.id.trim()
-            val name = lens.displayName.trim()
-            id.contains("ISZ", ignoreCase = true) ||
-                name.contains("ISZ", ignoreCase = true) ||
-                IszIdPattern.matches(id)
-        }
+        group.lenses.any(::isHardwareIszLens)
 
     /** Infers the nominal optical zoom factor of a lens group relative to 1x main. */
     fun baseZoomOf(group: PhysicalLensGroup): Float {
@@ -87,11 +92,26 @@ internal object ZoomTopology {
         val rear = groups.filterNot { g ->
             g.label.equals("SELF", ignoreCase = true) ||
                 g.label.equals("FRONT", ignoreCase = true) ||
-                g.lenses.all { it.id.equals("SELF", ignoreCase = true) || it.displayName.contains("Front", ignoreCase = true) }
+                g.lenses.all {
+                    it.id.equals("SELF", ignoreCase = true) ||
+                        it.id.startsWith("HSELF", ignoreCase = true) ||
+                        it.id.equals("F1x", ignoreCase = true) ||
+                        it.displayName.contains("Front", ignoreCase = true)
+                }
         }
-        return rear.map { group ->
-            val rep = group.representative(selectedLensId, profileId, preferredVariants)
-            ZoomAnchor(group, baseZoomOf(group), rep.id, isHardwareIsz(group))
+        return rear.flatMap { group ->
+            val (iszLenses, nonIszLenses) = group.lenses.partition(::isHardwareIszLens)
+            buildList {
+                if (nonIszLenses.isNotEmpty()) {
+                    val baseGroup = if (iszLenses.isEmpty()) group else group.copy(lenses = nonIszLenses)
+                    val rep = baseGroup.representative(selectedLensId, profileId, preferredVariants)
+                    add(ZoomAnchor(baseGroup, baseZoomOf(baseGroup), rep.id, isHardwareIsz = false))
+                }
+                iszLenses.forEach { iszLens ->
+                    val iszGroup = PhysicalLensGroup("isz:${group.id}:${iszLens.id}", iszLens.displayName, listOf(iszLens))
+                    add(ZoomAnchor(iszGroup, baseZoomOf(iszGroup), iszLens.id, isHardwareIsz = true))
+                }
+            }
         }.sortedBy { it.baseZoom }
     }
 
@@ -175,8 +195,9 @@ internal object ZoomTopology {
         if (maxZ >= 2.0f && out.none { abs(it - 2.0f) < 0.25f }) out.add(2.0f)
         val hasTele = anchors.any { it.baseZoom >= 2.4f }
         if (!hasTele && maxZ >= 3.0f && out.none { abs(it - 3.0f) < 0.35f }) out.add(3.0f)
-        if (maxZ >= 5.0f && out.none { abs(it - 5.0f) < 0.5f }) out.add(5.0f)
-        val has7xIsz = anchors.any { it.isHardwareIsz && it.baseZoom in 6.0f..7.8f }
+        val has6xIsz = anchors.any { it.isHardwareIsz && it.baseZoom in 5.5f..6.5f }
+        if (!has6xIsz && maxZ >= 5.0f && out.none { abs(it - 5.0f) < 0.5f }) out.add(5.0f)
+        val has7xIsz = anchors.any { it.isHardwareIsz && it.baseZoom in 6.6f..7.8f }
         if (has7xIsz && out.none { abs(it - 7.0f) < 0.6f }) out.add(7.0f)
         if (maxZ >= 10.0f && out.none { abs(it - 10.0f) < 1.0f }) out.add(10.0f)
         return out.sorted()

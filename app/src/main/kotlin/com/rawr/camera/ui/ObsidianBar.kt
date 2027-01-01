@@ -102,7 +102,8 @@ internal data class ResolutionToggleModel(
 
 private val Mp200Pattern = Regex("""\b200\s*MP\b|^F\d{2,3}$|^\d+(?:\.\d+)?xF$""", RegexOption.IGNORE_CASE)
 private val Mp25Pattern = Regex("""50>25|\b25\s*MP\b|^H\d+(?:\.\d+)?x25$""", RegexOption.IGNORE_CASE)
-private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
+private val Mp32Pattern = Regex("""\b32\s*MP\b|^HSELF32$""", RegexOption.IGNORE_CASE)
+private val Mp50Pattern = Regex("""\b50\s*MP\b|200>50|^HUW$|^HSELF$|^[HQ]\d+(?:\.\d+)?x?$""", RegexOption.IGNORE_CASE)
 private val DualGainPattern = Regex("""\b(DCG|DSG)\b|^D\d{2,3}$""", RegexOption.IGNORE_CASE)
 private val CropZoomPattern = Regex("""^Z\d+$|\bISZ\b""", RegexOption.IGNORE_CASE)
 private val DistinctZoomLabelPattern = Regex("""^\d+(?:\.\d+)?\s*[x×]$""", RegexOption.IGNORE_CASE)
@@ -110,6 +111,7 @@ private val DistinctZoomLabelPattern = Regex("""^\d+(?:\.\d+)?\s*[x×]$""", Rege
 internal fun resolutionChipLabel(lens: LensCapability, indexInGroup: Int): String = when {
     Mp200Pattern.containsMatchIn(lens.id) || Mp200Pattern.containsMatchIn(lens.displayName) -> "200 MP"
     Mp25Pattern.containsMatchIn(lens.id) || Mp25Pattern.containsMatchIn(lens.displayName) -> "25 MP"
+    Mp32Pattern.containsMatchIn(lens.id) || Mp32Pattern.containsMatchIn(lens.displayName) -> "32 MP"
     Mp50Pattern.containsMatchIn(lens.id) || Mp50Pattern.containsMatchIn(lens.displayName) -> "50 MP"
     DualGainPattern.containsMatchIn(lens.id) || DualGainPattern.containsMatchIn(lens.displayName) ->
         if (lens.id.contains("DSG", true) || lens.displayName.contains("DSG", true)) "DSG" else "DCG"
@@ -139,11 +141,14 @@ internal fun resolveResolutionToggle(state: CaptureUiState): ResolutionToggleMod
     val activeLens = lenses.firstOrNull { it.id == selectedId }
     val displayName = activeLens?.displayName?.trim().orEmpty().ifBlank { selectedId }
     val profile = state.capabilities.cameraProfileId
-    val groupedVariants = group?.lenses?.takeIf { it.size > 1 }.orEmpty()
+    val activeIsIsz = activeLens != null && ZoomTopology.isHardwareIszLens(activeLens)
+    val sameClassLenses = group?.lenses?.filter { ZoomTopology.isHardwareIszLens(it) == activeIsIsz }.orEmpty()
+    val groupedVariants = sameClassLenses.takeIf { it.size > 1 }.orEmpty()
 
     val (label, highlighted) = when {
         ZoomTopology.highResTier(selectedId, displayName) == 200 -> "200 MP" to true
         ZoomTopology.highResTier(selectedId, displayName) == 25 -> "25 MP" to true
+        ZoomTopology.highResTier(selectedId, displayName) == 32 -> "32 MP" to true
         ZoomTopology.highResTier(selectedId, displayName) == 50 -> "50 MP" to true
         DualGainPattern.containsMatchIn(selectedId) || DualGainPattern.containsMatchIn(displayName) -> {
             val tag = if (selectedId.contains("DSG", ignoreCase = true) || displayName.contains("DSG", ignoreCase = true)) "DSG" else "DCG"
@@ -155,6 +160,7 @@ internal fun resolveResolutionToggle(state: CaptureUiState): ResolutionToggleMod
         groupedVariants.isNotEmpty() ||
             profile.contains("vivo", ignoreCase = true) ||
             profile.contains("oppo", ignoreCase = true) ||
+            profile.contains("oneplus", ignoreCase = true) ||
             profile.contains("xiaomi", ignoreCase = true) -> "12.5 MP" to false
         else -> displayName to false
     }

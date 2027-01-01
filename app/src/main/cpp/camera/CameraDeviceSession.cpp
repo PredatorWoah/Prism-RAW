@@ -1290,16 +1290,27 @@ bool CameraDeviceSession::openPhotoSession(std::unique_lock<std::mutex>& lock, c
         heldGate_ = gate;
         gateTaken = true;
     }
+    std::vector<SessionOutput> outputs{{captureWindow_, std::string(), viewfinderRecipe_.photoStreamUseCase}};
+    if (viewfinderRoute_ && viewfinderRoute_->photoStream && viewfinderRoute_->companionSize &&
+        !viewfinderRoute_->disableCompanion && viewfinderRecipe_.companion) {
+        (void)addCompanionStream(std::string(), viewfinderRoute_->photoStream->width,
+                                 viewfinderRoute_->photoStream->height, *viewfinderRecipe_.companion,
+                                 viewfinderRecipe_.companionStreamUseCase, outputs, diag);
+    }
     auto* callbackContext = viewfinderCallbacks_->sessionContext(generation_);
     callbackContext->physicalCameraId.clear();
     callbackContext->outputWindows = {captureWindow_};
     callbackContext->outputLabels = {"capture"};
+    if (companionWindow_) {
+        callbackContext->outputWindows.push_back(companionWindow_);
+        callbackContext->outputLabels.push_back("companion");
+    }
     sessionContext_ = callbackContext;
-    const std::vector<SessionOutput> outputs{{captureWindow_, std::string(), viewfinderRecipe_.photoStreamUseCase}};
     session_ = device_->createSession(outputs, params.get(), int32_t(viewfinderRecipe_.opMode), callbackContext, &s);
     if (gateTaken && viewfinderRecipe_.gateHold == GateHold::UntilConfigured) releaseHeldGate();
     if (!ok(s) || !session_) {
         rollbackUnacceptedContext();
+        releaseViewfinderOutputs();
         diag("CAMERA_PHOTO_SESSION stage=create status=" + statusText(s) + " ms=" + elapsedMs());
         return false;
     }
@@ -1318,6 +1329,9 @@ bool CameraDeviceSession::captureFullSizeInPhotoSession(std::unique_lock<std::mu
     const auto owned = device_->createRequest(RequestTemplate::StillCapture, &created);
     CameraRequest* const base = owned.get();
     if (!ok(created) || !base || !ok(base->addTarget(captureWindow_))) return false;
+    if (companionWindow_ && companionFromProfile_ && profileCompanionTargeted_) {
+        (void)base->addTarget(companionWindow_);
+    }
     const auto requestKeys = applyCameraKeySettings(base, characteristics_, stillKeys_, stillKeysCameraId_.c_str(),
                                                     CameraKeySetting::Scope::Request, "lens", [](const std::string&) {});
     if (!requestKeys.failures.empty()) return false;

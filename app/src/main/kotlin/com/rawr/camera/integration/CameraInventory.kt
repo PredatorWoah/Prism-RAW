@@ -55,8 +55,12 @@ data class ProbedCamera(
     val whiteLevel: Int,
     val sessionKeyTags: Set<Long>,
     /** AE target fps ranges the camera lists, as min to max. */
-    val fpsRanges: List<IntRange> = emptyList()
+    val fpsRanges: List<IntRange> = emptyList(),
+    val yuvMaxWidth: Int = 0,
+    val yuvMaxHeight: Int = 0
 ) {
+    val hasYuvOnly: Boolean get() = rawStreams.none { it.supported } && yuvMaxWidth > 0 && yuvMaxHeight > 0
+
     /** Frame rates the camera lists as a fixed range (min = max), ascending. */
     val fixedFrameRates: List<Int> get() = fpsRanges.filter { it.first == it.last }.map { it.first }.distinct().sorted()
 
@@ -147,7 +151,9 @@ object CameraInventoryParser {
                 whiteLevel = c.optInt("white"),
                 sessionKeyTags = c.optJSONArray("sessionKeys").doubles().map { it.toLong() }.toSet(),
                 fpsRanges = c.optJSONArray("fpsRanges").doubles().map { it.toInt() }.chunked(2)
-                    .filter { it.size == 2 && it[0] > 0 && it[1] >= it[0] }.map { it[0]..it[1] }
+                    .filter { it.size == 2 && it[0] > 0 && it[1] >= it[0] }.map { it[0]..it[1] },
+                yuvMaxWidth = c.optInt("yuvMaxWidth", 0),
+                yuvMaxHeight = c.optInt("yuvMaxHeight", 0)
             )
         }
         CameraInventory(cameras, root.optString("error").ifEmpty { null })

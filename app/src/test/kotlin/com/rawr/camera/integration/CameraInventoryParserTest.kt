@@ -114,4 +114,20 @@ class CameraInventoryParserTest {
         val catalog = CameraInventoryParser.parseKeys("""{"error":"Camera 3 could not be opened"}""", emptyList(), emptySet())
         assertEquals("Camera 3 could not be opened", catalog.error)
     }
+
+    @Test
+    fun yuvOnlyCameraReportsHalBlockedRawDiagnostic() {
+        val json = """
+            {"cameras":[{"id":"4","parentId":"","enumerated":true,"logical":false,"physicalIds":[],"facing":1,
+             "focalLengths":[11.0],"equivalentFocalMm":47.0,"rawStreams":[],
+             "yuvMaxWidth":4096,"yuvMaxHeight":3072,
+             "black":[],"white":0,"sessionKeys":[]}],"error":""}
+        """.trimIndent()
+        val camera = CameraInventoryParser.parseCameras(json).cameras.single()
+        assertTrue(camera.hasYuvOnly)
+        assertEquals(4096, camera.yuvMaxWidth)
+        assertEquals(3072, camera.yuvMaxHeight)
+        val detail = com.rawr.camera.settings.ui.cameraDetail(camera)
+        assertTrue(detail.contains("YUV only (4096×3072) · OEM HAL blocks RAW"), detail)
+    }
 }

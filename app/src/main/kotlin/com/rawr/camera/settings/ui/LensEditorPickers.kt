@@ -159,7 +159,13 @@ internal fun cameraDetail(c: ProbedCamera): String = buildList {
     }
     if (c.parentId == null && !c.enumerated) add("hidden id")
     val usable = c.rawStreams.filter { it.supported }
-    add(if (usable.isEmpty()) "no usable RAW" else usable.maxBy { it.width.toLong() * it.height }.label)
+    add(
+        when {
+            usable.isNotEmpty() -> usable.maxBy { it.width.toLong() * it.height }.label
+            c.hasYuvOnly -> "YUV only (${c.yuvMaxWidth}×${c.yuvMaxHeight}) · OEM HAL blocks RAW"
+            else -> "no usable RAW"
+        }
+    )
 }.joinToString(" · ")
 
 @Composable

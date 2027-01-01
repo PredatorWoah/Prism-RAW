@@ -212,6 +212,17 @@ void appendCamera(std::string& out, const std::string& id, const std::string& pa
     }
     out += ']';
 
+    int32_t yuvMaxW = 0;
+    int32_t yuvMaxH = 0;
+    for (const auto& [w, h] : yuvOutputSizes(chars)) {
+        if (int64_t(w) * h > int64_t(yuvMaxW) * yuvMaxH) {
+            yuvMaxW = w;
+            yuvMaxH = h;
+        }
+    }
+    out += ",\"yuvMaxWidth\":" + std::to_string(yuvMaxW) +
+           ",\"yuvMaxHeight\":" + std::to_string(yuvMaxH);
+
     const auto black = entry(chars, ACAMERA_SENSOR_BLACK_LEVEL_PATTERN);
     out += ",\"black\":";
     appendNumbers(out, black ? black->data.i32 : static_cast<const int32_t*>(nullptr), black ? black->count : 0);

@@ -19,6 +19,7 @@ struct Bridge {
     JavaVM* vm = nullptr;
     jobject backend = nullptr;  // JavaCameraBackend
     jmethodID open = nullptr;
+    jmethodID characteristics = nullptr;
     // JavaCameraDevice
     jmethodID deviceStatus = nullptr, deviceError = nullptr, deviceConfigure = nullptr, deviceClose = nullptr;
     // JavaCameraSession
@@ -317,6 +318,8 @@ void installJavaCameraBackend(JNIEnv* e, jobject backend) {
         return;
     }
     b.open = e->GetMethodID(backendClass, "open", "(Ljava/lang/String;J)Lcom/rawr/camera/integration/JavaCameraDevice;");
+    b.characteristics = e->GetMethodID(backendClass, "characteristics",
+                                       "(Ljava/lang/String;)Landroid/hardware/camera2/CameraCharacteristics;");
     b.deviceStatus = e->GetMethodID(deviceClass, "status", "()I");
     b.deviceError = e->GetMethodID(deviceClass, "error", "()Ljava/lang/String;");
     b.deviceConfigure = e->GetMethodID(deviceClass, "configure",
@@ -333,7 +336,8 @@ void installJavaCameraBackend(JNIEnv* e, jobject backend) {
     e->DeleteLocalRef(backendClass);
     e->DeleteLocalRef(deviceClass);
     e->DeleteLocalRef(sessionClass);
-    if (clearException(e, "install methods") || !b.open || !b.surfaceClass || !b.stringClass || !b.byteArrayClass) return;
+    if (clearException(e, "install methods") || !b.open || !b.characteristics || !b.surfaceClass || !b.stringClass ||
+        !b.byteArrayClass) return;
     b.backend = e->NewGlobalRef(backend);
     gBridge = b;
 }
@@ -341,6 +345,34 @@ void installJavaCameraBackend(JNIEnv* e, jobject backend) {
 bool javaCameraBackendInstalled() {
     std::lock_guard<std::mutex> lock(gBridgeMutex);
     return gBridge.backend != nullptr;
+}
+
+ACameraMetadata* javaCameraCharacteristics(const std::string& cameraId) {
+    jobject backend = nullptr;
+    jmethodID method = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(gBridgeMutex);
+        backend = gBridge.backend;
+        method = gBridge.characteristics;
+    }
+    if (!backend || !method) return nullptr;
+    JNIEnv* e = env();
+    if (!e) return nullptr;
+    if (e->PushLocalFrame(8) != JNI_OK) {
+        clearException(e, "characteristics frame");
+        return nullptr;
+    }
+    ACameraMetadata* out = nullptr;
+    jstring id = e->NewStringUTF(cameraId.c_str());
+    if (id && !clearException(e, "characteristics id")) {
+        jobject chars = e->CallObjectMethod(backend, method, id);
+        if (!clearException(e, "characteristics") && chars) {
+            out = ACameraMetadata_fromCameraMetadata(e, chars);
+            clearException(e, "fromCameraMetadata");
+        }
+    }
+    e->PopLocalFrame(nullptr);
+    return out;
 }
 
 std::unique_ptr<CameraDeviceDriver> openJavaCamera(const std::string& cameraId, CameraDeviceCallbackContext* context,

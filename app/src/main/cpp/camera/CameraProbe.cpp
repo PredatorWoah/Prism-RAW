@@ -129,5 +129,279 @@ std::vector<std::string> physicalIds(const ACameraMetadata* chars) {
     const auto e = entry(chars, ACAMERA_LOGICAL_MULTI_CAMERA_PHYSICAL_IDS);
     if (!e || !e->data.u8) return ids;
     std::string current;
-    for (uint32
-        
+        for (uint32_t i = 0; i < e->count; ++i) {
+        const char c = char(e->data.u8[i]);
+        if (c == '\0') {
+            if (!current.empty()) ids.push_back(current);
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+    if (!current.empty()) ids.push_back(current);
+    return ids;
+}
+
+bool hasCapability(const ACameraMetadata* chars, uint8_t capability) {
+    const auto e = entry(chars, ACAMERA_REQUEST_AVAILABLE_CAPABILITIES);
+    if (!e || !e->data.u8) return false;
+    return std::find(e->data.u8, e->data.u8 + e->count, capability) != e->data.u8 + e->count;
+}
+
+void appendSessionKeys(std::string& out, const ACameraMetadata* chars) {
+    const auto e = entry(chars, ACAMERA_REQUEST_AVAILABLE_SESSION_KEYS);
+    out += "\"sessionKeys\":";
+    if (e && e->data.i32) {
+        out += '[';
+        for (uint32_t i = 0; i < e->count; ++i) {
+            if (i) out += ',';
+            out += std::to_string(uint32_t(e->data.i32[i]));
+        }
+        out += ']';
+    } else {
+        out += "[]";
+    }
+}
+
+void appendCamera(std::string& out, const std::string& id, const std::string& parentId, bool enumerated,
+                  const ACameraMetadata* chars) {
+    out += "{\"id\":";
+    appendJsonString(out, id);
+    out += ",\"parentId\":";
+    appendJsonString(out, parentId);
+    out += std::string(",\"enumerated\":") + (enumerated ? "true" : "false");
+    const auto physical = physicalIds(chars);
+    out += std::string(",\"logical\":") +
+           (hasCapability(chars, ACAMERA_REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) ? "true" : "false");
+    out += ",\"physicalIds\":[";
+    for (size_t i = 0; i < physical.size(); ++i) {
+        if (i) out += ',';
+        appendJsonString(out, physical[i]);
+    }
+    out += "],\"facing\":";
+    const auto facing = entry(chars, ACAMERA_LENS_FACING);
+    out += facing && facing->data.u8 ? std::to_string(int(facing->data.u8[0])) : "-1";
+
+    const auto focal = entry(chars, ACAMERA_LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+    out += ",\"focalLengths\":";
+    appendNumbers(out, focal ? focal->data.f : static_cast<const float*>(nullptr), focal ? focal->count : 0);
+    const auto size = entry(chars, ACAMERA_SENSOR_INFO_PHYSICAL_SIZE);
+    out += ",\"sensorSizeMm\":";
+    appendNumbers(out, size ? size->data.f : static_cast<const float*>(nullptr), size ? size->count : 0);
+    // 35mm-equivalent from the diagonal crop factor (full frame 43.27 mm).
+    double equivalent = 0.0;
+    if (focal && focal->count && size && size->count >= 2) {
+        const double diagonal = std::hypot(size->data.f[0], size->data.f[1]);
+        if (diagonal > 0) equivalent = focal->data.f[0] * 43.27 / diagonal;
+    }
+    out += ",\"equivalentFocalMm\":";
+    appendNumber(out, equivalent);
+
+    out += ",\"rawStreams\":[";
+    bool first = true;
+    if (const auto configs = entry(chars, ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS); configs && configs->data.i32) {
+        for (uint32_t i = 0; i + 3 < configs->count; i += 4) {
+            const int32_t format = configs->data.i32[i];
+            const char* name = rawFormatName(format);
+            if (!name || configs->data.i32[i + 3] != ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT) continue;
+            const auto w = uint32_t(configs->data.i32[i + 1]), h = uint32_t(configs->data.i32[i + 2]);
+            const bool supported = (format == AIMAGE_FORMAT_RAW16 || format == AIMAGE_FORMAT_RAW10) &&
+                                   geometry::isSupportedRawGeometry(w, h) &&
+                                   (format != AIMAGE_FORMAT_RAW10 || w % 4u == 0u);
+            if (!first) out += ',';
+            first = false;
+            out += "{\"format\":\"" + std::string(name) + "\",\"width\":" + std::to_string(w) +
+                   ",\"height\":" + std::to_string(h) + ",\"supported\":" + (supported ? "true" : "false") + "}";
+        }
+    }
+    out += ']';
+
+    int32_t yuvMaxW = 0;
+    int32_t yuvMaxH = 0;
+    for (const auto& [w, h] : yuvOutputSizes(chars)) {
+        if (int64_t(w) * h > int64_t(yuvMaxW) * yuvMaxH) {
+            yuvMaxW = w;
+            yuvMaxH = h;
+        }
+    }
+    out += ",\"yuvMaxWidth\":" + std::to_string(yuvMaxW) +
+           ",\"yuvMaxHeight\":" + std::to_string(yuvMaxH);
+
+    const auto black = entry(chars, ACAMERA_SENSOR_BLACK_LEVEL_PATTERN);
+    out += ",\"black\":";
+    appendNumbers(out, black ? black->data.i32 : static_cast<const int32_t*>(nullptr), black ? black->count : 0);
+    const auto white = entry(chars, ACAMERA_SENSOR_INFO_WHITE_LEVEL);
+    out += ",\"white\":" + std::to_string(white && white->data.i32 ? white->data.i32[0] : 0);
+    // AE target fps ranges as flat [min, max] pairs, for the lens editor's fixed frame rate.
+    const auto fps = entry(chars, ACAMERA_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+    out += ",\"fpsRanges\":";
+    appendNumbers(out, fps ? fps->data.i32 : static_cast<const int32_t*>(nullptr), fps ? fps->count : 0);
+    out += ',';
+    appendSessionKeys(out, chars);
+    out += '}';
+}
+
+std::string failure(const std::string& error) {
+    std::string out = "{\"error\":";
+    appendJsonString(out, error);
+    out += '}';
+    return out;
+}
+
+}  // namespace
+CameraProfile probeGlobalX300() {
+    CameraProfile profile{"vivo_x300_global_v2515", {}};
+    ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
+    if (!manager) return profile;
+    const auto visible = enumeratedCameraIds(manager.get());
+    std::vector<X300Candidate> candidates;
+    auto inspect = [&](const std::string& id, const std::string& parent, const ACameraMetadata* chars) {
+        const auto facing = entry(chars, ACAMERA_LENS_FACING);
+        const auto focal = entry(chars, ACAMERA_LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        const auto size = entry(chars, ACAMERA_SENSOR_INFO_PHYSICAL_SIZE);
+        const auto configs = entry(chars, ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS);
+        if (!facing || facing->data.u8[0] != ACAMERA_LENS_FACING_BACK || !focal || !size ||
+            size->count < 2 || !configs) return;
+        const auto diagonal = std::hypot(size->data.f[0], size->data.f[1]);
+        if (!(diagonal > 0)) return;
+        X300Candidate lens{id, parent, focal->data.f[0] * 43.27 / diagonal,
+                           visible.count(parent.empty() ? id : parent) != 0, {}};
+        for (uint32_t i = 0; i + 3 < configs->count; i += 4) {
+            const auto* v = configs->data.i32 + i;
+            if (v[3] != ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT ||
+                (v[0] != AIMAGE_FORMAT_RAW16 && v[0] != AIMAGE_FORMAT_RAW10)) continue;
+            lens.streams.push_back({v[0] == AIMAGE_FORMAT_RAW16 ? geometry::RawPixelFormat::Raw16 : geometry::RawPixelFormat::Raw10,
+                                    uint32_t(v[1]), uint32_t(v[2])});
+        }
+        candidates.push_back(std::move(lens));
+    };
+    for (const auto& id : cameraDiscoveryCandidates(manager.get())) {
+        const auto camera = characteristics(manager.get(), id);
+        if (!camera) continue;
+        inspect(id, "", camera.get());
+        for (const auto& physical : physicalIds(camera.get())) {
+            const auto sensor = characteristics(manager.get(), physical);
+            if (sensor) inspect(physical, id, sensor.get());
+        }
+    }
+    std::vector<LensRoute> high;
+    for (const auto& raw : x300Routes(candidates)) {
+        LensRoute lens;
+        lens.lensId = raw.label;
+        lens.cameraId = raw.camera;
+        lens.physicalCameraId = raw.physical;
+        lens.preferredStream = {raw.raw.format, raw.raw.width, raw.raw.height};
+        profile.lenses.push_back(lens);
+        const auto width = x300PhotoWidth(raw);
+        if (!width) continue;
+        const auto chars = characteristics(manager.get(), raw.camera);
+        if (!chars) continue;
+        std::string error;
+        const auto tag = resolveMetadataTagByNameCompat(chars.get(), raw.camera.c_str(), "com.vivo.sensorModeSizeList", &error);
+        if (!tag) continue;
+        const auto modes = entry(chars.get(), *tag);
+        if (!modes || modes->type != ACAMERA_TYPE_INT32) continue;
+        bool found = false;
+        for (uint32_t i = 0; i + 1 < modes->count; i += 2) {
+            if (modes->data.i32[i] == static_cast<int32_t>(width) && modes->data.i32[i + 1] == 6144) found = true;
+        }
+        if (!found) continue;
+        // Same MT6993 request recipe as V2514, but different optics and sizes.
+        // Do not expose a 200 MP RAW stream based on sensor dimensions alone.
+        const auto& recipes = builtInCameraProfile("vivo_x300_pro_v2514").lenses;
+        const auto recipe = std::find_if(recipes.begin(), recipes.end(), [](const auto& r) {
+            return r.lensId == "H1x" && r.vendorGate == "vivoFullSize" && r.photoStream;
+        });
+        if (recipe == recipes.end() || recipe->vendorKeys.empty()) continue;
+        lens.lensId = "H" + lens.lensId;
+        lens.photoStream = geometry::RawStreamPreference{geometry::RawPixelFormat::Raw16, width, 6144};
+        lens.vendorKeys = recipe->vendorKeys;
+        lens.vendorGate = recipe->vendorGate;
+        lens.workarounds = recipe->workarounds;
+        lens.photoBufferCount = 2;
+        lens.mergeFrameLimit = 1;
+        high.push_back(std::move(lens));
+    }
+    profile.lenses.insert(profile.lenses.end(), high.begin(), high.end());
+    return profile;
+}
+
+std::string probeCamerasJson() {
+    ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
+    if (!manager) return failure("Camera manager unavailable");
+    const auto enumerated = enumeratedCameraIds(manager.get());
+    std::set<std::string> listed;
+    std::string out = "{\"cameras\":[";
+    bool first = true;
+    const auto add = [&](const std::string& id, const std::string& parent, const ACameraMetadata* chars) {
+        if (!first) out += ',';
+        first = false;
+        appendCamera(out, id, parent, enumerated.count(id) > 0, chars);
+    };
+    for (const auto& id : cameraDiscoveryCandidates(manager.get())) {
+        const auto chars = characteristics(manager.get(), id);
+        if (!chars || listed.count(id)) continue;
+        listed.insert(id);
+        add(id, "", chars.get());
+        for (const auto& physical : physicalIds(chars.get())) {
+            const auto physicalChars = characteristics(manager.get(), physical);
+            if (physicalChars) add(physical, id, physicalChars.get());
+        }
+    }
+    out += "],\"error\":\"\"}";
+    return out;
+}
+
+std::string probeCameraKeysJson(const std::string& cameraId, const std::vector<std::string>& names) {
+    ManagerPtr manager(ACameraManager_create(), ACameraManager_delete);
+    if (!manager) return failure("Camera manager unavailable");
+    const auto chars = characteristics(manager.get(), cameraId);
+    if (!chars) return failure("Camera " + cameraId + " has no characteristics");
+
+    ACameraDevice_StateCallbacks callbacks{};
+    callbacks.onDisconnected = [](void*, ACameraDevice*) {};
+    callbacks.onError = [](void*, ACameraDevice*, int) {};
+    ACameraDevice* device = nullptr;
+    const camera_status_t opened = ACameraManager_openCamera(manager.get(), cameraId.c_str(), &callbacks, &device);
+    if (opened != ACAMERA_OK || !device)
+        return failure("Camera " + cameraId + " could not be opened (status " + std::to_string(opened) +
+                       "); close the camera screen and retry");
+    std::unique_ptr<ACameraDevice, decltype(&ACameraDevice_close)> deviceGuard(device, ACameraDevice_close);
+
+    ACaptureRequest* request = nullptr;
+    if (ACameraDevice_createCaptureRequest(device, TEMPLATE_PREVIEW, &request) != ACAMERA_OK || !request)
+        return failure("Camera " + cameraId + " default request unavailable");
+    std::unique_ptr<ACaptureRequest, decltype(&ACaptureRequest_free)> requestGuard(request, ACaptureRequest_free);
+
+    std::string out = "{\"tags\":[";
+    int32_t count = 0;
+    const uint32_t* tags = nullptr;
+    if (ACaptureRequest_getAllTags(request, &count, &tags) == ACAMERA_OK && tags) {
+        bool first = true;
+        for (int32_t i = 0; i < count; ++i) {
+            ACameraMetadata_const_entry e{};
+            if (ACaptureRequest_getConstEntry(request, tags[i], &e) != ACAMERA_OK) continue;
+            if (!first) out += ',';
+            first = false;
+            out += "{\"tag\":" + std::to_string(tags[i]) + ",\"type\":\"" + typeName(e.type) +
+                   "\",\"count\":" + std::to_string(e.count) + ",\"values\":";
+            appendEntryValues(out, e);
+            out += '}';
+        }
+    }
+    out += "],\"names\":[";
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i) out += ',';
+        out += "{\"name\":";
+        appendJsonString(out, names[i]);
+        const auto tag = resolveMetadataTagByNameCompat(chars.get(), cameraId.c_str(), names[i].c_str(), nullptr);
+        out += ",\"tag\":" + (tag ? std::to_string(*tag) : std::string("null")) + '}';
+    }
+    out += "],";
+    appendSessionKeys(out, chars.get());
+    out += ",\"error\":\"\"}";
+    return out;
+}
+
+}  // namespace rawrcam::camera
+
